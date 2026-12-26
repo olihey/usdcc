@@ -1,5 +1,5 @@
 """Reading a library: what the server is, a folder's entries, a file's facts, and URLs for the
-store signed for one file each (docs/ASSET_SERVER.md §5.1).
+store signed for one file each (docs/in-progress/ASSET_SERVER.md §5.1).
 
 No file's bytes pass through here. A file is answered with a URL of the store's own, good for
 minutes and for that one file, which the client then asks without any login.
@@ -208,7 +208,7 @@ async def _file(libraries: Libraries, library: str, path: str) -> File | None:
         return found
     if await asyncio.to_thread(libraries.index.folder, library, path) is not None:
         return None
-    # The index is a moment behind the store (docs/ASSET_SERVER.md §5.2).
+    # The index is a moment behind the store (docs/in-progress/ASSET_SERVER.md §5.2).
     stored = await libraries.store.head(library, path)
     if stored is None:
         return None

@@ -235,7 +235,7 @@ std::string MdlCatalog::writeDefinitions(const Entry& entry) {
 
     SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
     layer->SetDocumentation("MDL definitions of " + module.qualifiedName + " from " + module.file +
-                            ", for the Material Editor (usdcc's MDL parser, docs/MATERIAL_EDITOR.md §3.5).");
+                            ", for the Material Editor (usdcc's MDL parser, docs/done/MATERIAL_EDITOR.md §3.5).");
     const TfToken sdrMetadata("sdrMetadata");
     const std::string sourceAsset = "./" + pathText(core::utf8Path(out).filename());
     const std::string role = withoutLeadingColons(module.qualifiedName);

@@ -1,4 +1,4 @@
-"""usdcc.physics: a stage's rigid-body simulation (docs/PHYSICS.md).
+"""usdcc.physics: a stage's rigid-body simulation (docs/done/PHYSICS.md).
 
 The stage's UsdPhysics content (rigid bodies, colliders, a PhysicsScene) is solved
 by the physics backend (Jolt, a bundled plugin) into a cache: an anonymous sublayer

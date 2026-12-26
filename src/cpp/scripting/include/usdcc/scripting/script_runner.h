@@ -13,7 +13,7 @@ class UndoManager;
 
 namespace usdcc::scripting {
 
-// Runs a script the way the user expects from a DCC (docs/SCRIPTING.md
+// Runs a script the way the user expects from a DCC (docs/done/SCRIPTING.md
 // §4.2–4.3): everything it does becomes one undo step on each stage it
 // changes, including stages it opens itself ("Run <name>"). If it raises, the
 // traceback is logged and its changes so far stay, as one step named

@@ -1,5 +1,5 @@
-// Completion while editing USDA (docs/USDA_VIEW.md §11.4): the provider for each kind of
-// place on text alone, then the popup and the indenting in the USDA panel's editor, driven
+// Completion while editing USDA (docs/in-progress/USDA_VIEW.md §11.4): the provider for each kind
+// of place on text alone, then the popup and the indenting in the USDA panel's editor, driven
 // by keys. Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
 

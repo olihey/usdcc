@@ -9,7 +9,7 @@
 namespace usdcc::usd {
 
 // A prim's applied API schemas, what could be applied to it, and what removing
-// one leaves behind (docs/APPLIED_SCHEMAS.md).
+// one leaves behind (docs/done/APPLIED_SCHEMAS.md).
 struct AppliedSchema {
     enum class State {
         Authored,      // on this prim: can be removed

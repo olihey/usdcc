@@ -1,4 +1,4 @@
-// Final renderers written in Python (usdcc.render.FinalRenderer, docs/FINAL_RENDER.md §6.1):
+// Final renderers written in Python (usdcc.render.FinalRenderer, docs/done/FINAL_RENDER.md §6.1):
 // a FinalRenderer that forwards to the Python instance, and the task object Python reports on.
 #include "python_object.h"
 #include "render_setting_python.h"

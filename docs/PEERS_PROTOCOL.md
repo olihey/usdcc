@@ -1,6 +1,6 @@
 # Peers protocol
 
-The wire protocol of [PEERS.md](PEERS.md), version **1**, as `usdcc_peers` (`src/cpp/peers/`)
+The wire protocol of [PEERS.md](done/PEERS.md), version **1**, as `usdcc_peers` (`src/cpp/peers/`)
 speaks it. Another implementation (the Python package of PEERS.md §9) has to match this page.
 Words as in PEERS.md: a *host* orders a *room*'s messages, *members* join it, a *peer* has a key
 pair, a *guest* is a web page.

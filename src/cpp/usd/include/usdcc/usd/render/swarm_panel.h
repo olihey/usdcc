@@ -1,6 +1,6 @@
 #pragma once
 
-// The Swarm side panel (Render > Swarm; docs/FINAL_RENDER.md §7.5): the render_queue rooms
+// The Swarm side panel (Render > Swarm; docs/done/FINAL_RENDER.md §7.5): the render_queue rooms
 // this instance is in, and those it could join; in each, every instance with the renderers it
 // has, whether it takes jobs there, and whether it is idle or rendering (what, how far, for how
 // long). A queue server's row says that it is one, and whether its own machine renders its

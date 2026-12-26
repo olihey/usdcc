@@ -15,7 +15,7 @@ namespace usdcc::scripting {
 class PluginManager;
 class PythonRuntime;
 
-// Installing Python packages (docs/PYTHON_PACKAGES.md): works out what's needed,
+// Installing Python packages (docs/done/PYTHON_PACKAGES.md): works out what's needed,
 // lists it for the user to confirm, and installs it. Not modal, and closing it during
 // the install leaves that running, with a toast at the end. Deletes itself when it's
 // closed with nothing running.

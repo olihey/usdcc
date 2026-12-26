@@ -1,4 +1,4 @@
-// Sharing a stage whose root is on a WebDAV server (docs/SHARED_STAGE.md §13.14), against a
+// Sharing a stage whose root is on a WebDAV server (docs/done/SHARED_STAGE.md §13.14), against a
 // server inside this program (assets_test_server.h). Every peer opens the stage from the
 // server, so nothing of it is sent; Anna is told of the files on her disk it names by full
 // path, and Ben of the one he lacks. The live layers are named beside the root on the
@@ -96,7 +96,7 @@ struct Instance {
 std::filesystem::path pathOf(const QString& file) { return std::filesystem::path(file.toStdWString()); }
 
 // One WebDAV server, nas1, over a folder: a server that is a name by itself
-// (docs/REMOTE_ASSETS.md §4.1), and writable.
+// (docs/in-progress/REMOTE_ASSETS.md §4.1), and writable.
 struct Nas {
     QTemporaryDir folder;
     FolderServer files;

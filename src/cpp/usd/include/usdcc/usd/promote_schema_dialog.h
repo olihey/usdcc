@@ -18,7 +18,7 @@ class QTreeWidget;
 
 namespace usdcc::usd {
 
-// Make Schema from Attributes (docs/SCHEMAS.md §6): the prim's properties no
+// Make Schema from Attributes (docs/done/SCHEMAS.md §6): the prim's properties no
 // schema defines, each with a checkbox, its type and its value, which becomes
 // the fallback; the library to add the API to (or a new one); and the API's
 // name. The names stay as they are, so the prims that have them can be given

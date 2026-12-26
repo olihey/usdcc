@@ -29,11 +29,11 @@ namespace properties {
 class NumberField;
 }
 
-// The timeline (docs/ANIMATION.md §4.3): one thin bar for the app, under the dock area,
+// The timeline (docs/done/ANIMATION.md §4.3): one thin bar for the app, under the dock area,
 // on the current stage. The frame shown and the transport buttons, then the ruler with
 // the range slider under it, between the playback range's start and end, then the frame
 // rate, Loop, Simulate and a menu. The ruler shows the frames a simulation has cached
-// (docs/PHYSICS.md §5.1).
+// (docs/done/PHYSICS.md §5.1).
 //
 // The ruler and the slider show the same times, edge to edge (shownRange()), so the
 // slider's bar lies under exactly the frames that play, which the ruler lights. That
@@ -71,7 +71,7 @@ public:
     // codes, one undo step, and goes back to following the stage's range.
     void setStageRangeToPlaybackRange();
 
-    // Keys (docs/ANIMATION.md phase 2). The ruler marks the selection's keys, those of
+    // Keys (docs/done/ANIMATION.md phase 2). The ruler marks the selection's keys, those of
     // every animated attribute of the selected prims.
     QToolButton* autoKeyButton() const { return m_autoKey; }
     std::vector<double> selectionKeyTimes() const;

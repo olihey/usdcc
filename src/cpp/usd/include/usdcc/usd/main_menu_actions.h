@@ -15,7 +15,7 @@ class StageManager;
 class UndoManager;
 
 // Runs `run` as one undo step, however many stages it edits, named `label`
-// (docs/PLUGINS.md §3.7). `run` returns whether it worked; if not, the step says
+// (docs/done/PLUGINS.md §3.7). `run` returns whether it worked; if not, the step says
 // it failed. Inside a global edit it belongs to that edit's step. Either manager
 // may be null, and then it just runs.
 void runAsOneUndoStep(UndoManager* undo, StageManager* stages, const std::string& label,

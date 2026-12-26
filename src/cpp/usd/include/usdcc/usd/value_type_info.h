@@ -12,7 +12,7 @@ namespace usdcc::usd {
 
 // Qt-free description of a USD value type, so property editors (and tests, and
 // later Python) can pick a presentation without each re-deriving it from the
-// SdfValueTypeName — see docs/ATTRIBUTE_EDITOR.md §2 and §4.
+// SdfValueTypeName (docs/done/ATTRIBUTE_EDITOR.md §2 and §4).
 
 // The C++ type of one component of a value.
 enum class ScalarKind {

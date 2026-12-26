@@ -1,4 +1,4 @@
-// usdcc.peers' native half (docs/PEERS.md §8.2): the app's rooms for Python, through
+// usdcc.peers' native half (docs/done/PEERS.md §8.2): the app's rooms for Python, through
 // _usdcc_app's peers_* and room_* functions. src/python/usdcc/peers.py is the API.
 //
 // A room crosses as a number, kept here with a QPointer, so a room that closed is gone
@@ -338,7 +338,7 @@ void bindPeers(py::module_& m) {
         },
         py::arg("handle"), py::arg("event"), py::arg("callback"));
 
-    // Channels (docs/PEERS.md §7.1).
+    // Channels (docs/done/PEERS.md §7.1).
     m.def(
         "room_send",
         [](int handle, const std::string& channel, const std::string& delivery, const std::string& type,
@@ -381,7 +381,7 @@ void bindPeers(py::module_& m) {
         },
         py::arg("handle"), py::arg("channel"), py::arg("delivery"), py::arg("on_message"), py::arg("on_refused"));
 
-    // Shared state (docs/PEERS.md §7.2). Values cross as "[value]".
+    // Shared state (docs/done/PEERS.md §7.2). Values cross as "[value]".
     const auto map = [](int handle, const std::string& name) -> StateMap& {
         StateMap* state = roomOf(handle).state(QString::fromStdString(name));
         if (!state) {
@@ -462,8 +462,8 @@ void bindPeers(py::module_& m) {
         },
         py::arg("handle"), py::arg("map"), py::arg("callback"));
 
-    // Transfers (docs/PEERS.md §7.3) on a plugin's own channel: a file or a folder, to one member
-    // or to each. Returns how many were offered.
+    // Transfers (docs/done/PEERS.md §7.3) on a plugin's own channel: a file or a folder, to one
+    // member or to each. Returns how many were offered.
     m.def(
         "room_send_files",
         [](int handle, const std::string& channel, const std::string& path, const std::string& to) {
@@ -547,7 +547,7 @@ void bindPeers(py::module_& m) {
         },
         py::arg("handle"), py::arg("channel"), py::arg("callback"), py::arg("accept"));
 
-    // Notifications (docs/PEERS.md §10.2), checked as the receiver checks them.
+    // Notifications (docs/done/PEERS.md §10.2), checked as the receiver checks them.
     m.def(
         "room_notify",
         [](int handle, const std::string& notification, const std::string& to) {

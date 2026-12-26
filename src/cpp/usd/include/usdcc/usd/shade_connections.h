@@ -13,7 +13,7 @@
 namespace usdcc::usd {
 
 // UsdShade connections as the Attribute Editor makes and shows them
-// (docs/ATTRIBUTE_EDITOR.md §4.3). Qt-free.
+// (docs/done/ATTRIBUTE_EDITOR.md §4.3). Qt-free.
 //
 // Two kinds of attribute, by what UsdShade stores:
 // - a receiver has a source: an inputs:* attribute on a connectable prim (Shader,

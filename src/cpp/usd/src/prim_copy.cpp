@@ -849,7 +849,8 @@ Copied copyPrims(UndoManager& undo, const StageRefPtr& stage, const Snapshot& sn
                 return false;
             }
         }
-        // Where each lands (docs/CROSS_STAGE.md §8.1): one matrix after its own transform.
+        // Where each lands (docs/in-progress/CROSS_STAGE.md §8.1): one matrix after its own
+        // transform.
         bool haveOrigin = false;
         GfVec3d origin(0.0);
         UsdGeomXformCache transforms(time);

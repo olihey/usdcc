@@ -1,4 +1,4 @@
-// Show Prims (docs/SHOW_PRIMS.md): a look-only tree with the Outliner's icons on
+// Show Prims (docs/done/SHOW_PRIMS.md): a look-only tree with the Outliner's icons on
 // a private stage, its name filter, Load Payloads, instances, one dialog per
 // file, a broken file, closing during a load, and a layer shared with an open
 // stage. Runs in usdcc_ui_tests (offscreen).

@@ -1,6 +1,6 @@
 #pragma once
 
-// What Help > USD Runtime shows (docs/USD_RUNTIME.md §2): the OpenUSD the app
+// What Help > USD Runtime shows (docs/done/USD_RUNTIME.md §2): the OpenUSD the app
 // runs with, its plugins, the file formats and render delegates they add, the
 // USD environment variables, and TF_DEBUG's flags. Qt-free.
 //
@@ -68,7 +68,7 @@ std::string usdRuntimeInfoText(const UsdRuntimeInfo& info);
 bool isUsdEnvironmentVariable(std::string_view name);
 
 // TF_DEBUG's flags (TfDebug), which turn on extra output from parts of OpenUSD.
-// It goes to the log (docs/LOGGING.md §6). Unlike the TF_DEBUG environment
+// It goes to the log (docs/done/LOGGING.md §6). Unlike the TF_DEBUG environment
 // variable, which is read once when the libraries load, these change at once.
 struct UsdDebugFlag {
     std::string name;

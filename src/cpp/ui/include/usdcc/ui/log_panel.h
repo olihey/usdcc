@@ -28,7 +28,7 @@ class LogModel;
 class OptionsMenuView;
 class PanelMenuButton;
 
-// The application log (docs/LOGGING.md §4): every record the LogHub gets,
+// The application log (docs/done/LOGGING.md §4): every record the LogHub gets,
 // from usdcc, Qt and OpenUSD (later Python and plugins), in a filterable
 // table. Hovering a row shows its details in a tooltip (LogModel::detailsHtml()).
 //

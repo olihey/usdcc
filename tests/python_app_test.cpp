@@ -1,4 +1,4 @@
-// Scripts working on the app (docs/SCRIPTING.md phase 2): usdcc.usd / usdcc.app
+// Scripts working on the app (docs/done/SCRIPTING.md phase 2): usdcc.usd / usdcc.app
 // / usdcc.tools on the live StageManager, UndoManager and ToolSet, and
 // ScriptRunner's one undo step per stage a run changes — M7's exit criterion
 // (a script opens a stage, edits a prim, and drives the undo stack like a UI
@@ -245,7 +245,7 @@ USDCC_TEST(python_app_api) {
     CHECK(evaluate("__import__('usdcc.app').app.is_release_build()") ==
               (usdcc::core::isReleaseBuild() ? "True" : "False"),
           "and so is is_release_build()");
-    // docs/BUILD_OPTIONS.md §5.
+    // docs/in-progress/BUILD_OPTIONS.md §5.
     const std::string broadcast =
         evaluate("[f for f in __import__('usdcc.app').app.build_features() if f[0] == 'VIEWPORT_BROADCAST'][0]");
     CHECK(broadcast == std::string("('VIEWPORT_BROADCAST', 'Viewport Broadcast', ") +
@@ -269,7 +269,7 @@ USDCC_TEST(python_app_api) {
     CHECK(!app.python.runString("import usdcc.usd\nusdcc.usd.select(['not a path'])\n"),
           "a bad path raises ValueError");
 
-    // What the Create menu offers (docs/CREATE_MENU.md): a plugin's entry reaches the
+    // What the Create menu offers (docs/done/CREATE_MENU.md): a plugin's entry reaches the
     // same catalog the menu asks.
     auto catalogHas = [](const std::string& category, const std::string& label) {
         for (const auto& c : usdcc::usd::PrimCreationCatalog::instance().categories()) {
@@ -298,7 +298,7 @@ USDCC_TEST(python_app_api) {
     CHECK(!app.python.runString("import usdcc.usd\nusdcc.usd.set_create_entry('')\n"), "no type name raises ValueError");
     usdcc::usd::PrimCreationCatalog::instance().reset();
 
-    // The Schema Explorer's data (docs/SCHEMAS.md §4).
+    // The Schema Explorer's data (docs/done/SCHEMAS.md §4).
     CHECK(evaluate("(lambda s: (s['kind'], s['base'], s['plugin'], s['codeless']))(__import__('usdcc.usd').usd.schema('Mesh'))") ==
               "('Prim type', 'PointBased', 'usdGeom', False)",
           "schema()");
@@ -314,7 +314,7 @@ USDCC_TEST(python_app_api) {
                    "for s in __import__('usdcc.usd').usd.schemas())") == "True",
           "schemas() lists them all");
 
-    // What relationships target (docs/RELATIONSHIPS.md): a plugin's rule reaches
+    // What relationships target (docs/done/RELATIONSHIPS.md): a plugin's rule reaches
     // the same registry the app's dialogs ask.
     CHECK(app.python.runString("import usdcc.usd\nusdcc.usd.set_relationship_targets('myStudio:look', types=['Material'], "
                                "severity='warn', single=True, reason='Usually a Material')\n"),
@@ -334,7 +334,7 @@ USDCC_TEST(python_app_api) {
           "remove_relationship_targets()");
     CHECK(evaluate("__import__('usdcc.usd').usd.relationship_targets('myStudio:look')") == "None", "no rule: None");
 
-    // The edit target (docs/LAYER_EDITOR.md §3): the session layer, and back.
+    // The edit target (docs/done/LAYER_EDITOR.md §3): the session layer, and back.
     int targetNotices = 0;
     auto targetConnection = stage->editTargetChanged.connect([&targetNotices]() { ++targetNotices; });
     app.python.runString(
@@ -416,7 +416,7 @@ USDCC_TEST(python_standalone_module) {
           "_usd.pyd works in a plain python (exit %d): %s", exitCode, text.str().c_str());
 }
 
-// usdcc.settings (docs/SETTINGS.md): the same registry C++ uses, read and
+// usdcc.settings (docs/done/SETTINGS.md): the same registry C++ uses, read and
 // written from Python, and settings a plugin defines.
 USDCC_TEST(python_settings) {
     auto& app = pythonTestApp();
@@ -494,7 +494,7 @@ struct RecordingSink : usdcc::core::LogSink {
 }  // namespace
 
 // usdcc.toast and the toast flag of usdcc.core.log / logging
-// (docs/NOTIFICATIONS.md): toasts in a real MainWindow, and log records marked
+// (docs/done/NOTIFICATIONS.md): toasts in a real MainWindow, and log records marked
 // to show as one.
 USDCC_TEST(python_toasts) {
     auto& app = pythonTestApp();
@@ -569,7 +569,7 @@ USDCC_TEST(python_toasts) {
     window.close();
 }
 
-// The timeline from Python (docs/ANIMATION.md phase 1): the time a stage is shown at, its
+// The timeline from Python (docs/done/ANIMATION.md phase 1): the time a stage is shown at, its
 // ranges, the transport, and the "time_changed" event.
 USDCC_TEST(python_time) {
     auto& app = pythonTestApp();
@@ -611,7 +611,7 @@ USDCC_TEST(python_time) {
     CHECK(app.runner.lastUndoSteps() == 0 && undoCount(stage) == 0, "time isn't an edit: no undo step (%d)", undoCount(stage));
     CHECK(evaluate("__import__('usdcc.usd').usd.current_time()") == "3.0", "readable as an expression");
 
-    // Keys (docs/ANIMATION.md phase 2): one undo step for the script's run.
+    // Keys (docs/done/ANIMATION.md phase 2): one undo step for the script's run.
     const bool keyed = app.runner.run(
         "import usdcc.usd\n"
         "from pxr import UsdGeom\n"
@@ -634,7 +634,7 @@ USDCC_TEST(python_time) {
 }
 
 #if USDCC_FEATURE_PHYSICS_JOLT
-// usdcc.physics (docs/PHYSICS.md §5.4): solving without the timeline, the cache's range,
+// usdcc.physics (docs/done/PHYSICS.md §5.4): solving without the timeline, the cache's range,
 // reports, Reset, the "physics_changed" event and the timeline's Simulate.
 USDCC_TEST(python_physics) {
     auto& app = pythonTestApp();
@@ -693,7 +693,7 @@ USDCC_TEST(python_physics) {
 }
 #endif  // USDCC_FEATURE_PHYSICS_JOLT
 
-// usdcc.render (docs/FINAL_RENDER.md §6): the renderers, a render queued with the reason one
+// usdcc.render (docs/done/FINAL_RENDER.md §6): the renderers, a render queued with the reason one
 // can't be, the queue's jobs, and cancelling.
 USDCC_TEST(python_render_api) {
     auto& app = pythonTestApp();

@@ -1,5 +1,5 @@
-// Packaging with a server (docs/STAGE_PACKAGE.md §10): a stage on disk packaged to a folder
-// on a WebDAV server inside this program, package.json last; and a stage on the server
+// Packaging with a server (docs/in-progress/STAGE_PACKAGE.md §10): a stage on disk packaged to a
+// folder on a WebDAV server inside this program, package.json last; and a stage on the server
 // packaged to disk, its files under _external/webdav/. Both packages resolve inside
 // themselves. And a .usdz onto the server, which is one upload. Runs in usdcc_ui_tests,
 // with WebDAV in the build.

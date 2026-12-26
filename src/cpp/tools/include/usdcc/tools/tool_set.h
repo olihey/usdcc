@@ -21,7 +21,7 @@ inline constexpr const char* kScaleTool = "scale";
 inline constexpr const char* kSelectElementsTool = "elements";
 inline constexpr const char* kPaintTool = "paint";
 
-// Which transform tool can act on an op type (docs/ATTRIBUTE_EDITOR.md §7.2):
+// Which transform tool can act on an op type (docs/done/ATTRIBUTE_EDITOR.md §7.2):
 // Move drives translate ops, Rotate any rotate op or orient, Scale scale ops,
 // and all three drive a transform (matrix) op — each its own part of it.
 // toolIdForOpType() is the tool to switch to (Move for a matrix), Select for an
@@ -33,7 +33,7 @@ bool isTransformTool(const std::string& id);
 
 // The editing tools and which one is active — the state the main window's tool
 // rail and options bar control. The built-in four are registered the same way a
-// plugin's are (docs/PLUGINS.md §3.8). One ToolSet is shared by every viewport,
+// plugin's are (docs/done/PLUGINS.md §3.8). One ToolSet is shared by every viewport,
 // so picking a tool or changing an option affects all of them at once and a
 // viewport opened later simply joins in. Sharing the Tool instances is safe
 // because a tool only holds state for an in-progress drag, and only one drag

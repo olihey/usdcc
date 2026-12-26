@@ -1,5 +1,5 @@
-// PythonRuntime and the Python log bridge (docs/SCRIPTING.md phase 1, which
-// is also docs/LOGGING.md phase 5): the embedded Python is the one OpenUSD
+// PythonRuntime and the Python log bridge (docs/done/SCRIPTING.md phase 1, which
+// is also docs/done/LOGGING.md phase 5): the embedded Python is the one OpenUSD
 // was built with, pxr imports, Python's output reaches the log with the right
 // source, category and level, exceptions are logged with their traceback,
 // and the GIL is free for other threads between runs.

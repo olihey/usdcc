@@ -1,7 +1,7 @@
 # clang-tidy
 
 *Status: steps 1 to 4 built (the config, `tools/tidy.py`, every `bugprone-*` check but
-six and three more, and a CI step that fails the job, §2 and §4). Part of [STABILITY.md](STABILITY.md) §5. Last updated: 2026-12-02.*
+six and three more, and a CI step that fails the job, §2 and §4). Part of [STABILITY.md](in-progress/STABILITY.md) §5. Last updated: 2026-12-02.*
 
 ## 1. The idea
 
@@ -68,7 +68,7 @@ sharedCache().release();  // NOLINT(bugprone-unused-return-value): leaked on pur
 ## 4. Steps
 
 1. **The config and the runner** (built). `bugprone-use-after-move` and
-   `bugprone-dangling-handle`, the two [STABILITY.md](STABILITY.md) §5 names: no
+   `bugprone-dangling-handle`, the two [STABILITY.md](in-progress/STABILITY.md) §5 names: no
    findings in `src/` or `tests/`. `--all` takes 2½ minutes on 18 cores with these two;
    about 6 with step 2's checks, the analyzer's most of the difference.
 2. **Bug checks with few findings** (built). Their findings in `src/` and `tests/`, and
@@ -134,7 +134,7 @@ sharedCache().release();  // NOLINT(bugprone-unused-return-value): leaked on pur
    |---|---|---|
    | `bugprone-easily-swappable-parameters` | 243 | Any two neighbouring parameters of one type (`int row, int column`). A rename or a type for each, not a bug fix |
    | `bugprone-exception-escape` | 237 | 220 lambdas, mostly Qt slots, 12 destructors and 5 `main`s, which call code that may throw (`std::string`, Qt, OpenUSD). Whether it does in practice, clang-tidy can't tell, and a `try` in each wouldn't make them better |
-   | `bugprone-narrowing-conversions` | 85 | `int` and `qsizetype` against `size_t` and `double`, as `-Wconversion`, which is off for the same reason ([BUILD_OPTIONS.md](BUILD_OPTIONS.md) §13) |
+   | `bugprone-narrowing-conversions` | 85 | `int` and `qsizetype` against `size_t` and `double`, as `-Wconversion`, which is off for the same reason ([BUILD_OPTIONS.md](in-progress/BUILD_OPTIONS.md) §13) |
    | `bugprone-implicit-widening-of-multiplication-result` | 85 | Mostly sizes and times written as products of `int` literals (`8 * 1024 * 1024`, `24 * 60 * 60`) given to 64-bit constants, far from overflowing; a cast at each |
    | `bugprone-reserved-identifier` | 25 | All are overrides whose names OpenUSD chose: `ArResolver`'s `_Resolve`, `_OpenAsset` and the rest, and `HdSceneIndexObserver`'s `_PrimsAdded` |
    | `bugprone-branch-clone` | 9 | One was real, a `?:` with the same text both ways in `primvar_edit.cpp` (fixed). The 8 others are a branch per case on purpose, often with a comment each, which merged would read worse |

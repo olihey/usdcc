@@ -26,7 +26,8 @@ usdcc-assetserver = "usdcc_assetserver.__main__:main"
 [tool.setuptools]
 packages = ["usdcc_assetserver", "usdcc_assetserver.api", "usdcc_assetserver.index"]
 
-# The page the server serves (docs/ASSET_SERVER_WEB.md). peers_wheel.py checks that all of it is in.
+# The page the server serves (docs/done/ASSET_SERVER_WEB.md). peers_wheel.py checks that all of it
+# is in.
 [tool.setuptools.package-data]
 usdcc_assetserver = ["web/*", "web/js/*", "web/icons/*"]
 

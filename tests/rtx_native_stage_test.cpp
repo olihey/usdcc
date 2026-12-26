@@ -152,8 +152,9 @@ USDCC_TEST(rtx_native_snapshot_and_edits) {
     CHECK(UsdStage::Open(redone->file.toStdString())->GetPrimAtPath(SdfPath("/UndoCube")), "snapshot reflects redo");
 }
 
-// Light matching scales the materials' emission by k (docs/RTX_LIGHT_INTENSITY.md §2.6): only
-// in the snapshot, values, time samples and what feeds them alone, and nothing else.
+// Light matching scales the materials' emission by k
+// (docs/in-progress/RTX_LIGHT_INTENSITY.md §2.6): only in the snapshot, values, time samples and
+// what feeds them alone, and nothing else.
 USDCC_TEST(rtx_native_emission_scaling) {
     using namespace PXR_NS;
     using namespace usdcc::rtx;
@@ -248,7 +249,7 @@ def Material "E" {
 
 // ovrtx has no setting for MDL search folders, so a snapshot names by file the modules usdcc's
 // search folders have, and says which it named by a bare path none has
-// (docs/MATERIAL_EDITOR.md §3.5, milestone B).
+// (docs/done/MATERIAL_EDITOR.md §3.5, milestone B).
 USDCC_TEST(rtx_native_snapshot_names_mdl_modules_by_file) {
     using namespace PXR_NS;
     using namespace usdcc::rtx;

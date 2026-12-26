@@ -25,10 +25,10 @@
 namespace usdcc::usd::properties {
 
 // Per-attribute information that changes how a value is edited, beyond its
-// type (docs/ATTRIBUTE_EDITOR.md §4).
+// type (docs/done/ATTRIBUTE_EDITOR.md §4).
 struct EditorHints {
     std::vector<PXR_NS::TfToken> allowedTokens;  // token -> combo box
-    // An int's named values, as an MDL enum's (docs/MATERIAL_EDITOR.md §3.5): a combo box of
+    // An int's named values, as an MDL enum's (docs/done/MATERIAL_EDITOR.md §3.5): a combo box of
     // the names that writes the numbers.
     std::vector<std::pair<std::string, int>> intOptions;
     // Ranges for numeric scalars: a soft range turns a number into a slider,
@@ -41,10 +41,10 @@ struct EditorHints {
     // Without it, the anchor layer.
     PXR_NS::SdfLayerHandle editLayer;
     // And resolved with this: the stage's, so a path on a server means the servers of
-    // the stage's environment (docs/REMOTE_ASSETS.md §10). Empty: whatever is bound.
+    // the stage's environment (docs/in-progress/REMOTE_ASSETS.md §10). Empty: whatever is bound.
     PXR_NS::ArResolverContext resolverContext;
     // Asset paths: makes the context of the path shown, for the field's ⋮ menu of commands
-    // (docs/ASSET_PATH_ACTIONS.md §5.4), each time it opens. None: only the built-in entries.
+    // (docs/done/ASSET_PATH_ACTIONS.md §5.4), each time it opens. None: only the built-in entries.
     std::function<AssetPathContext()> assetPathContext;
     // Asset paths: the field's own ⋮ button. Off where its row has one with the same block, as a
     // reference's or payload's actions button.
@@ -54,14 +54,14 @@ struct EditorHints {
     QString placeholder;
     // Colors: the OpenUSD color space the value is in (UsdColorSpaceAPI, e.g.
     // "lin_ap1_scene"); empty for the working space. The swatch converts from it
-    // (docs/COLOR_MANAGEMENT.md §7).
+    // (docs/done/COLOR_MANAGEMENT.md §7).
     PXR_NS::TfToken colorSpace;
 
     static EditorHints forAttribute(const PXR_NS::UsdAttribute& attribute);
 };
 
 // Base class of every value editor in the attribute editor: one widget that
-// shows and edits a VtValue of one SdfValueTypeName (docs/ATTRIBUTE_EDITOR.md
+// shows and edits a VtValue of one SdfValueTypeName (docs/done/ATTRIBUTE_EDITOR.md
 // §2.1). setValue() never emits; user edits are reported as editStarted, then
 // any number of valueEdited (live), then editFinished — or editCanceled, after
 // which the caller restores the value it had at editStarted.
@@ -91,7 +91,7 @@ public:
     bool isReadOnly() const { return m_readOnly; }
 
     // Shows `value` and reports it as one edit, as if the user had typed it: what a paste
-    // does (docs/VALUE_CLIPBOARD.md §5). `description` names the undo step, with %1 for the
+    // does (docs/done/VALUE_CLIPBOARD.md §5). `description` names the undo step, with %1 for the
     // attribute's name ("Paste %1"); without one it is an edit like any other. False, and
     // nothing happens, when the editor is read-only or `value` is empty.
     bool applyValue(const PXR_NS::VtValue& value, const QString& description = QString());

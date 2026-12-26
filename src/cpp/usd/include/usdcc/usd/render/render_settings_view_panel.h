@@ -1,12 +1,13 @@
 #pragma once
 
-// The Render Settings view panel (docs/FINAL_RENDER.md §5.1): a stage's RenderSettings prim,
-// edited through a form, with undo; and its RenderPass prims (docs/RENDER_PASSES.md §5), each
-// rendered with such settings, in a Pass tab of their own while one is shown. The Output tab is
-// UsdRender's and usdcc's own; the Renderer tab is built from the chosen renderer's settings, and
-// AOVs lists the first product's RenderVars. Display has how Hydra draws: the active
-// viewport's, until the prim sets one for itself (§2.4). At the bottom, where the job goes (this
-// instance, peers, which render queue rooms: app state, not the stage's) and the Render buttons.
+// The Render Settings view panel (docs/done/FINAL_RENDER.md §5.1): a stage's RenderSettings prim,
+// edited through a form, with undo; and its RenderPass prims
+// (docs/in-progress/RENDER_PASSES.md §5), each rendered with such settings, in a Pass tab of their
+// own while one is shown. The Output tab is UsdRender's and usdcc's own; the Renderer tab is built
+// from the chosen renderer's settings, and AOVs lists the first product's RenderVars. Display has
+// how Hydra draws: the active viewport's, until the prim sets one for itself (§2.4). At the bottom,
+// where the job goes (this instance, peers, which render queue rooms: app state, not the stage's)
+// and the Render buttons.
 
 #include "usdcc/core/export.h"
 #include "usdcc/core/signal.h"

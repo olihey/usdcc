@@ -1,6 +1,6 @@
 #pragma once
 
-// The application's preferences (docs/SETTINGS.md): one registry of typed,
+// The application's preferences (docs/done/SETTINGS.md): one registry of typed,
 // described settings that every consumer — C++ and Python — reads and writes
 // through, and that the Settings dialog builds its pages from.
 //
@@ -141,7 +141,7 @@ private:
     std::map<std::string, SettingValue> m_values;
 };
 
-// A value that isn't the user's or the code's: a studio config's (docs/STUDIO_CONFIG.md §5).
+// A value that isn't the user's or the code's: a studio config's (docs/done/STUDIO_CONFIG.md §5).
 struct ManagedSetting {
     SettingValue value;
     std::string source;  // whose it is, as the dialog says it ("Studio A")
@@ -215,7 +215,7 @@ public:
     // Every setting of the category that isn't hidden.
     USDCC_CORE_API void resetCategory(std::string_view category);
 
-    // Values from outside (docs/STUDIO_CONFIG.md §5), by key, for the settings defined now
+    // Values from outside (docs/done/STUDIO_CONFIG.md §5), by key, for the settings defined now
     // and later. A `locked` one is the setting's value: setValue() and reset() change
     // nothing, and it is never written to the backend, so the user's own value is back
     // once the lock is gone. A `defaults` one replaces the definition's default, which

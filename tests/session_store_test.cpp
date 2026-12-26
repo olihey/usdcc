@@ -1,4 +1,4 @@
-// The sessions folder and a session's file (docs/SESSIONS.md §3): names, round trips,
+// The sessions folder and a session's file (docs/done/SESSIONS.md §3): names, round trips,
 // versions, the preview, import and export, and mapping paths to another machine's.
 #include "test_harness.h"
 #include "trash_temp_dir.h"

@@ -1,8 +1,8 @@
 #pragma once
 
-// A renderer's settings as a form (docs/RENDER_VIEW_PANEL.md §9): a row per RenderSettingField,
-// under its group's heading or, with setSections(), in its group's collapsible section, with a
-// reset button. The Render Settings panel shows a final
+// A renderer's settings as a form (docs/done/RENDER_VIEW_PANEL.md §9): a row per
+// RenderSettingField, under its group's heading or, with setSections(), in its group's collapsible
+// section, with a reset button. The Render Settings panel shows a final
 // renderer's with it, where a value is an attribute of the stage's RenderSettings prim, and a
 // render view panel shows its renderer's, where a value is the panel's own. The form only shows
 // and edits: where a value comes from and goes is its owner's, through current(), edited() and
@@ -47,7 +47,7 @@ public:
     explicit RenderSettingsForm(QWidget* parent = nullptr);
     ~RenderSettingsForm() override;
 
-    // Shows each group as a collapsible section (docs/RENDERER_HINTS.md §4), a group named
+    // Shows each group as a collapsible section (docs/done/RENDERER_HINTS.md §4), a group named
     // "A:B" inside the section of "A", in place of a heading. `stateKey` says whose settings
     // they are: what the user folds is remembered under it. `folded` are the groups that
     // start folded. For the next setFields(). A form in a menu keeps its headings: a menu
@@ -74,7 +74,7 @@ public:
     // Whether the rows take edits (a Render Settings panel without a prim: no).
     void setRowsEnabled(bool enabled);
 
-    // Copy Value and Paste Value for `field` (docs/VALUE_CLIPBOARD.md §6): the menu of its
+    // Copy Value and Paste Value for `field` (docs/done/VALUE_CLIPBOARD.md §6): the menu of its
     // label. A paste is converted to the field's type, within its range and choices, and goes
     // through edited() as a value typed does.
     void populateFieldMenu(QMenu* menu, const RenderSettingField& field);

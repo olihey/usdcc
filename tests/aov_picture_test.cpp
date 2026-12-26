@@ -1,4 +1,4 @@
-// An AOV's data as the picture the viewport shows (docs/VIEWPORT_DISPLAY.md §8).
+// An AOV's data as the picture the viewport shows (docs/done/VIEWPORT_DISPLAY.md §8).
 
 #include "test_harness.h"
 

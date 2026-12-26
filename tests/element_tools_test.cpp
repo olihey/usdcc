@@ -1,6 +1,6 @@
-// Select Elements and Paint (docs/PRIMVAR_VIEWER.md §21, §22), driven as the viewport drives them:
-// clicks with each modifier, a marquee, the domain Auto picks, and brush strokes on a vertex, a
-// uniform and a faceVarying primvar, with what refuses one. Runs in usdcc_tests.
+// Select Elements and Paint (docs/done/PRIMVAR_VIEWER.md §21, §22), driven as the viewport drives
+// them: clicks with each modifier, a marquee, the domain Auto picks, and brush strokes on a vertex,
+// a uniform and a faceVarying primvar, with what refuses one. Runs in usdcc_tests.
 #include "test_harness.h"
 
 #include "usdcc/usd/element_tools.h"

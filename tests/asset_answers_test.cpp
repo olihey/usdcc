@@ -1,6 +1,6 @@
-// Panels don't wait for servers (docs/REMOTE_ASSETS.md §10): against a WebDAV server inside
-// this program that takes three seconds to answer, the arcs, the dependencies, the layers, an
-// asset field and a USDA link are there at once, as resolving, and right when it has answered.
+// Panels don't wait for servers (docs/in-progress/REMOTE_ASSETS.md §10): against a WebDAV server
+// inside this program that takes three seconds to answer, the arcs, the dependencies, the layers,
+// an asset field and a USDA link are there at once, as resolving, and right when it has answered.
 // Runs in usdcc_ui_tests (offscreen), which registers the WebDAV plugin at start.
 #include "test_harness.h"
 

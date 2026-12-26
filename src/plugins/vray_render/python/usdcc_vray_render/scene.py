@@ -1,5 +1,5 @@
 """What the V-Ray helper is given: the stage as a file, and the camera as V-Ray frames it
-(docs/VRAY_RENDER.md section 3).
+(docs/done/VRAY_RENDER.md section 3).
 
 V-Ray reads USD in USD's own space: a Y-up stage stays Y-up, metersPerUnit becomes
 its unit scale, and a RenderView's transform is the camera's camera-to-world matrix.
@@ -70,7 +70,7 @@ class SceneFiles:
         (width, height): V-Ray reads a USD file's prims only through its render
         settings, and the camera only seeds the image's framing, which the
         helper sets anyway. With `time`, the file's start and end time code are
-        that time, so V-Ray renders the stage as it is then (docs/ANIMATION.md
+        that time, so V-Ray renders the stage as it is then (docs/done/ANIMATION.md
         phase 5), as a final render pins its frame."""
         layer = stage.Flatten()
         if time is not None:

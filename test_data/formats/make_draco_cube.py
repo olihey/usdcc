@@ -1,5 +1,5 @@
 """Writes test_data/formats/draco_cube.glb, a cube whose mesh is Draco-compressed
-(KHR_draco_mesh_compression), for the import tests (docs/MESH_IMPORT.md §8). The mesh is
+(KHR_draco_mesh_compression), for the import tests (docs/in-progress/MESH_IMPORT.md §8). The mesh is
 encoded by draco_encoder, which OpenUSD's install has when it's built with --draco; the
 glTF around it is written here, with the standard library only.
 

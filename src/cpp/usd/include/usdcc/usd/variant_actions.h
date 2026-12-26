@@ -16,7 +16,7 @@ namespace usdcc::usd {
 
 class UndoManager;
 
-// Authoring variant sets and variants (docs/VARIANT_EDITOR.md). USD has no stage API
+// Authoring variant sets and variants (docs/done/VARIANT_EDITOR.md). USD has no stage API
 // for removing or renaming them, so these work on specs. Each is one undo step in the
 // edit target's layer, and returns whether it changed anything.
 //

@@ -1,4 +1,4 @@
-"""A render delegate in usdcc's viewport, checked from its pictures (docs/USD_PLUGINS.md section 7.1),
+"""A render delegate in usdcc's viewport, checked from its pictures (docs/in-progress/USD_PLUGINS.md section 7.1),
 run by hand where the renderer is:
 
     RV_OUT=<folder> RV_RENDERER=HdCyclesPlugin usdcc --no-startup-scripts --script tests/renderer_viewport_check.py

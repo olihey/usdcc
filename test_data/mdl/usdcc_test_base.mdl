@@ -1,4 +1,4 @@
-// A module written for usdcc's tests (docs/MATERIAL_EDITOR.md §3.5): signatures,
+// A module written for usdcc's tests (docs/done/MATERIAL_EDITOR.md §3.5): signatures,
 // annotations, an enum from another module, a struct, overloads and "(*)" presets.
 mdl 1.6;
 

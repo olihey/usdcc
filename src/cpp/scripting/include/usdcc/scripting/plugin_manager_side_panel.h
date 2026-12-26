@@ -17,10 +17,10 @@ class PackageInstallDialog;
 class PluginManager;
 
 // Lists the plugins: each one's version and state, and a checkbox to turn it on
-// or off at the next start (docs/PLUGINS.md phase 4). A running plugin expands
+// or off at the next start (docs/done/PLUGINS.md phase 4). A running plugin expands
 // to what it added, grouped by kind (Menu actions, Tools, ...); one that isn't
 // running, to why. Under them, with a catalog, the packs usdcc can download
-// (docs/USD_PLUGINS.md §10): each one's size and state, and Install, Cancel,
+// (docs/in-progress/USD_PLUGINS.md §10): each one's size and state, and Install, Cancel,
 // Remove, Keep and Restart Now for the one selected. Starts hidden; it's in the
 // View menu.
 class PluginManagerSidePanel : public usdcc::ui::SidePanel {
@@ -44,7 +44,7 @@ public:
     void setPackCatalog(PackCatalog* packs);
 
 Q_SIGNALS:
-    // The app connects these to the Script Editor (docs/PLUGIN_DEV.md).
+    // The app connects these to the Script Editor (docs/done/PLUGIN_DEV.md).
     void editPluginRequested(const QString& id, const QString& name, const QString& folder, const QString& mainFile);
     void reloadPluginRequested(const QString& id);
     // Set Up VS Code... for this folder.

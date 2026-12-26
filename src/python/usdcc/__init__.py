@@ -1,4 +1,4 @@
-# usdcc package (docs/SCRIPTING.md section 4).
+# usdcc package (docs/done/SCRIPTING.md section 4).
 #
 # Pure-Python modules (usd, app, core, tools, log, ui) sit next to the compiled
 # ones they use: inside the app, the embedded modules _usdcc_app and

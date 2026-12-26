@@ -9,7 +9,7 @@
 
 namespace usdcc::usd {
 
-// What USD knows about its schemas, for the Schema Explorer (docs/SCHEMAS.md
+// What USD knows about its schemas, for the Schema Explorer (docs/done/SCHEMAS.md
 // §4): every registered schema, what it is, where it comes from and what it
 // defines. Read from the schema registry and the plugins' metadata, so it
 // loads no plugin library. Qt-free.
@@ -82,7 +82,7 @@ bool isAPI(SchemaInfo::Kind kind);
 // for any other file.
 std::vector<std::string> schemaSourceSearchPaths(const std::string& path);
 
-// What a stage uses (docs/SCHEMAS.md §4, This stage): every defined, non-class
+// What a stage uses (docs/done/SCHEMAS.md §4, This stage): every defined, non-class
 // prim, inside instances too, inactive ones included.
 struct StageSchemaUse {
     // A registered prim type or API schema, to its prims by path. An API counts

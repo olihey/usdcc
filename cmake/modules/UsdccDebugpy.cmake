@@ -1,5 +1,5 @@
 # debugpy (https://github.com/microsoft/debugpy), which lets VS Code's debugger attach to the
-# Python in usdcc (docs/VSCODE.md §5), bundled at a pinned version so debugging works with
+# Python in usdcc (docs/done/VSCODE.md §5), bundled at a pinned version so debugging works with
 # nothing installed. Downloaded once at configure time from PyPI's wheel for this platform,
 # checked against its SHA-256, and unpacked into build/debugpy (the debugpy package, and its
 # MIT LICENSE and ThirdPartyNotices.txt); tools/deploy.py copies that into the deploy's

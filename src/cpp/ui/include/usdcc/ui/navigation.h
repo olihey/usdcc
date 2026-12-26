@@ -1,6 +1,6 @@
 #pragma once
 
-// How every view is moved around with the mouse (docs/NAVIGATION.md): the scheme that says
+// How every view is moved around with the mouse (docs/done/NAVIGATION.md): the scheme that says
 // which button with which modifiers orbits, pans and zooms, the Navigation settings it is
 // chosen and edited in, and NavigationInput, which turns a view's mouse, wheel and pinch
 // events into steps of the same size everywhere.

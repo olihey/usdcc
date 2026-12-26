@@ -26,7 +26,7 @@
     <string>${USDCC_MACOS_MINIMUM}</string>
     <key>NSHighResolutionCapable</key>
     <true/>
-    <!-- Peers finds rooms with mDNS (docs/PEERS.md): without these macOS blocks it. -->
+    <!-- Peers finds rooms with mDNS (docs/done/PEERS.md): without these macOS blocks it. -->
     <key>NSLocalNetworkUsageDescription</key>
     <string>usdcc finds rooms that others on your network have opened, and shows yours to them.</string>
     <key>NSBonjourServices</key>

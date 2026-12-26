@@ -1,5 +1,5 @@
 // LogHub (levels, ring buffer, collapsing, sinks, re-entrancy, threads), the
-// USDCC_LOG_* macros and FileLogSink — docs/LOGGING.md phase 1.
+// USDCC_LOG_* macros and FileLogSink (docs/done/LOGGING.md phase 1).
 #include "test_harness.h"
 
 #include "usdcc/core/duration_text.h"
@@ -314,7 +314,7 @@ USDCC_TEST(log_file_rotation) {
     CHECK(std::filesystem::exists(dir / "usdcc-20200101-000011-1.log"), "the newest old log kept");
 }
 
-// A record marked to show as a toast (docs/NOTIFICATIONS.md): the marking
+// A record marked to show as a toast (docs/done/NOTIFICATIONS.md): the marking
 // reaches the sinks, passes a disabled level, and only collapses with a
 // record marked the same way.
 USDCC_TEST(log_toast_records) {

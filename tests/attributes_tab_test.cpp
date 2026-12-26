@@ -1,4 +1,4 @@
-// Tab in the Attribute Editor (docs/ATTRIBUTE_EDITOR.md §4.4): it commits the field
+// Tab in the Attribute Editor (docs/done/ATTRIBUTE_EDITOR.md §4.4): it commits the field
 // and starts typing in the next one on the same line, else the first one on a line
 // below; Shift+Tab goes back; it wraps round; check boxes and collapsed sections are
 // skipped. Runs in usdcc_ui_tests (Qt's offscreen platform).

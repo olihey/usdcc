@@ -109,7 +109,7 @@ void ViewPanelRegistry::savePanels(ads::CDockManager* dockManager) const {
     QVariantList panels;
     // A type this session doesn't have, from a plugin that's turned off or
     // missing today, stays on the list, so its panels come back with the plugin
-    // (docs/PLUGINS.md §3.3).
+    // (docs/done/PLUGINS.md §3.3).
     for (const QVariant& value : appSettings().value(kOpenedPanelsKey).toList()) {
         if (!find(value.toMap().value(QStringLiteral("type")).toString())) panels << value;
     }

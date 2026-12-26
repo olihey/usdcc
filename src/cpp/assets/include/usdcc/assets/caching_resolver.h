@@ -1,6 +1,6 @@
 #pragma once
 
-// The resolver base class of every protocol (docs/REMOTE_ASSETS.md §5, §6). A
+// The resolver base class of every protocol (docs/in-progress/REMOTE_ASSETS.md §5, §6). A
 // protocol's own resolver derives from it, names its scheme, and registers a
 // Transport for that scheme; everything else is here.
 //
@@ -31,7 +31,8 @@ namespace usdcc::assets {
 
 // The file on disk a resolved path on a server was downloaded to, downloading it first
 // when it isn't: for what needs a real file (an app opening a texture, a renderer
-// reading one itself). Nothing for a path that doesn't open (docs/REMOTE_ASSETS.md §10).
+// reading one itself). Nothing for a path that doesn't open
+// (docs/in-progress/REMOTE_ASSETS.md §10).
 std::optional<std::filesystem::path> localFile(const std::string& resolvedPath);
 
 class CachingResolver : public PXR_NS::ArResolver {
@@ -66,7 +67,8 @@ protected:
                                       const PXR_NS::ArResolvedPath& resolvedPath) const override;
     bool _IsContextDependentPath(const std::string& assetPath) const override;
     // The extension of the file without its pin, for a scheme with revisions: "usda" for
-    // test.usda@3, which is how Sdf and Hio choose a file format (docs/FILE_REVISIONS.md §4.2).
+    // test.usda@3, which is how Sdf and Hio choose a file format
+    // (docs/done/FILE_REVISIONS.md §4.2).
     std::string _GetExtension(const std::string& assetPath) const override;
 
     PXR_NS::ArResolverContext _CreateDefaultContext() const override;

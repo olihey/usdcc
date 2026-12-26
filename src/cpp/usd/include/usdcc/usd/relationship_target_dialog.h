@@ -16,7 +16,7 @@ namespace usdcc::usd {
 
 class PrimTreeWidget;
 
-// Picks what a relationship targets (docs/RELATIONSHIPS.md): the stage's prims as
+// Picks what a relationship targets (docs/done/RELATIONSHIPS.md): the stage's prims as
 // a tree with the Outliner's icons and a name filter. Prims the relationship's
 // rule (RelationshipTargetRules) blocks are greyed out and can't be picked, with
 // the rule's reason as their tooltip; one it warns about is amber.

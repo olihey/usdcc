@@ -1,4 +1,4 @@
-"""The release side of the optional packs (docs/USD_PLUGINS.md section 10): a pack as the
+"""The release side of the optional packs (docs/in-progress/USD_PLUGINS.md section 10): a pack as the
 folder usdcc installs (tools/deploy.py), its archive and the index usdcc reads
 (tools/ci/pack_index.py), and the test pack (tools/make_test_pack.py)."""
 
@@ -233,7 +233,7 @@ class PackFolderTests(unittest.TestCase):
 
     def test_a_pack_with_a_plugin_folder_of_its_own_has_no_usd_folder_for_usdcc_to_register(self):
         # Arnold's, in plugin/arnold: its plugins start Arnold's core, so usdcc registers
-        # them itself, once Settings names an Arnold (docs/USD_PLUGINS.md section 3).
+        # them itself, once Settings names an Arnold (docs/in-progress/USD_PLUGINS.md section 3).
         for windows in (True, False):
             with tempfile.TemporaryDirectory() as temporary:
                 source = Path(temporary) / "from"

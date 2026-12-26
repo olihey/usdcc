@@ -1,6 +1,6 @@
 #pragma once
 
-// Checking a stage with OpenUSD's validators (docs/VALIDATION.md). Qt-free.
+// Checking a stage with OpenUSD's validators (docs/in-progress/VALIDATION.md). Qt-free.
 
 #include "usdcc/usd/validation_finding.h"
 #include "usdcc/usd/validation_profile.h"

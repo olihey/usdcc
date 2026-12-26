@@ -162,7 +162,8 @@ USDCC_TEST(move_scale_select_tools) {
             t.mouseMove(ctx, cam.ndc(p), cam.ray(cam.ndc(p)));
             CHECK(near3(localT(s, P), GfVec3d(x, 0, 0)), "move to %g -> %s", x, str(localT(s, P)).c_str());
         }
-        // The HUD's readout (docs/VIEWPORT_HUD.md §2.5): the whole drag, along the gizmo's axes.
+        // The HUD's readout (docs/done/VIEWPORT_HUD.md §2.5): the whole drag, along the gizmo's
+        // axes.
         CHECK(t.readout() == "Move  \xCE\x94X -1.5  \xCE\x94Y 0  \xCE\x94Z 0", "the readout: %s", t.readout().c_str());
         t.mouseRelease();
         CHECK(t.readout().empty(), "no readout after the drag");

@@ -1,6 +1,6 @@
-// The Primvars panel's editing commands (docs/PRIMVAR_VIEWER.md §19): the row menu and the options
-// menu, each command as one undo step on a stage whose primvars are in a weaker sublayer, the
-// report line, a refusal that writes nothing, several prims at once, and a plugin's command.
+// The Primvars panel's editing commands (docs/done/PRIMVAR_VIEWER.md §19): the row menu and the
+// options menu, each command as one undo step on a stage whose primvars are in a weaker sublayer,
+// the report line, a refusal that writes nothing, several prims at once, and a plugin's command.
 // Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
 
@@ -236,8 +236,8 @@ USDCC_TEST(primvar_commands_plugin) {
     CHECK(PrimvarCommands::instance().remove("test.double") && !PrimvarCommands::instance().find("test.double"), "removed");
 }
 
-// Editing in the Values table (docs/PRIMVAR_VIEWER.md §20): a cell, text that isn't numbers, the
-// Change submenu on picked rows, its components, and undo.
+// Editing in the Values table (docs/done/PRIMVAR_VIEWER.md §20): a cell, text that isn't numbers,
+// the Change submenu on picked rows, its components, and undo.
 USDCC_TEST(primvar_values_editing) {
     Fixture f;
     if (!f.stage) return;

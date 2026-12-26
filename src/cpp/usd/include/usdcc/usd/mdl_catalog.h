@@ -21,7 +21,7 @@ PXR_NAMESPACE_CLOSE_SCOPE
 
 namespace usdcc::usd {
 
-// MDL's shader nodes for the Material Editor (docs/MATERIAL_EDITOR.md §3.5): modules found in
+// MDL's shader nodes for the Material Editor (docs/done/MATERIAL_EDITOR.md §3.5): modules found in
 // search folders, parsed by our own parser (mdl_module.h), written as generated definitions
 // (.usda, as Cycles' are, §3.4) to a cache folder, and given to Sdr as shading system "mdl"
 // with identifiers "mdl:<module>::<subIdentifier>". MDL shader prims have no info:id, so
@@ -123,7 +123,7 @@ struct MdlAnchoring {
 };
 
 // For a renderer that doesn't know usdcc's MDL search folders, as ovrtx doesn't (it has no
-// setting for them; docs/MATERIAL_EDITOR.md §3.5, milestone B): each MDL shader's bare module
+// setting for them; docs/done/MATERIAL_EDITOR.md §3.5, milestone B): each MDL shader's bare module
 // path ("OmniPBR.mdl", "a/b.mdl") in `layer` that a search folder has, made that file's
 // absolute path, in place. Sdf-level, as a flattened snapshot is one layer. Others are left:
 // "./x.mdl" and absolute ones were anchored by flattening, and a missing one may still be in

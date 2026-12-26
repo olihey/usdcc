@@ -1,4 +1,4 @@
-// The Primvars panel (docs/PRIMVAR_VIEWER.md §8): its list across a selection, the shared
+// The Primvars panel (docs/done/PRIMVAR_VIEWER.md §8): its list across a selection, the shared
 // primvar focus, the views and their registry, a view in a panel of its own, and the Attribute
 // Editor's problem notes. Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
@@ -405,8 +405,8 @@ USDCC_TEST(primvars_values_view) {
     CHECK(view->selectedText() == "dirt\tpoints\n1.0\t(1.0, 0.0, 0.0)\n2.0\t(2.0, 0.0, 0.0)", "copied: %s", qPrintable(view->selectedText()));
     view->copy();
     CHECK(QApplication::clipboard()->text() == view->selectedText(), "to the clipboard");
-    // And as a value that pastes onto an attribute (docs/VALUE_CLIPBOARD.md §6): the rows of the
-    // first column that holds values, as an array.
+    // And as a value that pastes onto an attribute (docs/done/VALUE_CLIPBOARD.md §6): the rows of
+    // the first column that holds values, as an array.
     const std::optional<usdcc::usd::properties::CopiedProperty> copiedRows = usdcc::usd::properties::copiedProperty();
     CHECK(copiedRows && copiedRows->type.IsArray() && usdcc::usd::arraySize(copiedRows->value) == 2 &&
               usdcc::usd::formatValue(copiedRows->value, 4, 16) == "[2] 1.0, 2.0",
@@ -509,8 +509,8 @@ USDCC_TEST(primvars_values_element_selection) {
     };
     CHECK((selectedRows() == std::set<int>{0, 4, 5}), "and the stage's are picked here (%zu)", selectedRows().size());
 
-    // Another domain shows the rows they cover (docs/PRIMVAR_VIEWER.md §21): the corners on points
-    // 0, 4 and 5. The stage's elements stay points.
+    // Another domain shows the rows they cover (docs/done/PRIMVAR_VIEWER.md §21): the corners on
+    // points 0, 4 and 5. The stage's elements stay points.
     fixture.stage->setPrimvarFocus("st");
     settle();
     CHECK((selectedRows() == std::set<int>{0, 2, 6, 7}) && fixture.stage->primvarElements().domain == "points" &&
@@ -622,7 +622,7 @@ USDCC_TEST(viewport_color_by) {
     viewport.setPrimvarColoring({});
 }
 
-// Primvar visualizations (docs/PRIMVAR_VISUALIZERS.md): the options menu's Visualize, the
+// Primvar visualizations (docs/done/PRIMVAR_VISUALIZERS.md): the options menu's Visualize, the
 // Primvars panel's Show in Viewports, the lines, the HUD's rows, sessions and Duplicate.
 USDCC_TEST(viewport_visualize) {
     Fixture fixture;

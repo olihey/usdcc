@@ -1,4 +1,4 @@
-// The shader node catalog (docs/MATERIAL_EDITOR.md §3): what SdrRegistry holds, grouped
+// The shader node catalog (docs/done/MATERIAL_EDITOR.md §3): what SdrRegistry holds, grouped
 // for a palette, against the real preview and MaterialX nodes of the USD build.
 #include "test_harness.h"
 
@@ -425,7 +425,7 @@ USDCC_TEST(shader_catalog_definition_of_a_prim) {
 
     // MDL by its asset, with no search folders: known only where a plugin parses MDL, as
     // Gatling's does (it registers an MDL parser plugin, and ships OmniPBR.mdl); else there's
-    // no definition, and asking doesn't fail (docs/MATERIAL_EDITOR.md §3.5). Whether Sdr lists
+    // no definition, and asking doesn't fail (docs/done/MATERIAL_EDITOR.md §3.5). Whether Sdr lists
     // "mdl" as a source type doesn't say, as MdlCatalog's own nodes are MDL too.
     const std::vector<std::string> searchPaths = usdcc::usd::MdlCatalog::instance().searchPaths();
     usdcc::usd::MdlCatalog::instance().setSearchPaths({});
@@ -462,7 +462,7 @@ USDCC_TEST(shader_catalog_render_delegate) {
     CHECK(childNamed(tree, "MaterialX") && childNamed(tree, "USD Preview"), "the tree can be filtered by it");
 }
 
-// Cycles' generated definitions (docs/CYCLES_NODES.md §4): test_data's are what
+// Cycles' generated definitions (docs/done/CYCLES_NODES.md §4): test_data's are what
 // tools/cycles_shaders.py writes for a few of Cycles' nodes (tests/cycles_shaders_test.py
 // checks that), so this reads what the cycles pack has.
 USDCC_TEST(shader_catalog_cycles_nodes) {

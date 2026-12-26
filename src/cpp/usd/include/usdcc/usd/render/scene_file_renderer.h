@@ -1,6 +1,6 @@
 #pragma once
 
-// Renderers that read a USD file (docs/FINAL_RENDER.md §3.2): RTX, V-Ray, or a command-line
+// Renderers that read a USD file (docs/done/FINAL_RENDER.md §3.2): RTX, V-Ray, or a command-line
 // renderer. The app writes each task's scene: the job's snapshot with its RenderSettings prim
 // kept, and UsdRender's camera, resolution, data window (the tile) and time set on it. A
 // subclass then only renders that file.

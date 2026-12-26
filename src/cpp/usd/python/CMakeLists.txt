@@ -4,7 +4,7 @@
 #   usdcc_usd_python    usdcc/_usd.pyd, usdcc.usd's native part in a plain python
 #   (the app's own embedded module, _usdcc_app, is in src/cpp/scripting)
 # usdcc/usd.py (src/python) picks whichever of the two is there
-# (docs/SCRIPTING.md §4.1).
+# (docs/done/SCRIPTING.md §4.1).
 #
 # Deliberately does NOT use pybind11_add_module()/the pybind11 target: those
 # are tied to whichever Python pybind11 finds by itself, which is why its search
@@ -12,7 +12,7 @@
 # into the SAME Python that OpenUSD's own pxr_boost::python bindings were
 # built against: USDCC_PYTHON_* (cmake/modules/UsdccPython.cmake). An earlier
 # version found "the first python on PATH" instead, and so could end up built
-# for a different Python than pxr (docs/SCRIPTING.md §1).
+# for a different Python than pxr (docs/done/SCRIPTING.md §1).
 if(NOT USDCC_PYTHON_FOUND)
     message(STATUS "usdcc.usd Python bindings: OpenUSD's Python not found; skipping.")
     return()
@@ -20,7 +20,8 @@ endif()
 
 find_package(pybind11 REQUIRED)
 
-add_library(usdcc_usd_bindings STATIC include/usdcc/usd/python/bind_usd.h bind_asset_path_actions.cpp bind_assets.cpp bind_primvars.cpp bind_usd.cpp)
+add_library(usdcc_usd_bindings STATIC include/usdcc/usd/python/bind_usd.h src/bind_asset_path_actions.cpp src/bind_assets.cpp
+                                      src/bind_primvars.cpp src/bind_usd.cpp)
 target_include_directories(usdcc_usd_bindings PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_include_directories(usdcc_usd_bindings SYSTEM PUBLIC "${USDCC_PYTHON_INCLUDE_DIR}")
 target_link_libraries(usdcc_usd_bindings PUBLIC usdcc_usd pybind11::headers)
@@ -31,7 +32,7 @@ set(_python_package_dir "${CMAKE_BINARY_DIR}/python/usdcc")
 # Before M7 this module was usdcc/usd.pyd; a stale copy would shadow usd.py.
 file(REMOVE "${_python_package_dir}/usd.pyd" "${_python_package_dir}/usd.pdb")
 
-add_library(usdcc_usd_python MODULE bindings.cpp)
+add_library(usdcc_usd_python MODULE src/bindings.cpp)
 target_link_libraries(usdcc_usd_python PRIVATE usdcc_usd_bindings "${USDCC_PYTHON_LIBRARY}")
 usdcc_deploy_core_library(usdcc_usd_python usdcc_usd)
 # vcpkg's applocal-deps step (VCPKG_APPLOCAL_DEPS, on by default in this

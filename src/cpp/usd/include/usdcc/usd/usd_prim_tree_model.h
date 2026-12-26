@@ -27,10 +27,10 @@ USDCC_USD_UI_API std::vector<PXR_NS::SdfPath> draggedPrimPaths(const QMimeData* 
 // (shown visually dimmed, via a checkbox reflecting active state) rather
 // than hiding them, since "disable" (deactivate) needs to stay visible and
 // toggleable in the outliner. See docs/PLAN.md milestone M4. Each prim has
-// its type's icon (prim_icons.h, docs/PRIM_ICONS.md) as Qt::DecorationRole.
+// its type's icon (prim_icons.h, docs/done/PRIM_ICONS.md) as Qt::DecorationRole.
 //
 // Names are colored and weighted as usdview's prim browser does them
-// (docs/OUTLINER_NAMES.md): instances light sky blue, prims with composition
+// (docs/done/OUTLINER_NAMES.md): instances light sky blue, prims with composition
 // arcs dark yellow, instance proxies slate blue, others the theme's text
 // color, all darker when inactive; bold for a def, light italic for an
 // over, normal for a class. The tooltip says the same in words.
@@ -109,7 +109,7 @@ public:
     Qt::ItemFlags flags(const QModelIndex& index) const override;
     QVariant headerData(int section, Qt::Orientation orientation, int role) const override;
 
-    // Dragging rows (docs/OUTLINER_REPARENT.md). A drop doesn't change the tree: it asks,
+    // Dragging rows (docs/done/OUTLINER_REPARENT.md). A drop doesn't change the tree: it asks,
     // as a rename does, and the stage's change notice rebuilds it.
     QStringList mimeTypes() const override;
     QMimeData* mimeData(const QModelIndexList& indexes) const override;
@@ -118,8 +118,8 @@ public:
     bool canDropMimeData(const QMimeData* data, Qt::DropAction action, int row, int column, const QModelIndex& parent) const override;
     bool dropMimeData(const QMimeData* data, Qt::DropAction action, int row, int column, const QModelIndex& parent) override;
 
-    // A drop of something other than this tree's rows: files (docs/FILE_DROP.md §6). The
-    // model doesn't know what they mean, so it asks: while hovering with `perform` false,
+    // A drop of something other than this tree's rows: files (docs/in-progress/FILE_DROP.md §6).
+    // The model doesn't know what they mean, so it asks: while hovering with `perform` false,
     // for whether it can be dropped and a note saying what it would do or why not, and at
     // the drop with `perform` true, to do it.
     struct ForeignDrop {

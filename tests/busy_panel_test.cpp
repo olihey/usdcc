@@ -1,4 +1,4 @@
-// A busy view panel (docs/PANEL_BUSY.md): the overlay's delay, its card, input, cancelling,
+// A busy view panel (docs/done/PANEL_BUSY.md): the overlay's delay, its card, input, cancelling,
 // progress from a worker thread, several handles, closing, a handle outliving its panel, and
 // native windows stepping aside. Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"

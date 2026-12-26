@@ -1,4 +1,4 @@
-// Startup scripts (docs/SCRIPTING.md §6, phase 4): every *.py in the startup
+// Startup scripts (docs/done/SCRIPTING.md §6, phase 4): every *.py in the startup
 // folder runs, in name order, a failing one doesn't stop the rest, and the
 // scripts folder is on sys.path for the modules they share.
 #include "test_harness.h"
@@ -103,7 +103,7 @@ USDCC_TEST(startup_scripts_skipped) {
           "a missing startup folder is created, and nothing runs");
 }
 
-// A studio config's startup scripts (docs/STUDIO_CONFIG.md §7): each folder's *.py, the
+// A studio config's startup scripts (docs/done/STUDIO_CONFIG.md §7): each folder's *.py, the
 // folders in order, with each folder on sys.path.
 USDCC_TEST(startup_scripts_of_a_studio) {
     ScratchFolder facility("studio_scripts_facility");

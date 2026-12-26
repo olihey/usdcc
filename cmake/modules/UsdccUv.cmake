@@ -1,5 +1,5 @@
 # uv (https://docs.astral.sh/uv/), which installs the Python packages plugins and
-# scripts ask for (docs/PYTHON_PACKAGES.md), bundled at a pinned version.
+# scripts ask for (docs/done/PYTHON_PACKAGES.md), bundled at a pinned version.
 # Downloaded once at configure time from PyPI's wheel for this platform (Windows
 # x64 or arm64, Linux x86_64 or aarch64, macOS arm64), checked against its SHA-256, and unpacked into
 # build/uv (uv[.exe] and its licenses); tools/deploy.py copies that into the

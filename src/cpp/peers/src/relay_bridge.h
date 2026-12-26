@@ -1,7 +1,7 @@
 #pragma once
 
-// A room hosted through a relay (docs/PEERS.md §5.4, docs/PEERS_PROTOCOL.md §11). The host connects
-// out to the relay and gets a room id there; each member that connects to that room comes
+// A room hosted through a relay (docs/done/PEERS.md §5.4, docs/PEERS_PROTOCOL.md §11). The host
+// connects out to the relay and gets a room id there; each member that connects to that room comes
 // in over the same connection. The bridge gives each such member a WebSocket of its own to
 // the room's port on the loopback, so the room takes it like any member, and passes the
 // bytes both ways. The relay can't read them: they are sealed for the connection or the

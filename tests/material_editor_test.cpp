@@ -1,4 +1,4 @@
-// The Material Editor panel, with real mouse events (docs/MATERIAL_EDITOR.md §5), and the
+// The Material Editor panel, with real mouse events (docs/done/MATERIAL_EDITOR.md §5), and the
 // Debug > Shader Nodes browser.
 #include "test_harness.h"
 #include "test_settings.h"
@@ -599,7 +599,7 @@ USDCC_TEST(material_editor_pulling_a_line_off_is_one_step) {
     CHECK(sourceOf(f, "/World/Looks/Wood/Surface.inputs:diffuseColor") == SdfPath("/World/Looks/Wood/Maps.outputs:color"), "and undo puts it back");
 }
 
-// Moving the graph (docs/NAVIGATION.md): the scheme's drags and the wheel, in every view the
+// Moving the graph (docs/done/NAVIGATION.md): the scheme's drags and the wheel, in every view the
 // same, in place of QtNodes' own wheel.
 USDCC_TEST(material_editor_navigates) {
     Fixture f;
@@ -721,7 +721,7 @@ USDCC_TEST(material_editor_keys) {
     }
 }
 
-// Find (docs/MATERIAL_EDITOR.md §4.1): it frames what it finds and leaves the selection be.
+// Find (docs/done/MATERIAL_EDITOR.md §4.1): it frames what it finds and leaves the selection be.
 USDCC_TEST(material_editor_find_frames_without_selecting) {
     Fixture f;
     using Mark = UsdShadeGraphModel::FindMark;
@@ -1044,7 +1044,8 @@ USDCC_TEST(attribute_editor_offers_a_definitions_inputs) {
         }
         return nullptr;
     };
-    // The definition's inputs are in its pages (docs/MATERIAL_EDITOR.md §7.1), authored or not.
+    // The definition's inputs are in its pages (docs/done/MATERIAL_EDITOR.md §7.1), authored or
+    // not.
     auto* metallic = rowFor("inputs:metallic");
     CHECK(metallic != nullptr, "an unauthored input of the definition is listed");
     CHECK(rowFor("inputs:roughness") != nullptr, "and an authored one");
@@ -1071,7 +1072,7 @@ USDCC_TEST(attribute_editor_offers_a_definitions_inputs) {
     CHECK(rowFor("inputs:metallic") != nullptr, "and the row is still there");
 }
 
-// The pane on the right (docs/MATERIAL_EDITOR.md §7): the parameters follow the graph's
+// The pane on the right (docs/done/MATERIAL_EDITOR.md §7): the parameters follow the graph's
 // selection, and edit the stage in one undo step each.
 USDCC_TEST(material_editor_parameters_follow_the_selection) {
     Fixture f;

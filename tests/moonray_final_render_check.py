@@ -1,4 +1,4 @@
-"""Final renders with MoonRay in a running usdcc (docs/MOONRAY.md section 7.8), by hand where the
+"""Final renders with MoonRay in a running usdcc (docs/done/MOONRAY.md section 7.8), by hand where the
 moonray pack is:
 
     FR_OUT=/tmp/fr FR_SCENE=test_data/moonray/nodes.usda [FR_RENDERER=HdMoonrayRendererDebugPlugin] \

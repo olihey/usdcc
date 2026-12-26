@@ -16,7 +16,7 @@
 namespace usdcc::usd {
 
 // Looking through a stage's camera from a viewport, and moving between it and the orbit
-// camera (docs/VIEWPORT_CAMERA.md §2.3, §3). Qt-free, for tests.
+// camera (docs/done/VIEWPORT_CAMERA.md §2.3, §3). Qt-free, for tests.
 
 // A camera's lengths (clipping range, focus distance, an orthographic aperture) are in
 // its own space, so a scaled camera, or one under a scaled parent, has them scaled too in
@@ -78,7 +78,7 @@ struct OrbitView {
 };
 PXR_NS::GfCamera cameraSeeingView(const PXR_NS::GfCamera& camera, const OrbitView& view, double aspect);
 
-// --- The resolution gate and safe frames (docs/VIEWPORT_CAMERA.md §4, §6) -----------------
+// --- The resolution gate and safe frames (docs/done/VIEWPORT_CAMERA.md §4, §6) ------------
 
 // An image size. A viewport only takes its shape from it: the gate is fitted in the window.
 struct Resolution {

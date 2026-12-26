@@ -1,4 +1,4 @@
-// The USDA view (docs/USDA_VIEW.md): what each Show mode shows, coloring
+// The USDA view (docs/in-progress/USDA_VIEW.md): what each Show mode shows, coloring
 // only what's on screen, refreshing after an edit (by itself for a small
 // layer, by hand for the flattened stage), keeping the scroll position, and
 // Find. With USDCC_BENCH=1 it also times a generated ~100 MB layer (§5).
@@ -185,7 +185,7 @@ USDCC_TEST(usda_view_panel) {
     QStandardPaths::setTestModeEnabled(false);
 }
 
-// docs/USDA_VIEW.md §5: a ~100 MB layer, timed. Only with USDCC_BENCH=1.
+// docs/in-progress/USDA_VIEW.md §5: a ~100 MB layer, timed. Only with USDCC_BENCH=1.
 USDCC_TEST(usda_view_benchmark) {
     if (!std::getenv("USDCC_BENCH")) return;
     QStandardPaths::setTestModeEnabled(true);
@@ -296,7 +296,7 @@ USDCC_TEST(usda_view_benchmark) {
 }
 
 // A saved text layer is shown as it is in its file (comments and all), an
-// edited one as USD writes it (docs/USDA_VIEW.md §9.2).
+// edited one as USD writes it (docs/in-progress/USDA_VIEW.md §9.2).
 USDCC_TEST(usda_view_reads_saved_files) {
     QStandardPaths::setTestModeEnabled(true);
     QTemporaryDir settings;
@@ -355,7 +355,7 @@ USDCC_TEST(line_view) {
     QStandardPaths::setTestModeEnabled(false);
 }
 
-// Links (docs/USDA_VIEW.md §6): an asset path resolved against the layer
+// Links (docs/in-progress/USDA_VIEW.md §6): an asset path resolved against the layer
 // shown, opened here with Back and Forward, in a new panel, a sublayer shown
 // as the stack's own; a missing file; a prim path selecting; the link menu;
 // Follow Selection.
@@ -465,7 +465,7 @@ USDCC_TEST(usda_view_links) {
     QStandardPaths::setTestModeEnabled(false);
 }
 
-// Show USDA (docs/USDA_VIEW.md §10): the text before the stage, a private stage
+// Show USDA (docs/in-progress/USDA_VIEW.md §10): the text before the stage, a private stage
 // the app never hears of, links and prim paths in it, one dialog per file,
 // a broken file, payloads, and a layer shared with an open stage.
 namespace {
@@ -741,7 +741,7 @@ USDCC_TEST(line_view_very_long_lines) {
     QStandardPaths::setTestModeEnabled(false);
 }
 
-// docs/USDA_VIEW.md §5.1: a panel makes its text only on screen, so a tab behind
+// docs/in-progress/USDA_VIEW.md §5.1: a panel makes its text only on screen, so a tab behind
 // another costs nothing when its stage changes.
 USDCC_TEST(usda_view_waits_while_hidden) {
     QStandardPaths::setTestModeEnabled(true);
@@ -786,7 +786,7 @@ USDCC_TEST(usda_view_waits_while_hidden) {
     QStandardPaths::setTestModeEnabled(false);
 }
 
-// docs/USDA_VIEW.md §5.1: converting a big binary file waits for Convert.
+// docs/in-progress/USDA_VIEW.md §5.1: converting a big binary file waits for Convert.
 USDCC_TEST(usda_view_asks_before_converting) {
     QStandardPaths::setTestModeEnabled(true);
     QTemporaryDir settings;
@@ -824,7 +824,7 @@ USDCC_TEST(usda_view_asks_before_converting) {
     auto* convertButton = panel.findChild<QPushButton*>(QStringLiteral("usdaConvertButton"));
     CHECK(convertButton && convertButton->isVisible(), "with Convert");
     if (convertButton) convertButton->click();
-    // In the background now (docs/PANEL_BUSY.md §5): the panel busy until it's done.
+    // In the background now (docs/done/PANEL_BUSY.md §5): the panel busy until it's done.
     CHECK(!view->isAwaitingConvert() && view->isConverting() && panel.isBusy(), "Convert: converting, the panel busy");
     CHECK(waitFor([&] { return !view->isConverting(); }, 30000), "it finishes");
     CHECK(!view->isAwaitingConvert() && shown(panel).startsWith("#usda") && shown(panel).contains("Statue") &&
@@ -851,7 +851,7 @@ USDCC_TEST(usda_view_asks_before_converting) {
     QStandardPaths::setTestModeEnabled(false);
 }
 
-// docs/PANEL_BUSY.md §5: a big conversion in the background. The panel is busy with progress,
+// docs/done/PANEL_BUSY.md §5: a big conversion in the background. The panel is busy with progress,
 // Cancel goes back to Convert at once, edits meanwhile mark the result out of date, a layer
 // with unsaved changes converts from a copy, and the temporary files go.
 USDCC_TEST(usda_view_converts_in_the_background) {
@@ -926,9 +926,9 @@ USDCC_TEST(usda_view_converts_in_the_background) {
     QStandardPaths::setTestModeEnabled(false);
 }
 
-// Editing (docs/USDA_VIEW.md phase 3): Apply writes the text to the layer as one undo step;
-// a parse error is shown at its line and leaves the layer untouched; a flattened view can't be
-// edited; a change elsewhere while editing is said; Done shows the layer as it is now.
+// Editing (docs/in-progress/USDA_VIEW.md phase 3): Apply writes the text to the layer as one undo
+// step; a parse error is shown at its line and leaves the layer untouched; a flattened view can't
+// be edited; a change elsewhere while editing is said; Done shows the layer as it is now.
 USDCC_TEST(usda_view_editing) {
     QStandardPaths::setTestModeEnabled(true);
     QTemporaryDir settings;
@@ -1017,8 +1017,8 @@ USDCC_TEST(usda_view_editing) {
           qPrintable(why));
 }
 
-// Editing a file no stage has open (docs/USDA_VIEW.md §11.2): its own text, Save as typed
-// after a parse check, no undo step, and the file watched while it's shown.
+// Editing a file no stage has open (docs/in-progress/USDA_VIEW.md §11.2): its own text, Save as
+// typed after a parse check, no undo step, and the file watched while it's shown.
 USDCC_TEST(usda_view_edits_files) {
     QStandardPaths::setTestModeEnabled(true);
     QTemporaryDir settings;

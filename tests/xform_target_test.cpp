@@ -1,4 +1,4 @@
-// Tools acting on one specific xformOp (docs/ATTRIBUTE_EDITOR.md §7.4): two
+// Tools acting on one specific xformOp (docs/done/ATTRIBUTE_EDITOR.md §7.4): two
 // scale ops edited independently, a pivot sandwich, a target in the middle of
 // a stack under a rotated and scaled parent, all six Euler orders, a
 // single-axis rotate, orient, a transform (matrix) op, the target being

@@ -187,7 +187,7 @@ RenderManStatus enableRenderMan(const std::string& rendermanFolder, const std::s
         status.version = 0;
         return status;
     }
-    // How the Material Editor's palette lists its shaders (docs/MATERIAL_EDITOR.md §3.3).
+    // How the Material Editor's palette lists its shaders (docs/done/MATERIAL_EDITOR.md §3.3).
     ShaderNodeCatalog::instance().setProfile(renderManRendererProfile());
     status.enabled = true;
     status.message = "RenderMan " + std::to_string(status.version) + " from " + rendermanFolder + ", with " +

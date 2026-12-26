@@ -1,5 +1,5 @@
-// The asset server's page (docs/ASSET_SERVER_WEB.md): who is logged in, and which part is shown.
-// The address after the # says which: #/<library>/<folder>?file=<name>, or #admin/<part>.
+// The asset server's page (docs/done/ASSET_SERVER_WEB.md): who is logged in, and which part is
+// shown. The address after the # says which: #/<library>/<folder>?file=<name>, or #admin/<part>.
 
 import { leaveAdmin, showAdmin } from "./admin.js";
 import * as api from "./api.js";

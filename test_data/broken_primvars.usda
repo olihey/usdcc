@@ -2,7 +2,7 @@
 (
     defaultPrim = "World"
     doc = """Meshes of two faces, six points and eight face corners, each named after what's wrong
-    with its primvars (docs/PRIMVAR_VIEWER.md section 4): for tests, and to look at."""
+    with its primvars (docs/done/PRIMVAR_VIEWER.md section 4): for tests, and to look at."""
     metersPerUnit = 1
     upAxis = "Y"
 )

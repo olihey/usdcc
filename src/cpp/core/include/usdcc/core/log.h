@@ -1,8 +1,8 @@
 #pragma once
 
-// The application's one log (docs/LOGGING.md). Every source — usdcc's own
+// The application's one log (docs/done/LOGGING.md). Every source (usdcc's own
 // code through the USDCC_LOG_* macros below, and later Qt, OpenUSD, Python
-// and native stdout/stderr through their bridges — turns its message into a
+// and native stdout/stderr through their bridges) turns its message into a
 // LogRecord and posts it to LogHub::instance(). Sinks (the log file, the Log
 // panel) subscribe to the hub; no source knows about any sink.
 //
@@ -57,7 +57,7 @@ struct LogRecord {
     std::uint64_t threadId = 0;  // the hub fills these two with the posting thread's if unset
     std::string threadName;
     std::uint32_t repeatCount = 1;  // > 1 once identical records were collapsed into this one
-    // Set: also show the record as a toast notification (docs/NOTIFICATIONS.md;
+    // Set: also show the record as a toast notification (docs/done/NOTIFICATIONS.md;
     // USDCC_LOG_TOAST). Such a record is kept whatever the enabled levels.
     std::optional<ToastRequest> toast;
 };
@@ -71,7 +71,7 @@ public:
     // A new record.
     virtual void onRecord(const LogRecord& record) = 0;
     // An identical record was collapsed into `record`: its repeatCount and
-    // lastTime changed (docs/LOGGING.md §2.3).
+    // lastTime changed (docs/done/LOGGING.md §2.3).
     virtual void onRepeat(const LogRecord& record) { (void)record; }
     // Get everything received so far to its destination before returning
     // (LogHub::flush(); also after every Fatal record).
@@ -193,7 +193,7 @@ void logToastFormatted(LogLevel level, std::string_view category, ToastRequest t
 #define USDCC_LOG_ERROR(category, ...) USDCC_LOG(::usdcc::core::LogLevel::Error, category, __VA_ARGS__)
 #define USDCC_LOG_FATAL(category, ...) USDCC_LOG(::usdcc::core::LogLevel::Fatal, category, __VA_ARGS__)
 
-// A record that is also shown as a toast notification (docs/NOTIFICATIONS.md),
+// A record that is also shown as a toast notification (docs/done/NOTIFICATIONS.md),
 // whatever level is enabled: the user is meant to see it.
 //   USDCC_LOG_TOAST(LogLevel::Warning, "usdcc.stage", "{} has unsaved changes", name);
 //   USDCC_LOG_TOAST_STICKY(LogLevel::Error, "usdcc.stage", "Could not save {}", name);

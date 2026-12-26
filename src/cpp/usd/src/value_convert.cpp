@@ -650,7 +650,7 @@ bool writeElement(const Canon& c, T& out, Outcome& outcome) {
     return true;
 }
 
-// --- The rules (docs/VALUE_CLIPBOARD.md §3.1) ------------------------------------------------
+// --- The rules (docs/done/VALUE_CLIPBOARD.md §3.1) -------------------------------------------
 
 enum class TypeKind {
     Bool,
@@ -850,7 +850,7 @@ std::optional<TfToken> convertibleColorSpace(const TfToken& name) {
 }
 
 // Each rule twice when a color goes from one color space to another: converted, and its
-// numbers as they are (docs/VALUE_CLIPBOARD.md §5.1).
+// numbers as they are (docs/done/VALUE_CLIPBOARD.md §5.1).
 std::vector<Rule> withColorSpaces(const std::vector<Rule>& rules, const ValueTypeInfo& source, const ValueTypeInfo& target,
                                   const ValueLimits& limits) {
     const bool colors = source.role == SdfValueRoleNames->Color && target.role == SdfValueRoleNames->Color &&

@@ -1,8 +1,9 @@
 #pragma once
 
-// Copying prims from one place to another, in a stage or between two (docs/CROSS_STAGE.md
-// §4.1 and §8, docs/COPY_AND_FLATTEN.md §3): a snapshot of prims taken from a stage, and
-// that snapshot copied under a prim of a stage as one undo step.
+// Copying prims from one place to another, in a stage or between two
+// (docs/in-progress/CROSS_STAGE.md §4.1 and §8, docs/in-progress/COPY_AND_FLATTEN.md §3): a
+// snapshot of prims taken from a stage, and that snapshot copied under a prim of a stage as one
+// undo step.
 
 #include "usdcc/core/export.h"
 #include "usdcc/usd/stage.h"
@@ -23,7 +24,7 @@ class UndoManager;
 
 namespace prim_copy {
 
-// The two kinds of copy (docs/CROSS_STAGE.md §4.1).
+// The two kinds of copy (docs/in-progress/CROSS_STAGE.md §4.1).
 enum class Form {
     Authored,   // what the stage's layers say of the prims: references, payloads and variant sets stay
     Flattened,  // the prims as the stage composes them, needing no other layer

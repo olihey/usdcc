@@ -3,7 +3,7 @@
 namespace usdcc::peers {
 
 // A plain page, for a room whose feature brings no page of its own. Everything a
-// member sends is shown as text, never as HTML (docs/PEERS.md §6.1).
+// member sends is shown as text, never as HTML (docs/done/PEERS.md §6.1).
 QByteArray builtInGuestPage() {
     return QByteArrayLiteral(R"html(<!doctype html>
 <html lang="en">

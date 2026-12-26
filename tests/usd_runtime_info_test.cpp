@@ -1,4 +1,4 @@
-// Help > USD Runtime and Settings > USD (docs/USD_RUNTIME.md): what's collected
+// Help > USD Runtime and Settings > USD (docs/done/USD_RUNTIME.md): what's collected
 // about the OpenUSD the app runs with, TF_DEBUG's flags, and how the settings
 // become environment variables.
 #include "test_harness.h"
@@ -253,7 +253,7 @@ USDCC_TEST(usd_plugin_folders_setting) {
     std::filesystem::remove_all(folder);
 }
 
-// Settings > Renderers > Arnold's folder (docs/USD_PLUGINS.md §3), without an Arnold:
+// Settings > Renderers > Arnold's folder (docs/in-progress/USD_PLUGINS.md §3), without an Arnold:
 // the version rule, where the pack is looked for, and what stops it early.
 USDCC_TEST(arnold_runtime) {
     CHECK(arnoldVersionFits("7.5.4.0", "7.5.4.0"), "the Arnold it was built for");
@@ -295,9 +295,9 @@ USDCC_TEST(arnold_runtime) {
               noCore.message.find(coreName) != std::string::npos,
           "the pack's version read, and no Arnold core: %s", noCore.message.c_str());
 
-    // A pack usdcc downloaded is laid out the same, in its own folder (docs/USD_PLUGINS.md §10):
-    // it gets its turn only when the settings named an Arnold folder and OpenUSD's own
-    // root had no plugins for it.
+    // A pack usdcc downloaded is laid out the same, in its own folder
+    // (docs/in-progress/USD_PLUGINS.md §10): it gets its turn only when the settings named an
+    // Arnold folder and OpenUSD's own root had no plugins for it.
     const auto sink = std::make_shared<Collect>();
     Collect& captured = *sink;
     usdcc::core::LogHub::instance().addSink(sink, false);

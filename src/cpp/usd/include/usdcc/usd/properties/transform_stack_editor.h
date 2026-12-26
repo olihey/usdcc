@@ -35,15 +35,15 @@ using CategorySection = usdcc::ui::CategorySection;
 class PropertyRow;
 
 // The attribute editor's Transform section for a UsdGeomXformable prim
-// (docs/ATTRIBUTE_EDITOR.md §6): one row per op in xformOpOrder order — drag
+// (docs/done/ATTRIBUTE_EDITOR.md §6): one row per op in xformOpOrder order (drag
 // handle, label ("Translate (pivot)", "… ⁻¹" for inverse ops), the value's
-// editor, a remove button — plus "Reset Stack" and "+ Add" in the section
+// editor, a remove button), plus "Reset Stack" and "+ Add" in the section
 // header. Rows reorder by dragging their handle; the context menu adds move
 // up/down, rename, reset, pivot, bake and convert. Every action is one undo
 // step (XformStack does the work).
 //
 // Clicking an op's label makes it the target of the Move/Rotate/Scale tools
-// (Stage::setTargetXformOp) — clicking it again goes back to Auto; the target
+// (Stage::setTargetXformOp). Clicking it again goes back to Auto; the target
 // row is marked "◆".
 //
 // The section is rebuilt from scratch after every structural change (the

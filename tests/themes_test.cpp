@@ -1,4 +1,4 @@
-// The themes (docs/THEMES.md): the setting, the theme files, the colors and what follows them.
+// The themes (docs/done/THEMES.md): the setting, the theme files, the colors and what follows them.
 #include "test_harness.h"
 #include "test_settings.h"
 

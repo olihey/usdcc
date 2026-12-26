@@ -11,7 +11,7 @@ class QLineEdit;
 
 namespace usdcc::usd::properties {
 
-// The number control of the attribute editor (docs/ATTRIBUTE_EDITOR.md §4.2),
+// The number control of the attribute editor (docs/done/ATTRIBUTE_EDITOR.md §4.2),
 // painted to match the mockup: a dark rounded field, optionally with a colored
 // axis prefix ("X 0.00"), or — in slider mode, which needs a finite range — a
 // bar filled up to the value ("0.420").

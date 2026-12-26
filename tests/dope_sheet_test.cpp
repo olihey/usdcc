@@ -1,4 +1,4 @@
-// Key editing (docs/ANIMATION.md phase 3): the Dope Sheet's rows, picking keys by click and by
+// Key editing (docs/done/ANIMATION.md phase 3): the Dope Sheet's rows, picking keys by click and by
 // box, moving and scaling them by dragging, deleting, copying and pasting, each one undo
 // step; and dragging, deleting, copying and pasting a key mark on the timeline's ruler. Runs
 // in usdcc_ui_tests (Qt's offscreen platform).

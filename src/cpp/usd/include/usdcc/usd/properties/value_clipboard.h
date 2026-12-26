@@ -1,6 +1,6 @@
 #pragma once
 
-// A copied property on the clipboard (docs/VALUE_CLIPBOARD.md §4, §7.1): its value with its
+// A copied property on the clipboard (docs/done/VALUE_CLIPBOARD.md §4, §7.1): its value with its
 // type, and what else a row has: animation, a connection's source, a relationship's targets.
 // One usdcc pastes the value itself, sharing an array's data; another one reads the USDA text
 // the clipboard gives it, and any other program the plain text.

@@ -22,7 +22,7 @@ class UndoManager;
 void addCreateEntries(QMenu* menu, StageManager* stageManager, const StageRefPtr& stage, UndoManager* undo,
                       const prim_actions::CreateTarget& target);
 
-// The menu bar's Create menu (docs/CREATE_MENU.md §2): a prim of any type USD knows, in
+// The menu bar's Create menu (docs/done/CREATE_MENU.md §2): a prim of any type USD knows, in
 // the current stage, grouped by PrimCreationCatalog, with the Outliner's icons. Rebuilt
 // each time it opens, for the selection and any plugin loaded since. Its first line
 // says where a new prim will go. With no stage it still opens, its entries disabled.

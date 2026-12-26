@@ -1,4 +1,4 @@
-// The viewport playblast's file names and frames (docs/ANIMATION.md phase 5). The playblast
+// The viewport playblast's file names and frames (docs/done/ANIMATION.md phase 5). The playblast
 // itself draws in a viewport on screen, which the offscreen tests don't have; it was run in the
 // app. Runs in usdcc_ui_tests.
 #include "test_harness.h"

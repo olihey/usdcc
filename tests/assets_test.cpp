@@ -1,4 +1,4 @@
-// usdcc_assets (docs/REMOTE_ASSETS.md): asset paths, the configuration, contexts,
+// usdcc_assets (docs/in-progress/REMOTE_ASSETS.md): asset paths, the configuration, contexts,
 // stacks and their overlay rules, the disk cache, and CachingResolver through
 // OpenUSD itself, on the fake:// protocol (assets_fake_protocol.cpp) with a
 // transport over folders on disk. No network. Runs in usdcc_assets_tests.
@@ -83,7 +83,7 @@ public:
     std::atomic<bool> canList{true};
     std::atomic<int> fetchDelayMs{0};
     std::atomic<int> listDelayMs{0};
-    // A server's own operations and what the user may do (docs/ASSET_PATH_ACTIONS.md §6).
+    // A server's own operations and what the user may do (docs/done/ASSET_PATH_ACTIONS.md §6).
     std::atomic<int> rightsAsked{0};
     std::atomic<int> rightsDelayMs{0};
     std::string lastCall;  // "<endpoint id> <operation> <path> <json>"
@@ -585,8 +585,8 @@ USDCC_TEST(assets_context_holds_stacks_and_no_secrets) {
           nowhere.whyNoName("lib").c_str());
 }
 
-// Servers alone are a configuration (docs/REMOTE_ASSETS.md §4.1): each is a name by itself,
-// with no environment and in any of its configuration's.
+// Servers alone are a configuration (docs/in-progress/REMOTE_ASSETS.md §4.1): each is a name by
+// itself, with no environment and in any of its configuration's.
 USDCC_TEST(assets_servers_are_names_by_themselves) {
     Fixture fixture;
     transport();
@@ -746,7 +746,7 @@ USDCC_TEST(assets_credentials_in_the_system_store) {
     CHECK(forgetStoredCredential(id) && !storedCredential(id), "forgotten, it's gone");
 #elif defined(__linux__) || defined(__APPLE__)
     // A keyring of its own only, never the user's: by hand on Linux, in CI's macOS job
-    // (docs/ASSET_SOURCES.md §10.5, §10.6).
+    // (docs/in-progress/ASSET_SOURCES.md §10.5, §10.6).
 #if defined(__APPLE__)
     const std::string storeName = "your Keychain";
 #else
@@ -864,7 +864,7 @@ USDCC_TEST(assets_stack_works_without_listings) {
 
 // --- The disk cache --------------------------------------------------------------------
 
-// --- A server's own operations, rights, forgetting (docs/ASSET_PATH_ACTIONS.md §6, §7) -----
+// --- A server's own operations, rights, forgetting (docs/done/ASSET_PATH_ACTIONS.md §6, §7) ---
 
 USDCC_TEST(assets_call_goes_to_the_server_that_has_the_path) {
     Fixture f;
@@ -1585,7 +1585,7 @@ USDCC_TEST(assets_identifiers_and_missing_names) {
           "and nothing can be written yet: %s", whyNot.c_str());
 }
 
-// --- Sources (docs/ASSET_SOURCES.md §3-§5) ----------------------------------------------
+// --- Sources (docs/in-progress/ASSET_SOURCES.md §3-§5) ----------------------------------
 
 namespace {
 void writeText(const fs::path& file, const std::string& text) {
@@ -1755,8 +1755,8 @@ USDCC_TEST(assets_sha256_matches_the_standard) {
     cancel.cancel();
     CHECK(sha256HexOfFile(file, cancel).status == Status::Cancelled, "and a cancelled one is cancelled");
 
-    // How long a save reads a file once more for (docs/ASSET_SERVER.md §16 #9), when asked:
-    // USDCC_TIME_SHA256 is the megabytes to hash.
+    // How long a save reads a file once more for (docs/in-progress/ASSET_SERVER.md §16 #9), when
+    // asked: USDCC_TIME_SHA256 is the megabytes to hash.
     const int megabytes = std::atoi(TfGetenv("USDCC_TIME_SHA256").c_str());
     if (megabytes > 0) {
         const fs::path big = folder / "big.bin";

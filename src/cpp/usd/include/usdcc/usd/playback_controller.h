@@ -17,7 +17,7 @@ namespace usdcc::usd {
 
 class StageManager;
 
-// The app's one transport (docs/ANIMATION.md §4.2, §4.7): plays, stops and steps the
+// The app's one transport (docs/done/ANIMATION.md §4.2, §4.7): plays, stops and steps the
 // time of the current stage, the stage of the view panel last focused. Each stage keeps
 // its own time and range (Stage::time(), playbackRange()); this moves the current one's.
 // Playing stops when the current stage changes.
@@ -25,7 +25,7 @@ class StageManager;
 // The clock is a timer on the UI thread at the stage's frame rate. Whether playback
 // loops and its mode are the user's, kept in usdcc.ini.
 //
-// With Simulate on (docs/PHYSICS.md §4.3), playing forward past the frames the stage's
+// With Simulate on (docs/done/PHYSICS.md §4.3), playing forward past the frames the stage's
 // simulation has cached solves the next ones first, in order, never skipping one: in Real
 // Time, playback waits for the solver. Inside the cache it is ordinary playback. Play with
 // no simulation, or a stale one, solves anew from the playback range's first frame, and

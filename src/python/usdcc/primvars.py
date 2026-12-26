@@ -1,4 +1,4 @@
-"""usdcc.primvars: what a prim's primvars are, and whether they're valid (docs/PRIMVAR_VIEWER.md).
+"""usdcc.primvars: what a prim's primvars are, and whether they're valid (docs/done/PRIMVAR_VIEWER.md).
 
 ``info()`` lists them, the inherited ones and the bound material's included, with where each
 comes from, how many elements it has and should have, which materials read it, and what's
@@ -14,7 +14,7 @@ wrong::
 
 A view of primvars of your own is a ``usdcc.ui.PrimvarView`` registered with
 ``register_view()``; it's told a ``ViewContext``. A way viewports draw a primvar as lines is
-registered with ``register_visualizer()`` (docs/PRIMVAR_VISUALIZERS.md §9).
+registered with ``register_visualizer()`` (docs/done/PRIMVAR_VISUALIZERS.md §9).
 
 Provisional: these calls may still change, until the UV view has used them.
 """
@@ -353,7 +353,7 @@ def relations() -> list[dict[str, Any]]:
     return _native.primvar_relations()
 
 
-# --- Editing (docs/PRIMVAR_VIEWER.md §19) ---------------------------------------------------
+# --- Editing (docs/done/PRIMVAR_VIEWER.md §19) ----------------------------------------------
 #
 # Each call edits a whole primvar on the stage's edit target, as one undo step when the stage is
 # open in usdcc. It checks everything first: a refusal raises ValueError with the reason and
@@ -495,7 +495,7 @@ def remove_menu_action(id: str) -> bool:
     return bool(remove_action(id)) if remove_action else False
 
 
-# --- Visualizers (docs/PRIMVAR_VISUALIZERS.md §9) --------------------------------------------
+# --- Visualizers (docs/done/PRIMVAR_VISUALIZERS.md §9) ---------------------------------------
 #
 # A visualizer draws one primvar of some kinds of prim as lines in the viewport. One from Python
 # runs on the main thread, once for each prim each time the lines are rebuilt (a change of the
@@ -650,7 +650,7 @@ def register_visualizer(id: str, label: str, build: Any, prim_types: Iterable[st
     (n, 2, 3), a ``Lines``, a str saying why it drew nothing, or None. It runs on the main
     thread, once for each prim each time the lines are rebuilt.
 
-    What it can draw is said as data, as in C++ (docs/PRIMVAR_VISUALIZERS.md §3): `prim_types`
+    What it can draw is said as data, as in C++ (docs/done/PRIMVAR_VISUALIZERS.md §3): `prim_types`
     are schema names ("Mesh", "BasisCurves", "PointBased"), each with those derived from it;
     `names` (without ``primvars:``) or `roles` ("Normal", "Vector", "Point", "Color"), one of
     either; `types` ("float3" stands for "float3[]" and "normal3f" too); `interpolations`;

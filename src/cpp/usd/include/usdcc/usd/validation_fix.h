@@ -19,7 +19,7 @@ class UndoManager;
 
 namespace validation {
 
-// What fixing findings came to (docs/VALIDATION.md §7).
+// What fixing findings came to (docs/in-progress/VALIDATION.md §7).
 struct FixResult {
     int fixed = 0;
     std::vector<Finding> fixedFindings;  // those; the others are as they were

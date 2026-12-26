@@ -1,6 +1,6 @@
 #pragma once
 
-// The Peers side panel (docs/PEERS.md §10.1): rooms this instance is in, rooms found on
+// The Peers side panel (docs/done/PEERS.md §10.1): rooms this instance is in, rooms found on
 // this machine and network, **Host Room…** and **Join…**, the people in a room with
 // their colors and what they have open, and its chat.
 

@@ -1,4 +1,4 @@
-// The last nets under an exception nobody caught (docs/STABILITY.md §2.3): what
+// The last nets under an exception nobody caught (docs/in-progress/STABILITY.md §2.3): what
 // std::terminate logs, and the guard around the event loop's deliveries.
 #include "test_harness.h"
 

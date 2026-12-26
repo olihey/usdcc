@@ -1,4 +1,4 @@
-"""Routes Python's output into the usdcc log (docs/LOGGING.md section 3.4).
+"""Routes Python's output into the usdcc log (docs/done/LOGGING.md section 3.4).
 
 The app's embedded interpreter calls install() before any other Python runs
 (usdcc::scripting::PythonRuntime). From then on these all become records in the
@@ -13,7 +13,7 @@ Log panel and the log file, with source "python":
   record's details, category "python.exception" / "python.thread".
 
 A logging record with ``extra={"usdcc_toast": True}`` (or ``"sticky"``) is also
-shown as a toast notification (docs/NOTIFICATIONS.md), like
+shown as a toast notification (docs/done/NOTIFICATIONS.md), like
 usdcc.core.log(..., toast=True); ``extra={"usdcc_toast_title": ...}`` titles it.
 
 Outside the app there is no _usdcc_log module: install() does nothing and the
@@ -103,7 +103,7 @@ class _HubHandler(logging.Handler):
         try:
             level = _level(record.levelno)
             toast = getattr(record, "usdcc_toast", False)
-            # A plugin's logger, plugin.log, is "plugin.<id>" (docs/PLUGINS.md).
+            # A plugin's logger, plugin.log, is "plugin.<id>" (docs/done/PLUGINS.md).
             source = "plugin:" + record.name[7:] if record.name.startswith("plugin.") else SOURCE
             if not toast and not _hub.is_enabled(level, source, record.name):
                 return

@@ -1,6 +1,6 @@
 # Ruff (https://docs.astral.sh/ruff/), which the Script Editor's Ruff Format
 # and Ruff Check run, bundled at a pinned version so formatting is the same
-# for everyone (docs/SCRIPTING.md §7). Downloaded once at configure time from
+# for everyone (docs/done/SCRIPTING.md §7). Downloaded once at configure time from
 # PyPI's wheel for this platform (Windows x64 or arm64, Linux x86_64 or aarch64, macOS arm64), checked
 # against its SHA-256, and unpacked into build/ruff (ruff[.exe] and its MIT
 # LICENSE); tools/deploy.py copies that into the deploy's tools/ruff. Offline,

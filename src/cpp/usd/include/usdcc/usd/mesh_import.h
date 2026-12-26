@@ -13,7 +13,7 @@
 #include <vector>
 
 // Bringing glTF, OBJ, PLY, STL and other files the OpenUSD file format plugins
-// read into a stage (docs/MESH_IMPORT.md). This part has no UI and no undo:
+// read into a stage (docs/in-progress/MESH_IMPORT.md). This part has no UI and no undo:
 // mesh_import_actions.h makes it one undo step, and the dialog asks for it.
 namespace usdcc::usd::mesh_import {
 

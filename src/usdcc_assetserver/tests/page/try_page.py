@@ -1,4 +1,4 @@
-"""The server's page in a real browser (docs/ASSET_SERVER_WEB.md §6): logs in, uploads, publishes,
+"""The server's page in a real browser (docs/done/ASSET_SERVER_WEB.md §6): logs in, uploads, publishes,
 puts a label on, meets a file somebody else saved, removes, and manages a user.
 
 Not a unittest, as it needs a store, a running server and Chrome. The workflow has all three:

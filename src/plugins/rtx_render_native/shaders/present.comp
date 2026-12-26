@@ -1,4 +1,4 @@
-// RTX's presentation pass (docs/COLOR_MANAGEMENT.md §5): ovrtx's frame, as the CUDA copy
+// RTX's presentation pass (docs/done/COLOR_MANAGEMENT.md §5): ovrtx's frame, as the CUDA copy
 // left it in the shared buffer, through the view transform's 3D LUT into an 8-bit image
 // at the frame's size, which the window then blits onto the swapchain.
 //

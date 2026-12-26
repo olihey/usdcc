@@ -1,6 +1,6 @@
 # Builds usdcc with AddressSanitizer and UndefinedBehaviorSanitizer and runs the tests under
-# them (docs/STABILITY.md §2.1): a read of freed memory or a signed overflow that the tests
-# reach fails here, where the Build workflow's tests only fail on a wrong value or a crash.
+# them (docs/in-progress/STABILITY.md §2.1): a read of freed memory or a signed overflow that the
+# tests reach fails here, where the Build workflow's tests only fail on a wrong value or a crash.
 #
 # Linux x64 with GCC only, as the linux job of build.yml, whose steps these are. For each
 # push to master that changes more than docs/, by hand, and for a pull request that changes

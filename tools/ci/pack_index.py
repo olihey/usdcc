@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Archives the optional packs of a release and writes their index, which usdcc reads to
-install them (docs/USD_PLUGINS.md section 10).
+install them (docs/in-progress/USD_PLUGINS.md section 10).
 
   python tools/ci/pack_index.py --packs <folder> --version 26.12.1 --out <folder> [--platform linux-x64]
 

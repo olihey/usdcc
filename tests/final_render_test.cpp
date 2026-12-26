@@ -1,4 +1,4 @@
-// Final-frame rendering (docs/FINAL_RENDER.md): a RenderSettings prim read and written, tiles,
+// Final-frame rendering (docs/done/FINAL_RENDER.md): a RenderSettings prim read and written, tiles,
 // output names, the scheduler with a renderer made for the test (tiles stitched, retries,
 // cancelling, files written), and a real render with Embree, which needs no GPU.
 #include "test_harness.h"
@@ -684,8 +684,8 @@ protected:
 };
 }  // namespace
 
-// Roles (docs/FINAL_RENDER.md §2.2): a setting other renderers have too, kept as usdcc:render:<role>,
-// taken when a renderer's own attribute isn't set, in its units.
+// Roles (docs/done/FINAL_RENDER.md §2.2): a setting other renderers have too, kept as
+// usdcc:render:<role>, taken when a renderer's own attribute isn't set, in its units.
 USDCC_TEST(final_render_roles) {
     CHECK((roles::all() == std::vector<std::string>{"samples", "noiseThreshold", "maxBounces", "timeLimit"}), "the roles");
     CHECK(roles::known("samples") && !roles::known("spp"), "known()");
@@ -849,8 +849,9 @@ USDCC_TEST(final_render_scene_file_renderer) {
     FinalRenderers::instance().remove("test.file");
 }
 
-// A job with a RenderPass (docs/RENDER_PASSES.md §4): whose settings and renderer it takes, its
-// names, what is refused, and that the scene it renders is the one a job without a pass has.
+// A job with a RenderPass (docs/in-progress/RENDER_PASSES.md §4): whose settings and renderer it
+// takes, its names, what is refused, and that the scene it renders is the one a job without a pass
+// has.
 USDCC_TEST(final_render_pass_job) {
     Registered registered;
     QTemporaryDir dir;
@@ -928,8 +929,8 @@ USDCC_TEST(final_render_pass_job) {
     CHECK(!makeRenderJob(request, &error) && error.find("/World/Cam") != std::string::npos, "one that removes the camera: %s", error.c_str());
 }
 
-// Embree applies `prune` only (docs/RENDER_PASSES.md §3.2), which is enough to see that the
-// pass reaches a renderer.
+// Embree applies `prune` only (docs/in-progress/RENDER_PASSES.md §3.2), which is enough to see that
+// the pass reaches a renderer.
 USDCC_TEST(final_render_pass_embree) {
     registerHydraFinalRenderers();
     UsdStageRefPtr stage = testStage();

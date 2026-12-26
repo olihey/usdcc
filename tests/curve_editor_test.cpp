@@ -1,4 +1,4 @@
-// Curves (docs/ANIMATION.md phase 4): the Curve Editor's curves, Convert to Curve and Bake to
+// Curves (docs/done/ANIMATION.md phase 4): the Curve Editor's curves, Convert to Curve and Bake to
 // Samples, a knot dragged and a tangent dragged (each one undo step), interpolation, and a
 // translate split into X, Y and Z. Runs in usdcc_ui_tests (Qt's offscreen platform).
 #include "test_harness.h"

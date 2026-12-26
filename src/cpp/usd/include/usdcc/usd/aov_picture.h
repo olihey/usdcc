@@ -1,7 +1,7 @@
 #pragma once
 
-// An AOV's data as a picture for the viewport (docs/VIEWPORT_DISPLAY.md §8): depth from black at
-// the nearest surface to white at the farthest, an id as a color of its own, a normal's -1..1 as
+// An AOV's data as a picture for the viewport (docs/done/VIEWPORT_DISPLAY.md §8): depth from black
+// at the nearest surface to white at the farthest, an id as a color of its own, a normal's -1..1 as
 // 0..1, and anything else as it is. Where the renderer hit nothing it's transparent.
 
 #include <pxr/base/tf/token.h>
