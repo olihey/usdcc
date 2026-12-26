@@ -15,7 +15,10 @@ MODULE = Path(__file__).resolve().parents[1] / "cmake/modules/UsdccDownload.cmak
 CONTENT = b"what is downloaded\n"
 SHA256 = hashlib.sha256(CONTENT).hexdigest()
 
+# The version is the top-level CMakeLists.txt's. Without one, CMake 3 runs a script with its
+# oldest policies, and CMP0012's has if("true") look for a variable of that name: CI isn't seen.
 SCRIPT = """
+cmake_minimum_required(VERSION 3.21)
 include("${MODULE}")
 usdcc_download(ok NAME "a thing" URL "${URL}" FILE "${FILE}" SHA256 ${SHA256} WITHOUT "doing without.")
 message(STATUS "result: ${ok}, required: ${USDCC_REQUIRE_DOWNLOADS}")
