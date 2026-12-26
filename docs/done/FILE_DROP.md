@@ -40,9 +40,9 @@ real drag from the file manager hasn't been tried: every test sends the drag's e
 | The window where no panel takes it, or a viewport with no stage | **Opens** the file as a stage, as File > Open Stage does |
 
 The rows that make a new prim follow the Outliner's drag-to-move rules
-([OUTLINER_REPARENT.md](../done/OUTLINER_REPARENT.md) §1): onto a row, between rows, onto the empty space.
+([OUTLINER_REPARENT.md](OUTLINER_REPARENT.md) §1): onto a row, between rows, onto the empty space.
 Composition (adding to an existing prim) has its own target in the Attribute Editor, where the
-prim's arcs are already listed ([COMPOSITION_ARCS.md](../done/COMPOSITION_ARCS.md) §4). From the Outliner
+prim's arcs are already listed ([COMPOSITION_ARCS.md](COMPOSITION_ARCS.md) §4). From the Outliner
 it's the ⌥ menu's "Add reference to <prim>".
 
 Files that aren't stages or meshes have their own meaning:
@@ -61,7 +61,7 @@ The stage's `defaultPrim`, or the root when it has none. Not the selection, beca
   inside the table.
 - A wrong parent is one drag to fix in the Outliner. A drop into a surprising place isn't.
 
-In variant edit mode the Create menu's rule applies ([CREATE_MENU.md](../done/CREATE_MENU.md) §3): the
+In variant edit mode the Create menu's rule applies ([CREATE_MENU.md](CREATE_MENU.md) §3): the
 default prim if it's inside the variant being edited, otherwise the variant's prim.
 
 ### 3.2 The position
@@ -79,7 +79,7 @@ default prim if it's inside the variant being edited, otherwise the variant's pr
 
 ### 3.3 The overlay
 
-While a drag is over the viewport, the HUD ([VIEWPORT_HUD.md](../done/VIEWPORT_HUD.md)) shows a small
+While a drag is over the viewport, the HUD ([VIEWPORT_HUD.md](VIEWPORT_HUD.md)) shows a small
 marker at the drop point and a line near the cursor:
 
 ```
@@ -117,7 +117,7 @@ does with them and not that each system's drag reaches a native child window (§
     meanings during a drag. Shift is free in Finder.
   - In Explorer, Shift asks for a move, which is why the drop is always accepted as a copy (§6).
 - **Converting a file** to a payload, or back, after the drop: the Composition section's ⋮ menu
-  ([COMPOSITION_ARCS.md](../done/COMPOSITION_ARCS.md) §9).
+  ([COMPOSITION_ARCS.md](COMPOSITION_ARCS.md) §9).
 - **A non-USD file** follows the import's default mode (convert or live,
   [MESH_IMPORT.md](../in-progress/MESH_IMPORT.md) §3). Shift makes its arc a payload either way.
 
@@ -166,7 +166,7 @@ Drop "chair_model.usd" on /World/Chair
   is on the same volume, as the Composition section's + does. Otherwise absolute.
 - **The Outliner** uses `InternalMove` today (`outliner_view_panel.cpp:101`), so external drops
   are refused. It moves to `DragDrop`, and its `dropEvent` tells its own rows (a move,
-  [OUTLINER_REPARENT.md](../done/OUTLINER_REPARENT.md)) from files (this plan). Its existing drop note
+  [OUTLINER_REPARENT.md](OUTLINER_REPARENT.md)) from files (this plan). Its existing drop note
   (`m_dropNote`) says what a file drop will do.
 - **The Layer Editor's tree** refuses everything but a reorder (`layer_editor_view_panel.cpp:145`).
   It accepts files too.
@@ -328,7 +328,7 @@ Not checked:
 ## 9. Open questions
 
 1. **Drops onto a viewport of another stage** than the current one: that viewport's stage is the
-   target, and it becomes the current stage ([CURRENT_STAGE.md](../done/CURRENT_STAGE.md)). Recommended.
+   target, and it becomes the current stage ([CURRENT_STAGE.md](CURRENT_STAGE.md)). Recommended.
 2. **Dragging out:** an Outliner row or a Dependencies row dragged into Finder, as a file. Later.
 3. **Dropping between usdcc windows or stages:** a prim dragged from one stage's Outliner into
    another's. Planned in [CROSS_STAGE.md](../in-progress/CROSS_STAGE.md): a plain drop copies, and the drop menu
