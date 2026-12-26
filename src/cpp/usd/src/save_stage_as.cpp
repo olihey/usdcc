@@ -57,7 +57,7 @@ bool saveStageInteractively(const StageRefPtr& stage, QWidget* parent) {
                            "{} has no unsaved changes.", name);
         return true;
     }
-    // Validation/beforeSave (docs/in-progress/VALIDATION.md §3.3).
+    // Validation/beforeSave (docs/done/VALIDATION.md §3.3).
     if (!validation::confirmValidated(stage, validation::Gate::Save, parent)) return false;
     QString error;
     if (!layer_actions::saveAll(stage, &error)) {

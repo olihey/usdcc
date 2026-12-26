@@ -3,8 +3,8 @@
 Check a stage against OpenUSD's validators and the user's own rules, see what's wrong, go to it, and
 fix what can be fixed. Rules can be written in Python without restarting the app.
 
-**Status:** planned 2026-11-23. All five phases built the same day (§13 to §17), but for the MCP
-tool, which can be added now that the server is there ([MCP.md](MCP.md)). "Checked" means run against this
+**Status:** planned 2026-11-23. All five phases built the same day (§13 to §17), and the MCP
+tool on 2026-12-26 with the server's second phase ([MCP.md](../in-progress/MCP.md)). "Checked" means run against this
 OpenUSD build (26.08) in a plain Python, unless it says in the app; §11 lists the checks. Everything else is an assumption until
 it's tried.
 
@@ -17,7 +17,7 @@ it's tried.
 - **A fix is an undo step and never saves.** OpenUSD's own fixers save (§7).
 - **On demand first.** No re-running on every edit.
 - **Rules come from the user's folders and plugins, never from a stage.** Rules are code with the
-  user's rights, as plugins are ([PLUGINS.md](../done/PLUGINS.md) §3.6).
+  user's rights, as plugins are ([PLUGINS.md](PLUGINS.md) §3.6).
 
 ## 2. What OpenUSD has
 
@@ -31,9 +31,9 @@ it's tried.
 | **Suite** | A named group of validators |
 
 The build has 28 validators (and usdcc adds two of its own, for primvars:
-[PRIMVAR_VIEWER.md](../done/PRIMVAR_VIEWER.md) §13): core (3), geometry (4), lights (1), physics (4), shading (9), skeletons
+[PRIMVAR_VIEWER.md](PRIMVAR_VIEWER.md) §13): core (3), geometry (4), lights (1), physics (4), shading (9), skeletons
 (2), and references and USDZ (5). One has a fixer: `MaterialBindingApiAppliedValidator`. usdcc runs the
-physics ones already, in Check Physics ([PHYSICS.md](../done/PHYSICS.md) §5.4).
+physics ones already, in Check Physics ([PHYSICS.md](PHYSICS.md) §5.4).
 
 ## 3. Running
 
@@ -64,7 +64,7 @@ which is what's being checked.
 2. prim rules, in batches of prims, sized to take about 50 ms.
 
 Between batches the panel paints its busy card and progress, and Cancel works
-([PANEL_BUSY.md](../done/PANEL_BUSY.md)). Editing stays possible between batches; an edit ends the run as
+([PANEL_BUSY.md](PANEL_BUSY.md)). Editing stays possible between batches; an edit ends the run as
 "stage changed", with what it found until then shown as out of date. OpenUSD's validation has no
 cancel of its own, so a slow single rule, such as the missing-reference one on a server's files, still
 blocks for its time. §10 question 1.
@@ -237,10 +237,10 @@ Both kinds then run the same way:
 - **Python:** `usdcc.validation.run(stage=None, prims=None, profile=None)` returns findings;
   `usdcc.validation.rules()`, `.profiles()`.
 - **MCP:** `validate_stage`, with severity, rule, and paging, so an agent can check its own work
-  ([MCP.md](MCP.md)).
+  ([MCP.md](../in-progress/MCP.md)).
 - **Command line:** `usdcc_node validate <file> --validation-profile <name or path> [--rules <folder>]
   [--json] [--fail-on error|warning|info|never] [--asset-env <name>]`. It starts without a window and has the plugins and Python already
-  ([RENDER_NODE.md](RENDER_NODE.md)). Exit codes: 0 clean, 1 findings, 2 couldn't run.
+  ([RENDER_NODE.md](../in-progress/RENDER_NODE.md)). Exit codes: 0 clean, 1 findings, 2 couldn't run.
 - **Render farm:** a final render's check (§3.3) runs on the artist's side, before tasks go out.
 
 ### 9.1 The code
@@ -419,8 +419,8 @@ findings took 0.14 s and its undo 0.01 s, the file as it was.
   `--validation-profile`, General by default. Rules come from `--rules`, the node's own folder, the
   settings and `USDCC_VALIDATION_PATH`. A rules file that can't be loaded is exit 2: a rule that isn't
   there isn't checked. It needs no OpenGL.
-- **The MCP tool isn't there.** `usdcc.validation.run()` is what it would call. The server only has
-  reading tools so far ([MCP.md](MCP.md) §12), and this one would be another.
+- **The MCP tool** `validate_stage` ([MCP.md](../in-progress/MCP.md) §13, 2026-12-26) calls `run()`: how many
+  findings each rule has, then the findings in pages, by severity and rule. Ignored ones are only counted.
 
 **Not tried:** Linux; a render behind the question, from the menu in the app; a production stage.
 
@@ -431,6 +431,6 @@ only overs, in classes or not loaded, in its tooltip); Group By > Layer; Show in
 that isn't a number keeps Save off and says why. A finding whose fix failed, among others that went
 well, stays listed.
 
-**Not built:** the MCP tool; jumping to a property's row in the Attribute Editor; scrolling a layer's
+**Not built:** jumping to a property's row in the Attribute Editor; scrolling a layer's
 text to the spec; Outliner badges; cancelling the stage and layer rules' step; a choice of time range;
 writing a stage's suggested profile from the UI.

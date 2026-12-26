@@ -134,7 +134,7 @@ if(USDCC_BUILD_PHYSICS_JOLT)
     target_link_libraries(usdcc_tests PRIVATE Jolt::Jolt usdcc_physics_jolt_backend)
 endif()
 target_compile_definitions(usdcc_tests PRIVATE USDCC_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/test_data")
-# The FBX file format (docs/in-progress/MESH_IMPORT.md §8.1), registered by test_main.cpp as the
+# The FBX file format (docs/done/MESH_IMPORT.md §8.1), registered by test_main.cpp as the
 # app's plugin manager registers it.
 if(USDCC_BUILD_FBX)
     target_compile_definitions(usdcc_tests PRIVATE USDCC_TESTS_FBX_DIR="${CMAKE_BINARY_DIR}/plugins/fbx/usd")

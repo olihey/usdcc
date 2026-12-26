@@ -171,7 +171,7 @@ In this order, the first that exists:
 | **Texture** | The image scaled down. EXR and HDR are tone-mapped with the view transform | `.hdr` needs a reader (§14 #1). Formats Qt can't read get an icon |
 | **HDRI** | As a texture; a lat-long map is recognised by a 2:1 size and an HDR format | |
 | **Model** (a USD file) | Opened without payloads on a worker, framed by its bounds, lit by one shipped HDRI, rendered with Storm off screen | A file over a size limit, or one that takes too long, gets an icon and **Render Thumbnail** |
-| **Model** (glTF, FBX, OBJ) | Converted by the mesh import ([MESH_IMPORT.md](../in-progress/MESH_IMPORT.md)), then as a USD file | In a library the converted file is kept in `.asset_info` (§8.2), for the preview pane and for copies into a stage |
+| **Model** (glTF, FBX, OBJ) | Converted by the mesh import ([MESH_IMPORT.md](../done/MESH_IMPORT.md)), then as a USD file | In a library the converted file is kept in `.asset_info` (§8.2), for the preview pane and for copies into a stage |
 | **Material** | On the shader ball under one fixed HDRI, with Storm | The same shape and light for every material, so a library looks uniform |
 | **Anything else** | An icon by file type | |
 
@@ -365,7 +365,7 @@ A side panel, not bound to a stage; it acts on the current one.
 
 | Kind | Recognised by | Double-click | Other actions |
 |---|---|---|---|
-| **Model** | `.usd*` whose default prim isn't a Material; a mesh format [MESH_IMPORT.md](../in-progress/MESH_IMPORT.md) reads | Add as a reference | Add as a payload, Open as Stage |
+| **Model** | `.usd*` whose default prim isn't a Material; a mesh format [MESH_IMPORT.md](../done/MESH_IMPORT.md) reads | Add as a reference | Add as a payload, Open as Stage |
 | **Material** | A USD file whose default prim is a Material, `.mtlx`, a texture set (§9.3) | Assign to the selection | Add to Stage, Open in the Material Editor |
 | **Texture** | An image format | Set on the asset field that has the focus | Build a material from the set |
 | **HDRI** | §4.2 | Create a dome light, or set the selected one's | Use for the Material Editor's preview |
@@ -395,7 +395,7 @@ A side panel, not bound to a stage; it acts on the current one.
   label the strip shows, as [ASSET_PATH_ACTIONS.md](../done/ASSET_PATH_ACTIONS.md) writes them in a path.
 - **No stage references a file in `.asset_info`.** It's usdcc's working space, and sooner or
   later someone deletes it as a cache. A converted file there (§8.2) is what a copy starts from,
-  into `imported/<stem>/` beside the layer as [MESH_IMPORT.md](../in-progress/MESH_IMPORT.md) §5 has it. A
+  into `imported/<stem>/` beside the layer as [MESH_IMPORT.md](../done/MESH_IMPORT.md) §5 has it. A
   reference points at the original, `guy.gltf`, through its file-format plugin, as the import's
   Reference mode does.
 
@@ -759,7 +759,7 @@ What users have on disk, and what every online source delivers.
   `_nor_gl_`, `_nor_dx_`, `_disp_`, `_arm_`, `_ao_`; GPUOpen `_basecolor`, `_normal`, `_height`,
   `_ORM`.
 - **Writes OpenPBR on `outputs:mtlx:surface` and UsdPreviewSurface on `outputs:surface`,** as the
-  mesh import does ([MESH_IMPORT.md](../in-progress/MESH_IMPORT.md) §6), and shares its code.
+  mesh import does ([MESH_IMPORT.md](../done/MESH_IMPORT.md) §6), and shares its code.
 - **Takes care of:** the OpenGL normal map over the DirectX one, packed ARM and ORM maps, colour
   space (sRGB for colour, raw for data), displacement's scale and midpoint, UDIMs, the size in
   the name.

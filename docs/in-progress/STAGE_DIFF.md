@@ -20,7 +20,7 @@ it's tried.
   someone edit?*.
 - **One diff, two outputs.** `StageDiff` (§3) builds a list of changes. The panel shows that
   list and `usdcc_node diff` prints it, so they can't disagree, and tests run on the list itself,
-  as `ValidationRun` does for validation ([VALIDATION.md](VALIDATION.md)).
+  as `ValidationRun` does for validation ([VALIDATION.md](../done/VALIDATION.md)).
 - **The output follows `usdcc_node validate`:** readable lines by default, JSON Lines with
   `--json`, exit code 0 same, 1 different, 2 couldn't run (§5). Those are `diff`'s codes, and
   they happen to match `validate`'s.
@@ -406,5 +406,5 @@ are not compiled: there was no OpenUSD with Python to build against.
   root=None)`, any two `Usd.Stage`s. The native `stage_diff` (in `bind_usd.cpp`) runs with the
   GIL released and returns the JSON lines; the wrapper parses them and drops `event`. The
   summary isn't returned: count the dicts' `change`. Test: `tests/stage_diff_python_test.cpp`.
-- **MCP:** no tool yet. The server only reads so far (docs/in-progress/MCP.md §12). Its `run_python` tool
-  will reach `diff_stages`; a dedicated tool is only worth it if that proves awkward.
+- **MCP:** no tool of its own yet. The server's `run_python` (docs/in-progress/MCP.md §13)
+  reaches `diff_stages`; a dedicated tool is only worth it if that proves awkward.

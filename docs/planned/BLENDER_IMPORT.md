@@ -1,6 +1,6 @@
 # Importing Blender Files
 
-Bring a `.blend` file into a stage through File > Import..., as [MESH_IMPORT.md](../in-progress/MESH_IMPORT.md) does
+Bring a `.blend` file into a stage through File > Import..., as [MESH_IMPORT.md](../done/MESH_IMPORT.md) does
 for glTF, OBJ and FBX: meshes with their modifiers applied, cameras, lights, materials and textures.
 Each material gets a UsdPreviewSurface and a MaterialX network, as Blender's USD exporter writes them,
 and, when the Cycles pack is installed, a third one of Cycles' own nodes translated from the Blender
@@ -156,7 +156,7 @@ then treats as the source.
   returns the intermediate layer's path and warnings, or raises. `importExtensions()` and
   `fileFilters()` list the converter's extensions beside the registry's, so the dialogs need no
   change.
-- **`convert()`** calls the converter first (step 1 of [MESH_IMPORT.md](../in-progress/MESH_IMPORT.md) §4), then
+- **`convert()`** calls the converter first (step 1 of [MESH_IMPORT.md](../done/MESH_IMPORT.md) §4), then
   goes on as for any other file: textures, metadata, materials, `customLayerData["usdcc:import"]`
   with the `.blend` as the source, so **Re-import** works. Its `Conversion` gains the converter's
   warnings. The converter runs on the import's worker thread; it holds the GIL only while calling

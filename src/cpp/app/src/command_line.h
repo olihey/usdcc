@@ -2,7 +2,7 @@
 
 // usdcc's command line (docs/done/SCRIPTING.md §6, docs/done/PLUGINS.md §2):
 //   usdcc [--script file.py]... [--no-startup-scripts] [--no-plugins] [--open-session name]
-//         [--plugin-path folder]... [--mcp[=read]] [stage]
+//         [--plugin-path folder]... [--mcp[=read|full]] [stage]
 
 #include <QCommandLineOption>
 #include <QCommandLineParser>

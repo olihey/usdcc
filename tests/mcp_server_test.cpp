@@ -7,6 +7,7 @@
 
 #include "usdcc/core/log.h"
 #include "usdcc/core/settings.h"
+#include "usdcc/mcp/client_mark.h"
 #include "usdcc/mcp/mcp_server.h"
 #include "usdcc/mcp/mcp_service.h"
 #include "usdcc/scripting/app_module.h"
@@ -51,6 +52,7 @@
 #include <utility>
 #include <vector>
 
+using usdcc::mcp::Access;
 using usdcc::mcp::McpServer;
 using usdcc::mcp::McpService;
 using usdcc::test::pythonTestApp;
@@ -69,6 +71,8 @@ struct Reply {
     QJsonObject json() const { return QJsonDocument::fromJson(body).object(); }
     QJsonObject result() const { return json().value("result").toObject(); }
     int errorCode() const { return json().value("error").toObject().value("code").toInt(); }
+    // What an editing call says of itself, after its result.
+    QJsonObject report() const { return QJsonDocument::fromJson(result().value("content").toArray().last().toObject().value("text").toString().toUtf8()).object(); }
     // The first text of a tool's result.
     QString text() const { return result().value("content").toArray().first().toObject().value("text").toString(); }
     QJsonObject data() const { return QJsonDocument::fromJson(text().toUtf8()).object(); }
@@ -143,10 +147,11 @@ void talk(const std::function<void()>& work) {
 }
 
 struct Bench {
-    McpServer server{pythonTestApp().python};
+    McpServer server{pythonTestApp().python, pythonTestApp().runner};
     quint16 port = 0;
 
-    Bench() {
+    explicit Bench(Access access = Access::Read) {
+        server.setAccess(access);
         QString error;
         CHECK(server.listen(0, &error), "it listens: %s", qPrintable(error));
         port = server.port();
@@ -191,8 +196,8 @@ USDCC_TEST(mcp_opens_in_both_forms) {
     CHECK(initialized.status == 202 && initialized.body.isEmpty(), "a notification is accepted, without a body: %d", initialized.status);
     CHECK(namedMethod.status == 202, "the version header says which form it is, whatever other headers there are: %d %s", namedMethod.status, namedMethod.body.constData());
     CHECK(ping.status == 200 && ping.json().value("result").isObject(), "ping");
-    CHECK(namesIn(listed) == QStringList({"get_app_state", "list_prims", "get_prim", "get_layers", "get_log", "screenshot", "python_api"}),
-          "the phase 1 tools: %s", qPrintable(namesIn(listed).join(' ')));
+    CHECK(namesIn(listed) == QStringList({"get_app_state", "list_prims", "get_prim", "get_layers", "get_log", "screenshot", "python_api", "validate_stage"}),
+          "the tools that read: %s", qPrintable(namesIn(listed).join(' ')));
     CHECK(namesIn(legacyListed) == namesIn(listed) && !legacyListed.result().contains("resultType"), "the same tools in the older form");
     CHECK(legacyCall.status == 200 && !legacyCall.failed() && legacyCall.data().contains("stages"), "and calls: %s", legacyCall.body.constData());
     const QJsonObject tool = listed.result().value("tools").toArray().at(1).toObject();
@@ -234,7 +239,7 @@ USDCC_TEST(mcp_refuses_what_the_protocol_refuses) {
         noMeta = bare.post(bench.port);
         unknownMethod = Modern("resources/list").post(bench.port);
         modernInitialize = Modern("initialize").post(bench.port);
-        unknownTool = callTool(bench.port, "run_python", {{"code", "1"}});
+        unknownTool = callTool(bench.port, "bake_bread", {{"code", "1"}});
         const Headers json = {{"Content-Type", "application/json"}};
         broken = send(bench.port, "POST", "{not json", json);
         batch = send(bench.port, "POST", R"([{"jsonrpc":"2.0","id":1,"method":"ping"}])", json);
@@ -512,10 +517,334 @@ USDCC_TEST(mcp_only_reading_tools) {
         raised = callTool(bench.port, "raise_it", {{"number", 3}});
     });
     CHECK(namesIn(listed).contains("raise_it") && !namesIn(listed).contains("change_it"), "listed: %s", qPrintable(namesIn(listed).join(' ')));
-    CHECK(change.errorCode() == -32602 && runPython("import builtins\nassert not builtins._mcp_ran\n"), "it isn't run: %s", change.body.constData());
+    CHECK(change.errorCode() == -32602 && change.body.contains("Settings > AI > Access") && runPython("import builtins\nassert not builtins._mcp_ran\n"), "it isn't run: %s", change.body.constData());
     CHECK(raised.status == 200 && raised.failed() && raised.text().contains("Traceback") && raised.text().contains("ValueError: not 3"),
           "the traceback is the result: %s", qPrintable(raised.text()));
     runPython("import usdcc.mcp\nusdcc.mcp.remove_tool('change_it')\nusdcc.mcp.remove_tool('raise_it')\n");
+}
+
+// With Full access the others are there too, and one is an undo step.
+USDCC_TEST(mcp_full_access_offers_the_rest) {
+    Bench bench(Access::Full);
+    auto& app = pythonTestApp();
+    const auto stage = app.stages.createStage();
+    CHECK(runPython("import usdcc.mcp\n"
+                    "@usdcc.mcp.tool\n"
+                    "def add_prim(name: str) -> str:\n"
+                    "    'Adds a prim.'\n"
+                    "    import usdcc.usd\n"
+                    "    usdcc.usd.current_stage().DefinePrim('/' + name)\n"
+                    "    return 'added'\n"),
+          "a plugin's tool");
+    Reply discover, listed, added, readOnly, withheld;
+    talk([&] {
+        discover = Modern("server/discover").post(bench.port);
+        listed = Modern("tools/list").post(bench.port);
+        added = callTool(bench.port, "add_prim", {{"name", "FromTool"}});
+    });
+    CHECK(discover.result().value("instructions").toString().contains("run_python"), "the model is told");
+    const QStringList names = namesIn(listed);
+    for (const char* name : {"run_python", "undo", "redo", "import_asset", "add_prim"}) CHECK(names.contains(name), "%s is offered: %s", name, qPrintable(names.join(' ')));
+    for (const QJsonValue& tool : listed.result().value("tools").toArray()) {
+        if (tool.toObject().value("name") != "run_python") continue;
+        const QJsonObject hints = tool.toObject().value("annotations").toObject();
+        CHECK(!hints.value("readOnlyHint").toBool() && hints.value("destructiveHint").toBool() && hints.value("openWorldHint").toBool(), "a client can ask first");
+    }
+    CHECK(added.text() == "added" && added.report().value("undo_steps").toInt() == 1 && app.undo.stack(stage)->undoText() == "AI: Add prim",
+          "one step, named after the tool: %s", added.body.constData());
+
+    // Turned back while a call waits: it doesn't run.
+    std::atomic<bool> asked = false;
+    std::thread client([&] {
+        withheld = callTool(bench.port, "run_python", {{"code", "import usdcc.usd\nusdcc.usd.current_stage().DefinePrim('/Late')"}});
+        asked = true;
+    });
+    QThread::msleep(300);
+    bench.server.setAccess(Access::Read);
+    talk([&] { while (!asked) QThread::msleep(1); });
+    client.join();
+    talk([&] { readOnly = Modern("tools/list").post(bench.port); });
+    CHECK(withheld.failed() && withheld.text().contains("Settings > AI") && !stage->usdStage()->GetPrimAtPath(PXR_NS::SdfPath("/Late")), "refused: %s", withheld.body.constData());
+    CHECK(!namesIn(readOnly).contains("run_python"), "and it's gone from the list");
+    runPython("import usdcc.mcp\nusdcc.mcp.remove_tool('add_prim')\n");
+    app.stages.closeStage(stage);
+}
+
+// run_python: one named undo step, with what it printed, its value, or its traceback (§5.3).
+USDCC_TEST(mcp_run_python_is_one_undo_step) {
+    const Bench bench(Access::Full);
+    auto& app = pythonTestApp();
+    const auto stage = app.stages.createStage();
+    const auto has = [&](const char* path) { return bool(stage->usdStage()->GetPrimAtPath(PXR_NS::SdfPath(path))); };
+    const auto run = [&](const char* code, QJsonObject more = {}) {
+        more["code"] = code;
+        return callTool(bench.port, "run_python", more);
+    };
+    Reply worked, raised, syntax, nothing, lots, exits;
+    talk([&] {
+        worked = run("import usdcc.usd\ns = usdcc.usd.current_stage()\nfor i in range(3):\n    s.DefinePrim('/A%d' % i)\nprint('three', 'prims')\nimport usdcc.log, logging\nlogging.getLogger('test').warning('mind the gap')\n[str(p.GetPath()) for p in s.GetPseudoRoot().GetChildren()]\n",
+                     {{"description", "Add  three\nprims"}});
+    });
+    CHECK(!worked.failed() && worked.data().value("value").toArray() == QJsonArray({"/A0", "/A1", "/A2"}), "the last expression's value: %s", worked.body.constData());
+    const QString output = worked.report().value("output").toString();
+    CHECK(output.startsWith("three prims\n") && output.contains("[warning]") && output.contains("mind the gap"), "what it printed and logged: %s", qPrintable(output));
+    CHECK(worked.report().value("undo_steps").toInt() == 1 && app.undo.stack(stage)->undoText() == "AI: Add three prims", "one step: %s", qPrintable(app.undo.stack(stage)->undoText()));
+    app.undo.stack(stage)->undo();
+    CHECK(!has("/A0") && !has("/A2"), "which one Undo reverts");
+
+    talk([&] {
+        raised = run("import usdcc.usd\nusdcc.usd.current_stage().DefinePrim('/Half')\nprint('so far')\nraise ValueError('no further')\n", {{"description", "Break"}});
+        syntax = run("x = (1,\n");
+        nothing = run("x = 1");
+        lots = run("print('x' * 100 + '\\n' * 1, end='')\nfor i in range(3000): print('line %05d and some more to fill it' % i)\n'y' * 100000");
+        exits = run("import sys\nsys.exit(3)");
+    });
+    CHECK(raised.failed() && raised.text().contains("line 4") && raised.text().contains("raise ValueError('no further')") && raised.text().contains("ValueError: no further") &&
+              !raised.text().contains("_mcp_tools"),
+          "a traceback of its own lines: %s", qPrintable(raised.text()));
+    CHECK(raised.report().value("output") == "so far" && raised.report().value("undo_step") == "AI: Break (failed)" && has("/Half") &&
+              app.undo.stack(stage)->undoText() == "AI: Break (failed)",
+          "what it did stays, as a step: %s", raised.body.constData());
+    app.undo.stack(stage)->undo();
+    CHECK(!has("/Half"), "to undo");
+    CHECK(syntax.failed() && syntax.text().contains("SyntaxError") && !syntax.text().contains("_mcp_tools"), "a syntax error: %s", qPrintable(syntax.text()));
+    CHECK(!nothing.failed() && nothing.result().value("content").toArray().size() == 1 && nothing.report().value("undo_steps").toInt() == 0 && !nothing.report().contains("undo_step"),
+          "nothing changed, nothing to say: %s", nothing.body.constData());
+    CHECK(lots.report().value("output").toString().size() < 45000 && lots.report().value("output").toString().contains("line 02999") && lots.data().value("value").toString().size() < 21000,
+          "the end of a long output, the start of a long value: %d", int(lots.body.size()));
+    CHECK(!exits.failed(), "sys.exit() ends it: %s", exits.body.constData());
+
+    // What it is about to run is in the log, code and all.
+    std::string code;
+    for (const usdcc::core::LogRecord& record : usdcc::core::LogHub::instance().snapshot()) {
+        if (record.source == "mcp" && record.message == "run_python for Test Client: AI: Break") code = record.details;
+    }
+    CHECK(code.find("raise ValueError") != std::string::npos, "the code is in the log: %s", code.c_str());
+    app.stages.closeStage(stage);
+}
+
+USDCC_TEST(mcp_run_python_variables) {
+    const Bench bench(Access::Full);
+    Reply fresh, kept, still, apart;
+    talk([&] {
+        callTool(bench.port, "run_python", {{"code", "left = 1"}});
+        fresh = callTool(bench.port, "run_python", {{"code", "left"}});
+        callTool(bench.port, "run_python", {{"code", "stays = 41"}, {"keep_variables", true}});
+        kept = callTool(bench.port, "run_python", {{"code", "stays + 1"}, {"keep_variables", true}});
+        apart = callTool(bench.port, "run_python", {{"code", "stays"}});
+        still = callTool(bench.port, "run_python", {{"code", "stays"}, {"keep_variables", true}});
+    });
+    CHECK(fresh.failed() && fresh.text().contains("NameError"), "fresh each time: %s", fresh.body.constData());
+    CHECK(kept.data().value("value").toInt() == 42 && still.data().value("value").toInt() == 41, "kept when asked: %s", kept.body.constData());
+    CHECK(apart.failed(), "and apart from the others");
+}
+
+USDCC_TEST(mcp_undo_and_redo) {
+    const Bench bench(Access::Full);
+    auto& app = pythonTestApp();
+    const auto stage = app.stages.createStage();
+    const auto has = [&](const char* path) { return bool(stage->usdStage()->GetPrimAtPath(PXR_NS::SdfPath(path))); };
+    Reply undone, redone, all, none;
+    talk([&] {
+        for (const char* name : {"One", "Two"}) {
+            callTool(bench.port, "run_python", {{"code", QStringLiteral("import usdcc.usd\nusdcc.usd.current_stage().DefinePrim('/%1')\nNone").arg(name)}, {"description", name}});
+        }
+        undone = callTool(bench.port, "undo");
+    });
+    CHECK(undone.data().value("done").toArray() == QJsonArray({"AI: Two"}) && undone.data().value("undo") == "AI: One" && undone.data().value("redo") == "AI: Two" && has("/One") && !has("/Two"),
+          "undo says what: %s", undone.body.constData());
+    CHECK(undone.result().value("content").toArray().size() == 1 && app.undo.stack(stage)->count() == 2, "and is no step itself");
+    talk([&] {
+        redone = callTool(bench.port, "redo");
+        all = callTool(bench.port, "undo", {{"steps", 9}});
+        none = callTool(bench.port, "undo");
+    });
+    CHECK(redone.data().value("done").toArray() == QJsonArray({"AI: Two"}), "redo: %s", redone.body.constData());
+    CHECK(all.data().value("done").toArray().size() == 2 && !has("/One"), "as many as there are: %s", all.body.constData());
+    CHECK(none.failed() && none.text().contains("nothing to undo"), "none left: %s", none.body.constData());
+    app.stages.closeStage(stage);
+}
+
+// A dialog or a drag of the user's: nothing edits meanwhile, and reading goes on (§5.2).
+USDCC_TEST(mcp_waits_for_the_user) {
+    const Bench bench(Access::Full);
+    auto& app = pythonTestApp();
+    const auto stage = app.stages.createStage();
+    const QJsonObject code{{"code", "import usdcc.usd\nusdcc.usd.current_stage().DefinePrim('/No')\n"}};
+    QDialog dialog;
+    dialog.setWindowTitle(QStringLiteral("Save changes?"));
+    Reply edit, undo, look, dragged, after;
+    std::thread client([&] {
+        edit = callTool(bench.port, "run_python", code);
+        undo = callTool(bench.port, "undo");
+        look = callTool(bench.port, "get_layers");
+        QMetaObject::invokeMethod(&dialog, "accept", Qt::QueuedConnection);
+    });
+    dialog.exec();
+    client.join();
+    CHECK(edit.failed() && edit.text().contains("Save changes?") && undo.failed() && undo.text().contains("Save changes?"), "under a dialog: %s", edit.body.constData());
+    CHECK(!look.failed(), "while reading works: %s", look.body.constData());
+    app.undo.beginEdit(stage, "Drag");
+    talk([&] { dragged = callTool(bench.port, "run_python", code); });
+    app.undo.endEdit(stage);
+    CHECK(dragged.failed() && dragged.text().contains("in the middle of an edit"), "during a drag: %s", dragged.body.constData());
+    CHECK(!stage->usdStage()->GetPrimAtPath(PXR_NS::SdfPath("/No")), "none of them ran");
+    talk([&] { after = callTool(bench.port, "run_python", code); });
+    CHECK(!after.failed(), "and then it does: %s", after.body.constData());
+    app.stages.closeStage(stage);
+}
+
+// A script that doesn't end is stopped when its time is up, and what it did is a step to undo.
+USDCC_TEST(mcp_stops_at_the_timeout) {
+    const Bench bench(Access::Full);
+    auto& app = pythonTestApp();
+    const auto stage = app.stages.createStage();
+    Reply endless, stuck, next;
+    QElapsedTimer timer;
+    timer.start();
+    talk([&] {
+        endless = callTool(bench.port, "run_python", {{"code", "import usdcc.usd\nusdcc.usd.current_stage().DefinePrim('/Loop')\nwhile True:\n    pass\n"}, {"timeout_s", 1}, {"description", "Loop"}});
+    });
+    CHECK(endless.failed() && endless.text().contains("KeyboardInterrupt") && endless.text().contains("timeout_s of 1") && timer.elapsed() < 10000, "stopped: %s", endless.body.constData());
+    CHECK(app.undo.stack(stage)->undoText() == "AI: Loop (failed)", "a step to undo: %s", qPrintable(app.undo.stack(stage)->undoText()));
+    // Inside one long call it can't be: the client is told, and it stops afterwards.
+    talk([&] {
+        stuck = callTool(bench.port, "run_python", {{"code", "import time, builtins\nbuiltins._mcp_past = False\ntime.sleep(6)\nfor i in range(1000): pass\nbuiltins._mcp_past = True\n"}, {"timeout_s", 1}});
+        next = callTool(bench.port, "run_python", {{"code", "import builtins\nbuiltins._mcp_past"}});
+    });
+    CHECK(stuck.failed() && stuck.text().contains("Still running after 1 s"), "it says so: %s", stuck.body.constData());
+    CHECK(next.data().value("value") == QJsonValue(false), "the next call waits for its end, and isn't stopped by it: %s", next.body.constData());
+    app.stages.closeStage(stage);
+}
+
+// A script with a dialog of its own waits for the user: the client is told, and it isn't stopped.
+USDCC_TEST(mcp_a_script_with_a_dialog) {
+    const Bench bench(Access::Full);
+    Reply asking, value;
+    std::atomic<bool> told = false;
+    std::thread client([&] {
+        asking = callTool(bench.port, "run_python", {{"code", "import builtins\nfrom PySide6.QtWidgets import QDialog\nd = QDialog()\nd.setObjectName('mcpAsk')\nd.setWindowTitle('Which one?')\nd.exec()\nbuiltins._mcp_answered = True\n"}, {"timeout_s", 1}});
+        // Past the time in which one without a dialog is stopped.
+        QThread::msleep(800);
+        QMetaObject::invokeMethod(qApp, [] {
+            for (QWidget* widget : QApplication::topLevelWidgets()) {
+                if (widget->objectName() == "mcpAsk") widget->close();
+            } }, Qt::QueuedConnection);
+        value = callTool(bench.port, "run_python", {{"code", "import builtins\nbuiltins._mcp_answered"}});
+        told = true;
+    });
+    talk([&] { while (!told) QThread::msleep(1); });
+    client.join();
+    CHECK(asking.failed() && asking.text().contains("waits for the user") && asking.text().contains("Which one?"), "it says what for: %s", asking.body.constData());
+    CHECK(value.data().value("value") == QJsonValue(true), "and goes on once it is answered: %s", value.body.constData());
+}
+
+// A client that leaves stops what it asked for.
+USDCC_TEST(mcp_stops_when_the_client_leaves) {
+    const Bench bench(Access::Full);
+    const auto stage = pythonTestApp().stages.createStage();
+    Reply after;
+    QElapsedTimer timer;
+    timer.start();
+    talk([&] {
+        const Modern request("tools/call", {{"name", "run_python"}, {"arguments", QJsonObject{{"code", "import usdcc.usd\nusdcc.usd.current_stage().DefinePrim('/Left')\nwhile True: pass\n"}, {"description", "Forever"}}}});
+        QTcpSocket socket;
+        socket.connectToHost(QStringLiteral("127.0.0.1"), bench.port);
+        socket.waitForConnected(5000);
+        const QByteArray body = text(request.message);
+        QByteArray out = "POST /mcp HTTP/1.1\r\nHost: localhost\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\n";
+        for (const auto& [name, value] : request.headers) out += name + ": " + value + "\r\n";
+        socket.write(out + "\r\n" + body);
+        socket.waitForBytesWritten(5000);
+        QThread::msleep(500);
+        socket.abort();
+        after = callTool(bench.port, "get_app_state");
+    });
+    CHECK(!after.failed() && timer.elapsed() < 20000, "the app is free again: %s", after.body.left(200).constData());
+    CHECK(pythonTestApp().undo.stack(stage)->undoText() == "AI: Forever (failed)", "with a step to undo: %s", qPrintable(pythonTestApp().undo.stack(stage)->undoText()));
+    pythonTestApp().stages.closeStage(stage);
+}
+
+// A call can turn off the server it came through, as a script that changes the setting does.
+USDCC_TEST(mcp_a_call_that_closes_the_server) {
+    Bench bench(Access::Full);
+    const QJsonObject turns{{"code", "import time\nfrom PySide6.QtCore import QCoreApplication\nend = time.time() + 1\nwhile time.time() < end: QCoreApplication.processEvents()\n"}};
+    Reply cut, after;
+    talk([&] {
+        std::thread closer([&] {
+            QThread::msleep(300);
+            QMetaObject::invokeMethod(qApp, [&bench] {
+                bench.server.close();
+                bench.server.listen(0); }, Qt::QueuedConnection);
+        });
+        cut = callTool(bench.port, "run_python", turns);
+        closer.join();
+        QThread::msleep(1200);
+        after = callTool(bench.server.port(), "run_python", {{"code", "1 + 1"}});
+    });
+    CHECK(cut.status == 0, "no answer: %d", cut.status);
+    CHECK(after.data().value("value").toInt() == 2, "one that listens again works: %s", after.body.constData());
+}
+
+// The mark in the status bar: there from a call on, for a while (§7).
+USDCC_TEST(mcp_status_bar_mark) {
+    Bench bench(Access::Full);
+    QWidget window;
+    usdcc::mcp::ClientMark mark(bench.server, &window);
+    window.show();
+    talk([&] { Modern("tools/list").post(bench.port); });
+    CHECK(mark.isHidden(), "not for a client that only asks what there is");
+    talk([&] { callTool(bench.port, "run_python", {{"code", "1"}, {"description", "Count to one"}}); });
+    CHECK(!mark.isHidden() && mark.text() == "AI: Test Client" && mark.toolTip().contains("Count to one") && mark.toolTip().contains("run Python"),
+          "who and what: %s, %s", qPrintable(mark.text()), qPrintable(mark.toolTip()));
+    mark.setLinger(50);
+    QElapsedTimer timer;
+    timer.start();
+    while (!mark.isHidden() && timer.elapsed() < 5000) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    CHECK(mark.isHidden(), "gone after a while without a call");
+}
+
+USDCC_TEST(mcp_validate_stage) {
+    const Bench bench;
+    auto& app = pythonTestApp();
+    const auto stage = app.stages.createStage();
+    CHECK(runPython("import usdcc.usd\nfrom pxr import UsdGeom\ns = usdcc.usd.current_stage()\ns.DefinePrim('/Good', 'Xform')\n"
+                    "m = UsdGeom.Mesh.Define(s, '/Bad')\nm.CreateFaceVertexCountsAttr([3])\nm.CreateFaceVertexIndicesAttr([0, 1, 9])\nm.CreatePointsAttr([(0, 0, 0)])\n"),
+          "a mesh that is wrong");
+    const int steps = app.undo.stack(stage)->count();
+    Reply all, one, page, noProfile, noPrim;
+    talk([&] {
+        all = callTool(bench.port, "validate_stage");
+        one = callTool(bench.port, "validate_stage", {{"prims", QJsonArray{"/Good"}}, {"severity", "error"}});
+        page = callTool(bench.port, "validate_stage", {{"limit", 1}});
+        noProfile = callTool(bench.port, "validate_stage", {{"profile", "Nobody's"}});
+        noPrim = callTool(bench.port, "validate_stage", {{"prims", QJsonArray{"/Nowhere"}}});
+    });
+    const QJsonArray findings = all.data().value("findings").toArray();
+    CHECK(!all.failed() && !findings.isEmpty() && findings.first().toObject().contains("rule") && !all.data().value("rules").toObject().isEmpty(), "what is wrong: %s", all.body.constData());
+    CHECK(!one.failed() && one.data().value("counts").toObject().keys() == QStringList({"error"}), "of one prim, errors only: %s", one.body.constData());
+    CHECK(page.data().value("findings").toArray().size() == 1 && (findings.size() < 2 || page.data().value("next_offset").toInt() == 1), "in pages: %s", page.body.constData());
+    CHECK(noProfile.failed() && noProfile.text().contains("General") && noPrim.failed() && noPrim.text().contains("/Nowhere"), "what isn't there: %s", noProfile.body.constData());
+    CHECK(app.undo.stack(stage)->count() == steps, "and it changes nothing");
+    app.stages.closeStage(stage);
+}
+
+USDCC_TEST(mcp_import_asset) {
+    const Bench bench(Access::Full);
+    auto& app = pythonTestApp();
+    const auto stage = app.stages.createStage();
+    const QString file = QStringLiteral(USDCC_TEST_DATA_DIR "/cube_and_sphere.usda");
+    Reply imported, nowhere, noParent;
+    talk([&] {
+        imported = callTool(bench.port, "import_asset", {{"path", file}, {"mode", "reference"}});
+        nowhere = callTool(bench.port, "import_asset", {{"path", "chair.glb"}});
+        noParent = callTool(bench.port, "import_asset", {{"path", file}, {"parent", "/Nowhere"}});
+    });
+    const std::string prim = imported.data().value("prim").toString().toStdString();
+    CHECK(!imported.failed() && !prim.empty() && stage->usdStage()->GetPrimAtPath(PXR_NS::SdfPath(prim)), "the new prim: %s", imported.body.constData());
+    CHECK(app.undo.stack(stage)->undoText() == "AI: Import cube_and_sphere.usda" && imported.report().value("undo_steps").toInt() == 1, "one step: %s", qPrintable(app.undo.stack(stage)->undoText()));
+    CHECK(nowhere.failed() && nowhere.text().contains("whole path") && noParent.failed() && noParent.text().contains("/Nowhere"), "what isn't there: %s", nowhere.body.constData());
+    app.stages.closeStage(stage);
 }
 
 // A client that has gone by the time its call would run: the call is dropped.
@@ -559,8 +888,8 @@ USDCC_TEST(mcp_follows_the_settings) {
     QTcpServer taken;
     CHECK(taken.listen(QHostAddress(QHostAddress::LocalHost)), "a port that is taken");
     settings.setValue(usdcc::mcp::kPortKey, SettingValue(int(taken.serverPort())));
-    McpService service(pythonTestApp().python);
-    service.start(false);
+    McpService service(pythonTestApp().python, pythonTestApp().runner);
+    service.start();
     CHECK(!service.server().isListening(), "off until it's turned on");
     settings.setValue(usdcc::mcp::kEnabledKey, SettingValue(true));
     CHECK(service.server().isListening() && service.server().port() > taken.serverPort(), "on, at the next free port: %d", service.server().port());
@@ -573,22 +902,39 @@ USDCC_TEST(mcp_follows_the_settings) {
     CHECK(!service.server().isListening(), "off again");
     service.stop();
 
-    McpService forced(pythonTestApp().python);
-    forced.start(true);
+    McpService forced(pythonTestApp().python, pythonTestApp().runner);
+    forced.start(usdcc::mcp::CommandLineAccess::Read);
     CHECK(forced.server().isListening() && !settings.get<bool>(usdcc::mcp::kEnabledKey), "--mcp turns it on, and leaves the setting");
     forced.stop();
     CHECK(!forced.server().isListening(), "stopped");
 
+    McpService full(pythonTestApp().python, pythonTestApp().runner);
+    full.start(usdcc::mcp::CommandLineAccess::Full);
+    CHECK(full.server().access() == usdcc::mcp::Access::Full && settings.get<std::string>(usdcc::mcp::kAccessKey) == usdcc::mcp::kReadOnly, "--mcp=full, and leaves the setting");
+    full.stop();
+    McpService chosen(pythonTestApp().python, pythonTestApp().runner);
+    chosen.start(usdcc::mcp::CommandLineAccess::Read);
+    CHECK(chosen.server().access() == usdcc::mcp::Access::Read, "reading unless more is asked for");
+    settings.setValue(usdcc::mcp::kAccessKey, SettingValue(std::string(usdcc::mcp::kFull)));
+    CHECK(chosen.server().isListening() && chosen.server().access() == usdcc::mcp::Access::Full, "the user's choice, at once, and it stays on");
+    chosen.stop();
+    settings.setValue(usdcc::mcp::kAccessKey, SettingValue(std::string(usdcc::mcp::kReadOnly)));
+    settings.setManaged({{usdcc::mcp::kAccessKey, {SettingValue(std::string(usdcc::mcp::kReadOnly)), "Studio"}}}, {});
+    McpService reading(pythonTestApp().python, pythonTestApp().runner);
+    reading.start(usdcc::mcp::CommandLineAccess::Full);
+    CHECK(reading.server().isListening() && reading.server().access() == usdcc::mcp::Access::Read, "a studio that lets clients only read keeps it so");
+    reading.stop();
+
     settings.setManaged({{usdcc::mcp::kEnabledKey, {SettingValue(false), "Studio"}}}, {});
-    McpService locked(pythonTestApp().python);
-    locked.start(true);
+    McpService locked(pythonTestApp().python, pythonTestApp().runner);
+    locked.start(usdcc::mcp::CommandLineAccess::Full);
     CHECK(!locked.server().isListening(), "not where a studio locked it off");
     locked.stop();
     settings.setManaged({}, {});
 
     using Access = usdcc::mcp::CommandLineAccess;
-    CHECK(usdcc::mcp::accessFromText({}) == Access::None && usdcc::mcp::accessFromText("read") == Access::Read && usdcc::mcp::accessFromText("full") == Access::Unknown,
-          "full isn't there yet");
+    CHECK(usdcc::mcp::accessFromText({}) == Access::None && usdcc::mcp::accessFromText("read") == Access::Read && usdcc::mcp::accessFromText("full") == Access::Full && usdcc::mcp::accessFromText("all") == Access::Unknown,
+          "what --mcp can say");
 }
 
 // A plugin's tool is offered, and goes with it.

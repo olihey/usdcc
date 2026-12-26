@@ -1472,7 +1472,7 @@ void PropertySheet::addArcInteractively(int typeValue) {
         // anchored inside it).
         AssetPickerOptions options;
         options.title = tr("Add %1").arg(typeName);
-        // A .glb or .obj too, referenced through its plugin (docs/in-progress/MESH_IMPORT.md §3).
+        // A .glb or .obj too, referenced through its plugin (docs/done/MESH_IMPORT.md §3).
         options.filters = mesh_import::fileFilters();
         const std::string identifier = layer && !layer->IsAnonymous() ? layer->GetIdentifier() : std::string();
         options.start = isLocalAssetPath(identifier) ? properties::layerFileFolder(layer)
