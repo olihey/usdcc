@@ -4,6 +4,7 @@
 #include "selection_overlay.h"
 #include "primvar_color_filter.h"
 #include "viewport_hydra.h"
+#include "viewport_layers.h"
 #include "viewport_overlay_renderer.h"
 #include "usdcc/ui/app_settings.h"
 #include "usdcc/ui/navigation.h"
@@ -94,9 +95,6 @@ namespace usdcc::usd {
 namespace {
 constexpr double kFovY = 45.0;
 constexpr double kMinDistance = 0.01;
-// Hidden Line's depth pass is drawn this much farther, in NDC depth (-1 to 1), so the
-// wires in front of a surface win over it.
-constexpr double kHiddenLineDepthBias = 0.0005;
 // The gizmos' lines, in device pixels.
 constexpr float kGizmoLineWidth = 2.5f;
 // The lights and cameras (docs/done/VIEWPORT_LIGHTS.md), in UI pixels: their lines, half a
@@ -343,6 +341,7 @@ void HydraViewportWindow::releaseEngine() {
     m_rendererPluginId = m_engine->rendererId();
     m_selectionOverlay.reset();
     m_overlayRenderer.reset();
+    m_layerRenderers.reset();
     m_engine.reset();
     m_colorBy->applied = false;  // that engine's
     forgetRendererHalt();
@@ -378,7 +377,10 @@ void HydraViewportWindow::setStage(const PXR_NS::UsdStageRefPtr& stage) {
     // (viewport_hydra.cpp). UsdImagingGLEngine populated once, so it had to be made anew here.
     // The last stage's scene goes now: it holds that stage, and with no stage (closed) no
     // frame would come to replace it. Its GPU objects are freed with it: the context current.
-    if (m_engine && m_context && m_context->makeCurrent(this)) m_engine->releaseStage();
+    if (m_engine && m_context && m_context->makeCurrent(this)) {
+        m_engine->releaseStage();
+        m_layerRenderers->releaseStage();
+    }
     scheduleFrame();
     // A stage with the other up axis turns the camera: frustum() is another one.
     if (const bool zUp = cameraZUp(); zUp != m_cameraWasZUp) {
@@ -441,8 +443,7 @@ void HydraViewportWindow::checkColorBuffer() {
     const PXR_NS::HdFormat format = m_engine->colorBufferFormat();
     if (format == PXR_NS::HdFormatInvalid) return;  // not there yet: next frame
     m_colorCheckedRenderer = renderer;
-    const PXR_NS::HdFormat component = PXR_NS::HdGetComponentFormat(format);
-    const bool displayReferred = component == PXR_NS::HdFormatUNorm8 || component == PXR_NS::HdFormatSNorm8;
+    const bool displayReferred = isDisplayReferred(format);
     if (displayReferred == m_displayReferredColor) return;
     m_displayReferredColor = displayReferred;
     if (displayReferred) {
@@ -538,6 +539,7 @@ void HydraViewportWindow::ensureEngine() {
         // the HUD, through shaders of its own that a Core profile runs too (macOS has
         // no compatibility profile, docs/MACOS.md).
         m_overlayRenderer = std::make_unique<ViewportOverlayRenderer>();
+        m_layerRenderers = std::make_unique<ViewportLayers>();
 
         Q_EMIT rendererPluginsChanged();
     }
@@ -628,6 +630,65 @@ void HydraViewportWindow::applyRendererSettings() {
     }
     // Not renderNow(): this also runs inside it, from ensureEngine()'s configureEngine().
     if (changed) requestUpdate();
+}
+
+void HydraViewportWindow::setLayers(const std::vector<ViewportLayer>& layers) {
+    if (layers == m_layers) return;
+    m_layers = layers;
+    scheduleFrame();
+    Q_EMIT layersChanged();
+}
+
+void HydraViewportWindow::layerSettingsChanged() {
+    if (!m_layerRenderers) return;
+    m_layerRenderers->settingsChanged();
+    if (layersShown()) scheduleFrame();
+}
+
+bool HydraViewportWindow::layersShown() const {
+    return !m_previewMode && shownAov() == PXR_NS::HdAovTokens->color &&
+           std::any_of(m_layers.begin(), m_layers.end(), [](const ViewportLayer& layer) { return layer.enabled; });
+}
+
+void HydraViewportWindow::drawLayers(const usdcc::tools::ToolContext& ctx, const PXR_NS::GlfSimpleLightVector& lights,
+                                     const PXR_NS::GlfSimpleMaterial& material, const PXR_NS::GfVec4f& ambient,
+                                     const QSize& renderSize, const QSize& size) {
+    m_layerRenderers->keepOnly(m_layers);
+    // Those not drawn have nothing to work for, and a frame that draws them runs them again.
+    const bool shown = m_stage && layersShown();
+    m_layerRenderers->setRunning(shown);
+    if (!shown) return;
+    ViewportLayers::Frame frame;
+    frame.stage = m_stage;
+    frame.params = renderParams(ShadingMode::SmoothShaded);
+    frame.params.frame = m_time;
+    frame.view = ctx.viewMatrix;
+    frame.projection = ctx.projMatrix;
+    const std::optional<PXR_NS::GfCamera> stageCamera = stageCameraNow();
+    if (stageCamera) frame.lens = stageCameraLens(*stageCamera);
+    frame.lights = lights;
+    frame.material = material;
+    frame.ambient = ambient;
+    frame.renderPass = shownRenderPass();
+    frame.selected = m_caches->engineCover;
+    frame.size = renderSize;
+    frame.target = m_framebuffer->handle();
+    frame.targetSize = size;
+    const std::vector<ViewportLayers::Failure> failures = m_layerRenderers->draw(m_layers, frame);
+    if (failures.empty()) return;
+    for (const ViewportLayers::Failure& failure : failures) {
+        for (ViewportLayer& layer : m_layers) {
+            if (layer.id != failure.id) continue;
+            layer.enabled = false;
+            const usdcc::core::ToastRequest toast{.kind = usdcc::core::ToastKind::Warning, .title = "Viewport layer switched off"};
+            USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Warning, "usdcc.viewport", toast, "{}: {}.",
+                               viewportRendererDisplayName(layer.renderer).empty() ? layer.renderer.GetString()
+                                                                                   : viewportRendererDisplayName(layer.renderer),
+                               failure.reason);
+        }
+    }
+    scheduleFrame();  // without them, and with what an enabled layer changes in the frame
+    Q_EMIT layersChanged();
 }
 
 PXR_NS::HdCommandDescriptors HydraViewportWindow::rendererCommands() const {
@@ -721,11 +782,11 @@ void HydraViewportWindow::watchTopLevel() {
 void HydraViewportWindow::updateRendererActivity() {
     if (!m_engine) return;
     const bool run = !m_paused && isOnScreen();
+    m_layerRenderers->setRunning(run && m_stage && layersShown());
     if (run == (m_rendererHalt == RendererHalt::None)) return;
     const auto rendererName = [this]() { return viewportRendererDisplayName(m_engine->rendererId()); };
     if (run) {
-        const bool resumed = m_rendererHalt == RendererHalt::Paused ? m_engine->resumeRenderer() : m_engine->restartRenderer();
-        if (resumed) {
+        if (resumeRenderer(*m_engine, m_rendererHalt)) {
             USDCC_LOG_DEBUG("usdcc.viewport", "Viewport renderer {} resumed", rendererName());
         } else {
             USDCC_LOG_WARNING("usdcc.viewport", "Could not resume the viewport's renderer {}", rendererName());
@@ -733,13 +794,8 @@ void HydraViewportWindow::updateRendererActivity() {
         m_rendererHalt = RendererHalt::None;
         return;
     }
-    if (m_engine->isPauseSupported() && m_engine->pauseRenderer()) {
-        m_rendererHalt = RendererHalt::Paused;
-    } else if (m_engine->isStopSupported() && m_engine->stopRenderer()) {
-        m_rendererHalt = RendererHalt::Stopped;
-    } else {
-        return;  // nothing runs between frames (Storm)
-    }
+    m_rendererHalt = haltRenderer(*m_engine);
+    if (m_rendererHalt == RendererHalt::None) return;  // nothing runs between frames (Storm)
     USDCC_LOG_DEBUG("usdcc.viewport", "Viewport renderer {} {} ({})", rendererName(),
                     m_rendererHalt == RendererHalt::Paused ? "paused" : "stopped",
                     m_paused ? "the viewport is paused" : "the viewport is off screen");
@@ -2362,9 +2418,9 @@ void HydraViewportWindow::renderNow() {
     // (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 3), where the setting asks for it and
     // the renderer has it; else SelectionOverlay draws it after the grid, as before. The width as
     // the overlay's, in Hydra's pixels (render scale). Over an AOV other than color it's
-    // SelectionOverlay's.
+    // SelectionOverlay's, and with layers, which would cover one in the frame.
     m_outlineInFrame = !m_previewMode && m_display.hvtOutline && m_display.selectionStyle == SelectionStyle::Outline &&
-                       aov == PXR_NS::HdAovTokens->color && m_engine->drawsOutline();
+                       aov == PXR_NS::HdAovTokens->color && m_engine->drawsOutline() && !layersShown();
     ViewportHydra::Outline outline;
     auto opaque = [](const QColor& color) {
         return PXR_NS::GfVec4f(static_cast<float>(color.redF()), static_cast<float>(color.greenF()),
@@ -2387,22 +2443,9 @@ void HydraViewportWindow::renderNow() {
 
     if (m_stage) try {
             if (shading == ShadingMode::HiddenLine) {
-            // usdview's Hidden Surface Wireframe: the surfaces first, for their depth only
-            // (their color is cleared to the background again), then the edges, which
-            // Hydra's composite depth-tests against it: those behind a surface are left out.
-            // The surfaces' depth is pushed back a little, or a wire and its own surface tie
-            // and the wire comes out dashed. usdview's glPolygonOffset() doesn't reach Hydra's
-            // own pipeline; a projection that adds to every depth does (NDC z + bias).
-                PXR_NS::UsdImagingGLRenderParams surfaces = params;
-                surfaces.drawMode = PXR_NS::UsdImagingGLDrawMode::DRAW_GEOM_ONLY;
-                surfaces.highlight = false;
-                PXR_NS::GfMatrix4d pushedBack = toolCtx.projMatrix;
-                for (int row = 0; row < 4; ++row) pushedBack[row][2] += kHiddenLineDepthBias * pushedBack[row][3];
-                m_engine->setCameraState(toolCtx.viewMatrix, pushedBack);
-                m_engine->setEffects({});  // their color is cleared away
-                m_engine->setOutline({});
-                m_engine->render(m_stage->GetPseudoRoot(), surfaces);
-                m_engine->setCameraState(toolCtx.viewMatrix, toolCtx.projMatrix);
+                // The surfaces first, for their depth only; their color is cleared to the
+                // background again, then come the edges.
+                renderHiddenLineSurfaces(*m_engine, m_stage->GetPseudoRoot(), params, toolCtx.viewMatrix, toolCtx.projMatrix);
                 hydraTarget->bind();
                 if (auto* gl = m_context->functions()) {
                     gl->glViewport(0, 0, hw, hh);
@@ -2432,6 +2475,8 @@ void HydraViewportWindow::renderNow() {
         m_framebuffer->bind();
         if (auto* gl = m_context->functions()) gl->glViewport(0, 0, w, h);
     }
+
+    drawLayers(toolCtx, lights, material, sceneAmbient, QSize(hw, hh), QSize(w, h));
 
     if (!m_previewMode) {
         drawGrid(toolCtx.viewMatrix, toolCtx.projMatrix);
@@ -2470,7 +2515,8 @@ void HydraViewportWindow::renderNow() {
     }
 
     // How far a progressive renderer has got, for the HUD's performance line.
-    m_converging = m_stage && !m_engine->isConverged();
+    const bool converged = m_engine->isConverged() && m_layerRenderers->isConverged();
+    m_converging = m_stage && !converged;
     if (m_stage) m_renderedTime = m_time;
     m_percentDone.reset();
     m_progressText.clear();
@@ -2507,7 +2553,7 @@ void HydraViewportWindow::renderNow() {
     }
     if (m_firstFrameRendered) Q_EMIT frameRendered();
 
-    if (!m_engine->isConverged()) {
+    if (!converged) {
         requestUpdate();
     }
 }

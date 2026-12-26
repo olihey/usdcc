@@ -250,12 +250,12 @@ public:
     // one at a time, raised if it's already open.
     QDialog* showRendererSettingsDialog();
 
-    // Copies the currently-viewed stage, the current render delegate, the
+    // Copies the currently-viewed stage, the current render delegate, the layers, the
     // camera position, and the display and renderer settings overrides onto the
     // duplicate — see ViewPanel::duplicate().
     // The duplicate shares this panel's ToolSet.
     ViewPanel* duplicate(QWidget* parent = nullptr) const override;
-    // The camera, the renderer, and the display and renderer settings overrides
+    // The camera, the renderer, the layers, and the display and renderer settings overrides
     // (docs/done/SESSIONS.md §2.4).
     QJsonObject saveSessionState() const override;
     void restoreSessionState(const QJsonObject& state) override;
@@ -308,6 +308,10 @@ private:
     // The Renderer, AOV, Shading and Camera entries, for the options menu and the HUD's.
     void addRendererEntries(QMenu* menu);
     void addAovEntries(QMenu* menu);
+    // The layers over the renderer (docs/in-progress/VIEWPORT_LAYERS.md §6): Renderer > Layers.
+    void addLayerEntries(QMenu* menu);
+    void addLayer(const PXR_NS::TfToken& renderer);
+    void editLayer(const std::string& id, const std::function<void(ViewportLayer&)>& change);
     void addShadingEntries(QMenu* menu);
     void addCameraEntries(QMenu* menu);
     // The workspace camera's "path" (docs/done/WORKSPACES.md §3.5.5): looks through it, once the

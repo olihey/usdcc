@@ -57,6 +57,9 @@ class QOpenGLFramebufferObject;
 // the real namespace with these macros instead — exactly how USD's own
 // headers (e.g. usd/common.h) forward-declare classes.
 PXR_NAMESPACE_OPEN_SCOPE
+class GfVec4f;
+class GlfSimpleLight;
+class GlfSimpleMaterial;
 class UsdImagingGLRenderParams;
 PXR_NAMESPACE_CLOSE_SCOPE
 
@@ -68,6 +71,8 @@ enum class Command;
 
 class SelectionOverlay;
 class ViewportHydra;
+class ViewportLayers;
+enum class RendererHalt;
 class ViewportOverlayRenderer;
 class PhysicsOverlay;
 class ViewportVisualizers;
@@ -99,6 +104,18 @@ enum class Complexity {
     Medium,
     High,
     VeryHigh
+};
+
+// A renderer drawn over the viewport's own (docs/in-progress/VIEWPORT_LAYERS.md §4): the same
+// stage, time, camera, lights and view transform, in a delegate and a shading of its own. A
+// dome light's map is never in its picture, which would cover what is under it.
+struct ViewportLayer {
+    std::string id;  // its own in the viewport
+    bool enabled = true;
+    PXR_NS::TfToken renderer;  // the delegate's plugin id
+    ShadingMode shading = ShadingMode::SmoothShaded;  // Storm only, as the viewport's
+    double opacity = 1.0;  // 0-1
+    bool operator==(const ViewportLayer&) const = default;
 };
 
 // Which of the stage's lights or cameras are drawn as gizmos (docs/done/VIEWPORT_LIGHTS.md §5):
@@ -183,6 +200,14 @@ public:
     // Unlike setRendererPlugin(), currentRendererPlugin() doesn't say it before the first
     // frame. One that can't run gives Storm.
     void setDefaultRendererPlugin(const PXR_NS::TfToken& pluginId);
+
+    // The layers drawn over the renderer's picture, the first at the bottom. None at first. Not
+    // drawn in preview mode, nor over an AOV other than color, which shows the renderer's data.
+    // One that can't be drawn is switched off, with a notification.
+    void setLayers(const std::vector<ViewportLayer>& layers);
+    const std::vector<ViewportLayer>& layers() const { return m_layers; }
+    // Settings > Renderers has other values: the layers' renderers take them.
+    void layerSettingsChanged();
 
     // The AOVs the renderer has (renderer_settings.h), color first; none before the first
     // frame unless setRendererPlugin() named a renderer.
@@ -526,6 +551,8 @@ Q_SIGNALS:
     void rendererPluginsChanged();
     // setRendererPlugin() switched it.
     void rendererChanged();
+    // layers() is another list: setLayers(), or one was switched off.
+    void layersChanged();
 
     // Any mouse button pressed in the viewport. Its panel takes this as
     // focus: a native window's focus doesn't reach ADS's focus tracking.
@@ -650,7 +677,7 @@ private:
     // can't pause), and resumes it otherwise. Storm has nothing to pause.
     void updateRendererActivity();
     // The engine was replaced: its renderer starts out running.
-    void forgetRendererHalt() { m_rendererHalt = RendererHalt::None; }
+    void forgetRendererHalt() { m_rendererHalt = {}; }
     // Follows the top-level window's minimizing (isOnScreen()); a minimized top level
     // doesn't take the exposure of its native child windows, this one included.
     void watchTopLevel();
@@ -779,6 +806,16 @@ private:
     // Hydra, through the Hydra Viewport Toolbox (viewport_hydra.h). Named for the
     // UsdImagingGLEngine it replaced.
     std::unique_ptr<ViewportHydra> m_engine;
+    // Draws m_layers over the engine's picture; made and freed with the engine.
+    std::unique_ptr<ViewportLayers> m_layerRenderers;
+    std::vector<ViewportLayer> m_layers;
+    // Whether the next frame has any of them.
+    bool layersShown() const;
+    // Draws them onto m_framebuffer, `size` large, rendered at `renderSize` with the frame's
+    // lights.
+    void drawLayers(const usdcc::tools::ToolContext& ctx, const std::vector<PXR_NS::GlfSimpleLight>& lights,
+                    const PXR_NS::GlfSimpleMaterial& material, const PXR_NS::GfVec4f& ambient, const QSize& renderSize,
+                    const QSize& size);
     // Draws the grid, the gizmos and the HUD's image; made and freed with the engine.
     std::unique_ptr<ViewportOverlayRenderer> m_overlayRenderer;
     // While a line style is in use (drawSelectionOverlay()); freed with the engine.
@@ -855,12 +892,7 @@ private:
     bool m_previewMode = false;
     bool m_previewUsesStageUpAxis = false;
     bool m_paused = false;
-    enum class RendererHalt {
-        None,
-        Paused,
-        Stopped
-    };
-    RendererHalt m_rendererHalt = RendererHalt::None;  // what updateRendererActivity() did
+    RendererHalt m_rendererHalt{};  // what updateRendererActivity() did
     PXR_NS::TfToken m_colorCheckedRenderer;  // the renderer checkColorBuffer() looked at
     bool m_displayReferredColor = false;      // its color AOV is 8-bit: no view transform
     QPointer<QWindow> m_topLevel;  // the one watchTopLevel() follows

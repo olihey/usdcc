@@ -44,6 +44,9 @@
 #include <pxr/imaging/hdsi/primTypeAndPathPruningSceneIndex.h>
 #include <pxr/imaging/hdsi/sceneGlobalsSceneIndex.h>
 #include <pxr/imaging/hdsi/sceneMaterialPruningSceneIndex.h>
+#include <pxr/imaging/hdSt/resourceRegistry.h>
+#include <pxr/imaging/hdSt/subtextureIdentifier.h>
+#include <pxr/imaging/hdSt/textureIdentifier.h>
 #include <pxr/imaging/hdx/colorCorrectionTask.h>
 #include <pxr/imaging/hdx/pickTask.h>
 #include <pxr/imaging/hdx/task.h>
@@ -63,11 +66,17 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace usdcc::usd {
 
 namespace {
+
+// Hidden Line's depth pass is drawn this much farther, in NDC depth (-1 to 1), so the wires in
+// front of a surface win over it.
+constexpr double kHiddenLineDepthBias = 0.0005;
 
 // UsdImagingGLEngine's own translation of its render params into Hydra's: the repr, the
 // render tags and the render task's params; and its default renderer. Static and protected,
@@ -170,6 +179,33 @@ std::shared_ptr<Gpu> sharedGpu() {
     return gpu;
 }
 
+// The arena of the GL context current now: one for everything that draws in it through `hgi` (a
+// viewport's renderer and its layers), freed with the last of them.
+std::shared_ptr<GlArena> contextArena(PXR_NS::Hgi* hgi) {
+    static std::map<const QOpenGLContext*, std::weak_ptr<GlArena>> arenas;
+    std::erase_if(arenas, [](const auto& entry) { return entry.second.expired(); });
+    std::weak_ptr<GlArena>& current = arenas[QOpenGLContext::currentContext()];
+    if (std::shared_ptr<GlArena> arena = current.lock()) return arena;
+    auto arena = std::make_shared<GlArena>(hgi);
+    current = arena;
+    return arena;
+}
+
+// Frees what Storm no longer uses. Everything of Storm's that draws through one Hgi (viewports,
+// their layers) has one registry, so it outlives a viewport or a layer that goes, and nothing
+// collects what that one had: the scene's buffers wait for the next edit that asks for it, the
+// render targets for ever. Those are textures without a handle, and Storm looks for unused
+// textures only after a handle went, so one is made and dropped here.
+void collectStormGarbage(const PXR_NS::HdResourceRegistrySharedPtr& resources) {
+    const auto registry = std::dynamic_pointer_cast<PXR_NS::HdStResourceRegistry>(resources);
+    if (!registry) return;
+    const PXR_NS::HdStTextureIdentifier nothing(PXR_NS::TfToken("usdcc:nothing"),
+                                                std::make_unique<PXR_NS::HdStDynamicUvSubtextureIdentifier>());
+    registry->AllocateTextureHandle(nothing, PXR_NS::HdStTextureType::Uv, PXR_NS::HdSamplerParameters(), 0,
+                                    PXR_NS::HdStShaderCodePtr());
+    registry->GarbageCollect();
+}
+
 // What a stage's scene is made with besides the stage, and may differ from viewport to viewport:
 // the engine's display style (complexity, culling), scene materials and lights, the render pass,
 // Color By, and the delegate's settings the viewport set (its renderer setting overrides, and the
@@ -203,11 +239,12 @@ const PXR_NS::TfToken kPass("view");
 class SharedScene {
 public:
     // A new one with `pluginId`'s delegate and no scene yet; null if the delegate can't be made.
-    static std::shared_ptr<SharedScene> make(const std::shared_ptr<Gpu>& gpu, const PXR_NS::TfToken& pluginId) {
+    static std::shared_ptr<SharedScene> make(const std::shared_ptr<Gpu>& gpu, const PXR_NS::TfToken& pluginId,
+                                             const std::string& holder) {
         if (pluginId.IsEmpty()) return nullptr;
         // RenderMan's, say, of which another viewport or a final render may have the one there
         // can be (exclusive_renderers.h).
-        ExclusiveRendererClaim claim(pluginId, "another viewport");
+        ExclusiveRendererClaim claim(pluginId, holder);
         if (!claim.granted()) {
             USDCC_LOG_WARNING("usdcc.viewport", "{}", claim.refusal());
             return nullptr;
@@ -257,7 +294,9 @@ public:
 
     ~SharedScene() {
         releaseScene();
+        const PXR_NS::HdResourceRegistrySharedPtr resources = delegate() ? delegate()->GetResourceRegistry() : nullptr;
         m_renderIndex.reset();  // before the Hgi it draws with
+        collectStormGarbage(resources);
     }
     SharedScene(const SharedScene&) = delete;
     SharedScene& operator=(const SharedScene&) = delete;
@@ -481,10 +520,10 @@ private:
 // display option and view transform (tools/hvt_frames).
 class HvtHydra final : public ViewportHydra {
 public:
-    explicit HvtHydra(const PXR_NS::TfToken& pluginId) {
+    HvtHydra(const PXR_NS::TfToken& pluginId, std::string holder) : m_holder(std::move(holder)) {
         useHvtResourcesOnce();
         m_gpu = sharedGpu();
-        m_arena = std::make_unique<GlArena>(m_gpu->hgi.get());
+        m_arena = contextArena(m_gpu->hgi.get());
         if (!makeRenderer(pluginId)) {
             const PXR_NS::TfToken fallback = EngineParams::_GetDefaultRendererPluginId();  // as the engine falls back
             if (fallback != pluginId) makeRenderer(fallback);
@@ -679,6 +718,7 @@ private:
         if (m_framePass) {
             const GlArena::Use arena(m_arena.get());
             m_framePass.reset();
+            if (delegate()) collectStormGarbage(delegate()->GetResourceRegistry());
         }
         m_aoTask = PXR_NS::SdfPath();
         m_fxaaTask = PXR_NS::SdfPath();
@@ -707,7 +747,7 @@ private:
     // delegate can't be made).
     void leaveScene() {
         // Its settings follow at its next frame (SharedScene::applyOptions()).
-        m_scene = SharedScene::make(m_gpu, m_scene->rendererId());
+        m_scene = SharedScene::make(m_gpu, m_scene->rendererId(), m_holder);
     }
 
     // A render index with `pluginId`'s delegate; the scene and the pass follow at the next
@@ -716,7 +756,7 @@ private:
         releasePass();
         m_scene.reset();
         m_settings.clear();  // another delegate starts from its defaults
-        m_scene = SharedScene::make(m_gpu, pluginId);
+        m_scene = SharedScene::make(m_gpu, pluginId, m_holder);
         return m_scene != nullptr;
     }
 
@@ -1118,8 +1158,9 @@ private:
         manager->SetTaskValue(task, PXR_NS::HdTokens->params, PXR_NS::VtValue(taskParams));
     }
 
+    std::string m_holder;  // makeViewportHydra()'s
     std::shared_ptr<Gpu> m_gpu;
-    std::unique_ptr<GlArena> m_arena;      // this viewport's context's, on GL
+    std::shared_ptr<GlArena> m_arena;      // the viewport's context's, on GL
     std::shared_ptr<SharedScene> m_scene;  // null if no delegate could be made
     PXR_NS::SdfPath m_passUid;             // m_framePass's in it
     hvt::FramePassPtr m_framePass;
@@ -1162,8 +1203,42 @@ private:
 
 }  // namespace
 
-std::unique_ptr<ViewportHydra> makeViewportHydra(const PXR_NS::TfToken& pluginId) {
-    return std::make_unique<HvtHydra>(pluginId);
+std::unique_ptr<ViewportHydra> makeViewportHydra(const PXR_NS::TfToken& pluginId, const std::string& holder) {
+    return std::make_unique<HvtHydra>(pluginId, holder);
+}
+
+RendererHalt haltRenderer(ViewportHydra& hydra) {
+    if (hydra.isPauseSupported() && hydra.pauseRenderer()) return RendererHalt::Paused;
+    if (hydra.isStopSupported() && hydra.stopRenderer()) return RendererHalt::Stopped;
+    return RendererHalt::None;
+}
+
+bool resumeRenderer(ViewportHydra& hydra, RendererHalt halt) {
+    if (halt == RendererHalt::None) return true;
+    return halt == RendererHalt::Paused ? hydra.resumeRenderer() : hydra.restartRenderer();
+}
+
+void renderHiddenLineSurfaces(ViewportHydra& hydra, const PXR_NS::UsdPrim& root,
+                              const PXR_NS::UsdImagingGLRenderParams& params, const PXR_NS::GfMatrix4d& view,
+                              const PXR_NS::GfMatrix4d& projection) {
+    PXR_NS::UsdImagingGLRenderParams surfaces = params;
+    surfaces.drawMode = PXR_NS::UsdImagingGLDrawMode::DRAW_GEOM_ONLY;
+    surfaces.highlight = false;
+    // The surfaces' depth is pushed back a little, or a wire and its own surface tie and the
+    // wire comes out dashed. usdview's glPolygonOffset() doesn't reach Hydra's own pipeline; a
+    // projection that adds to every depth does (NDC z + bias).
+    PXR_NS::GfMatrix4d pushedBack = projection;
+    for (int row = 0; row < 4; ++row) pushedBack[row][2] += kHiddenLineDepthBias * pushedBack[row][3];
+    hydra.setCameraState(view, pushedBack);
+    hydra.setEffects({});  // their color is cleared away
+    hydra.setOutline({});
+    hydra.render(root, surfaces);
+    hydra.setCameraState(view, projection);
+}
+
+bool isDisplayReferred(PXR_NS::HdFormat format) {
+    const PXR_NS::HdFormat component = PXR_NS::HdGetComponentFormat(format);
+    return component == PXR_NS::HdFormatUNorm8 || component == PXR_NS::HdFormatSNorm8;
 }
 
 PXR_NS::TfTokenVector viewportRendererPlugins() { return PXR_NS::UsdImagingGLEngine::GetRendererPlugins(); }
