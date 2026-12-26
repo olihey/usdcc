@@ -120,6 +120,12 @@ ViewRect aspectRect(const ViewRect& rect, double aspect);
 std::pair<int, int> scaledBufferSize(int width, int height, int percent);
 // The scales a viewport offers.
 inline constexpr int kRenderScales[] = {100, 75, 50, 25};
+constexpr bool isRenderScale(int percent) {
+    for (const int scale : kRenderScales) {
+        if (scale == percent) return true;
+    }
+    return false;
+}
 
 // `frustum`, which sees the gate, widened to see the whole window around it (overscan), so
 // the gate shows exactly what it frames and the window more beside it.

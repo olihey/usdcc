@@ -150,6 +150,8 @@ struct ViewportLayers::Engine {
     RendererHalt halt = RendererHalt::None;
     bool settingsDue = true;
     RendererSettingValues settings;  // the layer's, as last handed over
+    std::optional<PXR_NS::SdfPathVector> selected;  // the same
+    KeptPicture picture;             // what the framebuffer has
     bool displayReferred = false;  // its color is 8-bit: no view transform
     bool redrawDue = false;        // the last frame found that out, after drawing with the other
     bool drawn = false;            // in the last frame
@@ -216,6 +218,20 @@ HudProgress rendererProgress(const ViewportHydra& hydra) {
     return progress;
 }
 
+bool KeptPicture::stands(const PictureOf& wanted, const ViewportHydra& hydra) const {
+    return m_finished && m_of == wanted && hydra.isConverged();
+}
+
+void KeptPicture::drawn(PictureOf of, const ViewportHydra& hydra) {
+    m_of = std::move(of);
+    m_finished = hydra.isConverged();
+}
+
+void KeptPicture::drop() {
+    m_of.reset();
+    m_finished = false;
+}
+
 ViewportLayers::ViewportLayers(MakeEngine makeEngine) : m_makeEngine(std::move(makeEngine)) {
     if (!m_makeEngine) {
         m_makeEngine = [](const PXR_NS::TfToken& renderer) { return makeViewportHydra(renderer, "a viewport's layer"); };
@@ -239,6 +255,8 @@ ViewportLayers::Engine* ViewportLayers::engineFor(const ViewportLayer& layer, st
     engine->halt = RendererHalt::None;
     engine->settingsDue = true;
     engine->displayReferred = false;
+    engine->selected.reset();
+    engine->picture.drop();
     // makeViewportHydra() gives Hydra's default for a renderer that can't be made.
     if (engine->hydra && engine->hydra->rendererId() == layer.renderer) {
         USDCC_LOG_INFO("usdcc.viewport", "Viewport layer: {}", viewportRendererDisplayName(layer.renderer));
@@ -254,6 +272,7 @@ void ViewportLayers::render(Engine& engine, const ViewportLayer& layer, const Fr
     if (engine.settingsDue || engine.settings != layer.settings) {
         engine.settingsDue = false;
         engine.settings = layer.settings;
+        engine.picture.drop();
         // The dome light lights the layer, and its map stays out of the picture: it would cover
         // what is under it (docs/in-progress/VIEWPORT_LAYERS.md §4).
         hydra.setRendererSetting(PXR_NS::HdRenderSettingsTokens->domeLightCameraVisibility, PXR_NS::VtValue(false));
@@ -263,16 +282,11 @@ void ViewportLayers::render(Engine& engine, const ViewportLayer& layer, const Fr
             }
         }
     }
-    const int width = frame.size.width(), height = frame.size.height();
-    hydra.requestColorAov();
-    hydra.setSelected(frame.selected);
-    hydra.setRenderBufferSize(PXR_NS::GfVec2i(width, height));
-    hydra.setRenderViewport(PXR_NS::GfVec4d(0, 0, width, height));
-    hydra.setCameraState(frame.view, frame.projection);
-    hydra.setCameraLens(frame.lens);
-    hydra.setLightingState(frame.lights, frame.material, frame.ambient);
-    hydra.setRenderPass(HydraViewportWindow::renderPassIn(frame.stage, layer.renderPass));
-
+    QSize size = frame.size;
+    if (layer.renderScale) {
+        const auto [width, height] = scaledBufferSize(frame.targetSize.width(), frame.targetSize.height(), *layer.renderScale);
+        size = QSize(width, height);
+    }
     const bool drawsModes = HydraViewportWindow::rendererDrawsShadingModes(layer.renderer);
     const ShadingMode shading = drawsModes ? layer.shading : ShadingMode::SmoothShaded;
     PXR_NS::UsdImagingGLRenderParams params = frame.params;
@@ -280,25 +294,53 @@ void ViewportLayers::render(Engine& engine, const ViewportLayer& layer, const Fr
     params.highlight = false;
     if (engine.displayReferred) params.colorCorrectionMode = PXR_NS::HdxColorCorrectionTokens->disabled;
 
+    PictureOf wanted;
+    wanted.stageSerial = frame.stageSerial;
+    wanted.params = params;
+    wanted.view = frame.view;
+    wanted.projection = frame.projection;
+    wanted.lens = frame.lens;
+    wanted.lights = frame.lights;
+    wanted.material = frame.material;
+    wanted.ambient = frame.ambient;
+    wanted.size = size;
+    wanted.renderPass = HydraViewportWindow::renderPassIn(frame.stage, layer.renderPass);
+    wanted.shading = shading;
+    if (!engine.redrawDue && engine.picture.stands(wanted, hydra)) return;
+    engine.picture.drop();  // whatever happens to it below
+
+    hydra.requestColorAov();
+    if (engine.selected != frame.selected) {
+        engine.selected = frame.selected;
+        hydra.setSelected(frame.selected);
+    }
+    hydra.setRenderBufferSize(PXR_NS::GfVec2i(size.width(), size.height()));
+    hydra.setRenderViewport(PXR_NS::GfVec4d(0, 0, size.width(), size.height()));
+    hydra.setCameraState(frame.view, frame.projection);
+    hydra.setCameraLens(frame.lens);
+    hydra.setLightingState(frame.lights, frame.material, frame.ambient);
+    hydra.setRenderPass(wanted.renderPass);
+
     if (QOpenGLContext::currentContext()) {
-        if (!engine.framebuffer || engine.framebuffer->size() != frame.size) {
+        if (!engine.framebuffer || engine.framebuffer->size() != size) {
             engine.framebuffer.reset();
             QOpenGLFramebufferObjectFormat format;
             format.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
             format.setInternalTextureFormat(GL_RGBA8);
-            engine.framebuffer = std::make_unique<QOpenGLFramebufferObject>(frame.size, format);
+            engine.framebuffer = std::make_unique<QOpenGLFramebufferObject>(size, format);
         }
         engine.framebuffer->bind();
-        clearToNothing(frame.size, true);
+        clearToNothing(size, true);
     }
     engine.redrawDue = false;
     const PXR_NS::UsdPrim root = frame.stage->GetPseudoRoot();
     if (shading == ShadingMode::HiddenLine) {
         renderHiddenLineSurfaces(hydra, root, params, frame.view, frame.projection);
         if (engine.framebuffer) engine.framebuffer->bind();
-        clearToNothing(frame.size, false);
+        clearToNothing(size, false);
     }
     hydra.render(root, params);
+    engine.picture.drawn(std::move(wanted), hydra);
     const PXR_NS::HdFormat format = hydra.colorBufferFormat();
     if (format == PXR_NS::HdFormatInvalid || isDisplayReferred(format) == engine.displayReferred) return;
     engine.displayReferred = !engine.displayReferred;
@@ -314,7 +356,7 @@ void ViewportLayers::blend(Engine& engine, const ViewportLayer& layer, const Fra
     QOpenGLShaderProgram& program = depthTested ? m_blender->depthTested : m_blender->over;
     if (depthTested) {
         // The target's again for each layer: the last one may have left its own there.
-        m_blender->layerDepth.take(engine.framebuffer->handle(), frame.size);
+        m_blender->layerDepth.take(engine.framebuffer->handle(), engine.framebuffer->size());
         m_blender->targetDepth.take(frame.target, frame.targetSize);
         gl->glActiveTexture(GL_TEXTURE1);
         gl->glBindTexture(GL_TEXTURE_2D, m_blender->layerDepth.texture());
@@ -341,7 +383,7 @@ void ViewportLayers::blend(Engine& engine, const ViewportLayer& layer, const Fra
     gl->glActiveTexture(GL_TEXTURE0);
     gl->glBindTexture(GL_TEXTURE_2D, engine.framebuffer->texture());
     // Only a render scale below 100 % needs more than the nearest.
-    const GLint filter = frame.size == frame.targetSize ? GL_NEAREST : GL_LINEAR;
+    const GLint filter = engine.framebuffer->size() == frame.targetSize ? GL_NEAREST : GL_LINEAR;
     gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
     gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
     program.bind();
@@ -374,6 +416,17 @@ void ViewportLayers::blend(Engine& engine, const ViewportLayer& layer, const Fra
     gl->glEnable(GL_DEPTH_TEST);
 }
 
+void ViewportLayers::sceneChanges(const PXR_NS::UsdImagingGLRenderParams& params) {
+    if (!m_lastParams || (m_lastParams->complexity == params.complexity && m_lastParams->cullStyle == params.cullStyle &&
+                          m_lastParams->enableSceneMaterials == params.enableSceneMaterials &&
+                          m_lastParams->enableSceneLights == params.enableSceneLights)) {
+        return;
+    }
+    for (const std::unique_ptr<Engine>& engine : m_engines) {
+        if (engine->hydra) engine->hydra->leaveSharedScene();
+    }
+}
+
 void ViewportLayers::keepOnly(const std::vector<ViewportLayer>& layers) {
     std::erase_if(m_engines, [&](const std::unique_ptr<Engine>& engine) {
         return std::none_of(layers.begin(), layers.end(), [&](const ViewportLayer& layer) {
@@ -398,6 +451,7 @@ std::vector<ViewportLayers::Failure> ViewportLayers::draw(const std::vector<View
     if (std::none_of(layers.begin(), layers.end(), [](const ViewportLayer& layer) { return layer.enabled; })) return failures;
     for (const std::unique_ptr<Engine>& engine : m_engines) engine->drawn = false;
     if (!frame.stage || frame.size.isEmpty()) return failures;
+    m_lastParams = frame.params;
 
     for (const ViewportLayer& layer : layers) {
         if (!layer.enabled) continue;
@@ -416,6 +470,7 @@ std::vector<ViewportLayers::Failure> ViewportLayers::draw(const std::vector<View
             // As the viewport's own engine: a stale material cache is gone with a fresh start.
             // One that fails right after it too is given up.
             engine->hydra.reset();
+            engine->picture.drop();
             if (++engine->failures == 1) {
                 USDCC_LOG_WARNING("usdcc.viewport", "Hydra failed while drawing the layer {}: {}. Starting it afresh.",
                                   viewportRendererDisplayName(layer.renderer), error.what());
@@ -456,6 +511,7 @@ std::optional<ViewportHydra::Hit> ViewportLayers::pick(const std::vector<Viewpor
             if (!nearest || distance(*hit) < distance(*nearest) * (1.0 - 1e-4)) nearest = hit;
         } catch (const std::exception& error) {
             (*found)->hydra.reset();
+            (*found)->picture.drop();
             USDCC_LOG_WARNING("usdcc.viewport", "Hydra failed while picking in the layer {}: {}. Starting it afresh.",
                               viewportRendererDisplayName(layer->renderer), error.what());
         }
@@ -475,7 +531,7 @@ bool ViewportLayers::isConverged() const {
     if (!m_running) return true;
     return std::all_of(m_engines.begin(), m_engines.end(), [](const std::unique_ptr<Engine>& engine) {
         if (!engine->hydra) return false;  // to be started afresh
-        return !engine->drawn || (!engine->redrawDue && engine->hydra->isConverged());
+        return !engine->drawn || (!engine->redrawDue && engine->picture.finished() && engine->hydra->isConverged());
     });
 }
 
@@ -498,6 +554,7 @@ void ViewportLayers::setRunning(bool running) {
 void ViewportLayers::releaseStage() {
     for (const std::unique_ptr<Engine>& engine : m_engines) {
         if (engine->hydra) engine->hydra->releaseStage();
+        engine->picture.drop();
         engine->drawn = false;
     }
 }

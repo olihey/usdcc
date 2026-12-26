@@ -107,6 +107,10 @@ public:
     // frame with a stage. The next render() makes the scene again. The renderer stays.
     virtual void releaseStage() = 0;
 
+    // Leaves a scene that others draw from too, so that they can change it in place. The next
+    // render() joins it again if it still suits, or makes one.
+    virtual void leaveSharedScene() = 0;
+
     // The selection's outline drawn in the frame by HVT's OutlineManager (phase 3): after the
     // view transform, in `color` as it is shown, about `width` device pixels wide. Off at
     // first. Storm only: drawsOutline() says whether the renderer has it.
