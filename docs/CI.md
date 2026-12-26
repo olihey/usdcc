@@ -183,8 +183,8 @@ the whole job 2 h 3 min, inside the 6-hour job limit. The runner started with 79
 
 ## 4. Workflow `build.yml`
 
-Runs on pull requests and on pushes to `master`, except for a change of `docs/` alone
-(below). Its five checks, `windows`,
+Runs on pull requests and on pushes to `master`, except for a draft or a change of `docs/`
+alone (both below). Its five checks, `windows`,
 `windows-arm64`, `linux`, `linux-arm64` and `macos`, are `master`'s required checks: a
 pull request is merged once all of them pass, and stays open when one fails
 ([RELEASE.md](RELEASE.md) §8). What a pull request builds is its branch merged
@@ -269,6 +269,13 @@ added to the protection, a pull request it fails can still be merged.
 A new push to a pull request cancels its running build. On `master` the running build
 finishes, and the newest of the pushes made meanwhile is built next.
 
+**A draft pull request builds nothing.** The three build jobs are skipped while the pull
+request is a draft; `lint` and `changes` still run. Marking it ready starts the workflow
+again, now with the build: for that, `ready_for_review` is among the workflow's
+`pull_request` types, which it isn't by default. A draft doesn't get the checks of the
+matrix jobs, but it can't be merged anyway. To build one before it is ready, run the
+workflow by hand on its branch (`gh workflow run build.yml --ref <branch>`).
+
 **A change of `docs/` alone builds nothing.** Nothing of the build or the tests reads the
 pages, and `tools/comments.py` only reads their names, for the C++ lines a pull request
 changes.
@@ -286,8 +293,8 @@ changes.
   The stand-in is needed for the matrix jobs: one skipped before its matrix is read
   reports a single check without the matrix's names, so `windows-arm64` and `linux-arm64`
   would never come.
-- The build jobs run unless `changes` said `docs_only=true`: also when it failed, and for
-  a push or a run by hand, where it's skipped.
+- Except for a draft, the build jobs run unless `changes` said `docs_only=true`: also when
+  it failed, and for a push or a run by hand, where it's skipped.
 
 Only `docs/` counts, not every Markdown file: `CHANGELOG.md` is what
 `tools/release_notes.py` reads, and the READMEs of `resources/` and the plugins sit among
