@@ -18,7 +18,7 @@ namespace {
 constexpr int kItemRadius = 3;  // app.qss, QTreeView::item border-radius
 constexpr int kCheckMargin = 6;  // from the row's right edge: app.qss, QTreeView::item padding
 constexpr int kCheckGap = 6;     // between the name and the eye
-constexpr int kEyeSize = 16;     // the prim icons' size (docs/PRIM_ICONS.md §4)
+constexpr int kEyeSize = 16;     // the prim icons' size (docs/done/PRIM_ICONS.md §4)
 
 QStyle* styleOf(const QStyleOptionViewItem& option) {
     return option.widget ? option.widget->style() : QApplication::style();

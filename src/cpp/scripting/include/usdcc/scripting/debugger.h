@@ -7,7 +7,7 @@ namespace usdcc::scripting {
 
 class PythonRuntime;
 
-// Letting a debugger attach to the Python in usdcc (docs/VSCODE.md §5): the app's side of
+// Letting a debugger attach to the Python in usdcc (docs/done/VSCODE.md §5): the app's side of
 // usdcc.debug, which starts debugpy.
 namespace debugger {
 

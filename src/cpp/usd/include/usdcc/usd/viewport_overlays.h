@@ -1,7 +1,7 @@
 #pragma once
 
 // What viewports draw over the render besides the grid, the selection and the tools
-// (docs/PRIMVAR_VIEWER.md §9.2 point 7): world-space lines, triangles and dots, each overlay
+// (docs/done/PRIMVAR_VIEWER.md §9.2 point 7): world-space lines, triangles and dots, each overlay
 // switched on or off per viewport in its options menu (Overlays). The app's first is the primvar
 // elements picked in the Primvars panel; plugins add theirs.
 

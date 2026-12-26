@@ -1,4 +1,4 @@
-// The client's side of usdcc's editor link (docs/VSCODE.md §3). Nothing of VS Code here,
+// The client's side of usdcc's editor link (docs/done/VSCODE.md §3). Nothing of VS Code here,
 // so that it can be tested with Node alone.
 import * as fs from 'node:fs';
 import * as net from 'node:net';

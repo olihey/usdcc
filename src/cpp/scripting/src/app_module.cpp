@@ -187,7 +187,7 @@ QString settingsKey(const std::string& id, const std::string& key) {
     return QStringLiteral("PluginSettings/%1/%2").arg(QString::fromStdString(id), QString::fromStdString(key));
 }
 
-// One undo step, like a script run from the panel (docs/PLUGINS.md §3.7). An
+// One undo step, like a script run from the panel (docs/done/PLUGINS.md §3.7). An
 // exception is logged.
 void runAsOneStep(const std::string& label, const std::function<void()>& callback) {
     usdcc::usd::runAsOneUndoStep(s_context ? s_context->undoManager : nullptr, s_context ? s_context->stageManager : nullptr,
@@ -270,7 +270,7 @@ private:
     usdcc::core::Signal<StageRefPtr>::Connection m_closed;
 };
 
-// "physics_changed": every open stage's simulation (docs/PHYSICS.md): its cached range,
+// "physics_changed": every open stage's simulation (docs/done/PHYSICS.md): its cached range,
 // its stale mark or its reports changed.
 struct AllStagesPhysics {
     using Callback = std::function<void(const StageRefPtr&)>;
@@ -427,7 +427,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
         .def(
             "count", [](UndoManager& self, long cacheId) { return self.stack(stageFor(cacheId))->count(); },
             py::arg("cache_id"), "How many steps the stage's history holds.")
-        // usdcc.usd.import_asset() (docs/MESH_IMPORT.md §10): one undo step.
+        // usdcc.usd.import_asset() (docs/in-progress/MESH_IMPORT.md §10): one undo step.
         .def(
             "import_asset",
             [](UndoManager& self, long cacheId, const std::string& source, const std::string& parent,
@@ -491,8 +491,8 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             py::arg("payload") = false,
             py::arg("folder") = std::string(), py::arg("existing") = std::string("keep_both"));
 
-    // usdcc.usd.package_stage() (docs/STAGE_PACKAGE.md §6): File > Package Stage... without
-    // the dialog.
+    // usdcc.usd.package_stage() (docs/in-progress/STAGE_PACKAGE.md §6): File > Package Stage...
+    // without the dialog.
     m.def(
         "package_stage",
         [](long cacheId, const std::string& destination, const std::string& layout, bool nameItStage, bool hideOriginalPaths,
@@ -541,7 +541,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
     m.def("is_available", []() { return s_context != nullptr; });
     m.def("version", []() { return std::string(usdcc::core::version()); }, "usdcc's version (docs/RELEASE.md).");
     m.def("is_release_build", []() { return usdcc::core::isReleaseBuild(); });
-    // (name, label, included, plugin ids) per feature (docs/BUILD_OPTIONS.md §5).
+    // (name, label, included, plugin ids) per feature (docs/in-progress/BUILD_OPTIONS.md §5).
     m.def("build_features", []() {
         py::list result;
         for (const usdcc::core::BuildFeature& feature : usdcc::core::buildFeatures()) {
@@ -591,7 +591,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
         "remove_side_panel",
         [](std::uintptr_t address) { mainWindow().removeSidePanel(reinterpret_cast<usdcc::ui::SidePanel*>(address)); },
         py::arg("address"));
-    // A view panel busy (docs/PANEL_BUSY.md §6): usdcc.ui.ViewPanel.busy() wraps the handle.
+    // A view panel busy (docs/done/PANEL_BUSY.md §6): usdcc.ui.ViewPanel.busy() wraps the handle.
     py::class_<usdcc::ui::Busy, std::shared_ptr<usdcc::ui::Busy>>(m, "Busy")
         .def("set_text", [](usdcc::ui::Busy& self, const std::string& text) { self.setText(QString::fromStdString(text)); })
         .def("set_detail", [](usdcc::ui::Busy& self, const std::string& text) { self.setDetail(QString::fromStdString(text)); })
@@ -651,7 +651,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             s_pythonPanelTypes.insert(id);
         },
         py::arg("id"), py::arg("display_name"), py::arg("cls"));
-    // A usdcc.ui.RenderViewPanel subclass (docs/RENDER_VIEW_PANEL.md); usdcc.app's
+    // A usdcc.ui.RenderViewPanel subclass (docs/done/RENDER_VIEW_PANEL.md); usdcc.app's
     // register_view_panel() picks this or the one above.
     m.def(
         "register_render_view_panel",
@@ -697,7 +697,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             return py::none();
         },
         py::arg("id"), py::arg("cache_id"), "Opens a panel of the type for the stage, like the Stages menu.");
-    // Pipelines' prim icons (docs/PRIM_ICONS.md phase 2).
+    // Pipelines' prim icons (docs/done/PRIM_ICONS.md phase 2).
     m.def(
         "set_prim_icon",
         [](const std::string& typeName, const std::string& file) {
@@ -735,7 +735,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
         },
         py::arg("name"));
 
-    // usdcc.toast (docs/NOTIFICATIONS.md): the main window's toasts.
+    // usdcc.toast (docs/done/NOTIFICATIONS.md): the main window's toasts.
     m.def(
         "toast_show",
         [](const std::string& title, const std::string& body, const std::string& kind, int durationMs) {
@@ -759,7 +759,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
         return ids;
     });
 
-    // usdcc.settings (docs/SETTINGS.md): the process-wide registry, so these
+    // usdcc.settings (docs/done/SETTINGS.md): the process-wide registry, so these
     // need no AppContext.
     using usdcc::core::SettingDefinition;
     using usdcc::core::Settings;
@@ -777,7 +777,8 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
         [definitionOf](const std::string& key, const SettingValue& value) {
             const SettingDefinition& definition = definitionOf(key);
             if (!Settings::instance().setValue(key, value)) {
-                // A studio config's value (docs/STUDIO_CONFIG.md §5): not a wrong value, a refused change.
+                // A studio config's value (docs/done/STUDIO_CONFIG.md §5): not a wrong value, a
+                // refused change.
                 if (Settings::instance().isLocked(key)) {
                     PyErr_SetString(PyExc_PermissionError,
                                     ("setting '" + key + "' is set by " + Settings::instance().lockedBy(key) +
@@ -835,7 +836,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             if (!definition.choices.empty()) info["choices"] = definition.choices;
             info["applies_at_next_start"] = definition.appliesAtNextStart;
             info["hidden"] = definition.hidden;
-            // Whose lock and whose default, for a studio config's (docs/STUDIO_CONFIG.md §5).
+            // Whose lock and whose default, for a studio config's (docs/done/STUDIO_CONFIG.md §5).
             info["locked"] = Settings::instance().isLocked(key);
             info["locked_by"] = Settings::instance().lockedBy(key);
             info["default_by"] = Settings::instance().defaultBy(key);
@@ -895,7 +896,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
     m.def(
         "unregister_tool", [](const std::string& id) { return context().toolSet->removeTool(id); }, py::arg("id"));
 
-    // Menus (docs/PLUGINS.md phase 2). Callbacks get plain values, which
+    // Menus (docs/done/PLUGINS.md phase 2). Callbacks get plain values, which
     // usdcc/app.py wraps.
     m.def(
         "add_menu_action",
@@ -947,9 +948,9 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
     m.def(
         "remove_prim_menu_action", [](const std::string& id) { usdcc::usd::PrimMenuEntries::instance().remove(id); },
         py::arg("id"));
-    // The Primvars panel's menus (docs/PRIMVAR_VIEWER.md §19): callbacks get the stage's id, the
-    // selected paths and the row's primvar ("" on the panel's own menu); usdcc/primvars.py makes
-    // them a Usd.Stage and Sdf.Paths.
+    // The Primvars panel's menus (docs/done/PRIMVAR_VIEWER.md §19): callbacks get the stage's id,
+    // the selected paths and the row's primvar ("" on the panel's own menu); usdcc/primvars.py
+    // makes them a Usd.Stage and Sdf.Paths.
     m.def(
         "add_primvar_menu_action",
         [](const std::string& id, const std::string& label, py::object callback, py::object applies) {
@@ -1001,7 +1002,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             return usdcc::usd::PrimvarCommands::instance().remove(id);
         },
         py::arg("id"));
-    // A viewport's menus (docs/PLUGINS.md): callbacks get the viewport's id, which
+    // A viewport's menus (docs/done/PLUGINS.md): callbacks get the viewport's id, which
     // usdcc/app.py makes a Viewport.
     m.def(
         "add_viewport_menu_action",
@@ -1053,7 +1054,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
     });
 
     // The viewports, by id (ViewportViewPanel::id()), for usdcc/app.py's Viewport, and
-    // their renderers' settings (docs/VIEWPORT_DISPLAY.md §7). A `renderer` of "" is the
+    // their renderers' settings (docs/done/VIEWPORT_DISPLAY.md §7). A `renderer` of "" is the
     // viewport's own.
     using usdcc::usd::ViewportViewPanel;
     m.def("viewports", []() {
@@ -1070,7 +1071,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
         "viewport_title", [](int id) { return viewportWithId(id).windowTitle().toStdString(); }, py::arg("id"));
     m.def(
         "viewport_stage", [](int id) { return cacheIdOf(viewportWithId(id).currentStage()); }, py::arg("id"));
-    // A playblast (docs/ANIMATION.md phase 5): the files written.
+    // A playblast (docs/done/ANIMATION.md phase 5): the files written.
     m.def(
         "viewport_playblast",
         [](int id, const std::string& pattern, double start, double end, double step) {
@@ -1107,7 +1108,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
                    viewport.hydraWindow()->isConverged();
         },
         py::arg("id"));
-    // The stage camera it looks through, "" for its own (docs/VIEWPORT_CAMERA.md §3).
+    // The stage camera it looks through, "" for its own (docs/done/VIEWPORT_CAMERA.md §3).
     m.def(
         "viewport_camera", [](int id) { return viewportWithId(id).hydraWindow()->stageCamera().GetString(); },
         py::arg("id"));
@@ -1132,7 +1133,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
     m.def(
         "viewport_renderer", [](int id) { return viewportWithId(id).hydraWindow()->currentRendererPlugin().GetString(); },
         py::arg("id"));
-    // Color By (docs/PRIMVAR_VIEWER.md §17), as a dict.
+    // Color By (docs/done/PRIMVAR_VIEWER.md §17), as a dict.
     m.def(
         "viewport_primvar_coloring",
         [](int id) {
@@ -1163,7 +1164,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             viewportWithId(id).setPrimvarColoring(coloring);
         },
         py::arg("id"), py::arg("primvar"), py::arg("colorizer"), py::arg("range"), py::arg("component"), py::arg("lit"));
-    // What it visualizes (docs/PRIMVAR_VISUALIZERS.md §9), as a dict.
+    // What it visualizes (docs/done/PRIMVAR_VISUALIZERS.md §9), as a dict.
     m.def(
         "viewport_primvar_visualizations",
         [](int id) {
@@ -1219,8 +1220,8 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             viewport.setPrimvarVisualizations(visualizations);
         },
         py::arg("id"), py::arg("shown"), py::arg("all_prims"));
-    // Its display options' overrides (docs/VIEWPORT_DISPLAY.md), as the session's JSON: only the
-    // values it overrides; what doesn't fit is ignored, as in a session.
+    // Its display options' overrides (docs/done/VIEWPORT_DISPLAY.md), as the session's JSON: only
+    // the values it overrides; what doesn't fit is ignored, as in a session.
     m.def(
         "viewport_display_overrides",
         [](int id) {
@@ -1289,7 +1290,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             return result;
         },
         py::arg("renderer"));
-    // Final renders (docs/FINAL_RENDER.md §6), for usdcc.render.
+    // Final renders (docs/done/FINAL_RENDER.md §6), for usdcc.render.
     m.def("final_renderers", []() {
         py::list result;
         for (const auto& renderer : usdcc::render::FinalRenderers::instance().all()) {
@@ -1475,7 +1476,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
     m.def(
         "disconnect_event", [](int id) { s_eventConnections.erase(id); }, py::arg("id"));
 
-    // The timeline's transport (docs/ANIMATION.md §4.2), on the current stage.
+    // The timeline's transport (docs/done/ANIMATION.md §4.2), on the current stage.
     m.def("play", []() { playback().play(); });
     m.def("stop_playing", []() { playback().stop(); });
     m.def("is_playing", []() { return playback().isPlaying(); });
@@ -1513,7 +1514,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
         },
         py::arg("id"), py::arg("kind"), py::arg("name"));
 
-    // Sessions (docs/SESSIONS.md §7); usdcc/app.py wraps these.
+    // Sessions (docs/done/SESSIONS.md §7); usdcc/app.py wraps these.
     const auto sessions = []() -> SessionHost& {
         if (!s_context || !s_context->sessions) throw std::runtime_error("sessions aren't available here");
         return *s_context->sessions;
@@ -1546,7 +1547,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
         [sessions, check](const std::string& name, const std::string& path) { check(sessions().exportSession(name, path)); },
         py::arg("name"), py::arg("path"));
 
-    // Workspaces (docs/WORKSPACES.md §9.1); usdcc/app.py wraps these.
+    // Workspaces (docs/done/WORKSPACES.md §9.1); usdcc/app.py wraps these.
     const auto workspaces = []() -> usdcc::ui::WorkspaceController& {
         if (!s_context || !s_context->workspaces) throw std::runtime_error("workspaces aren't available here");
         return *s_context->workspaces;

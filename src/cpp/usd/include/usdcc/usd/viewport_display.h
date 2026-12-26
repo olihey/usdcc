@@ -1,8 +1,8 @@
 #pragma once
 
-// The viewport's grid and background (docs/VIEWPORT_GRID.md), its selection style
-// (docs/VIEWPORT_SELECTION.md), and how Hydra draws the stage: shading, complexity,
-// purposes, materials, culling and lights (docs/VIEWPORT_DISPLAY.md). The app-wide
+// The viewport's grid and background (docs/done/VIEWPORT_GRID.md), its selection style
+// (docs/done/VIEWPORT_SELECTION.md), and how Hydra draws the stage: shading, complexity,
+// purposes, materials, culling and lights (docs/done/VIEWPORT_DISPLAY.md). The app-wide
 // defaults in Settings > Viewport, and what one viewport panel overrides of them.
 
 #include "usdcc/usd/hydra_viewport_window.h"
@@ -15,7 +15,7 @@
 
 namespace usdcc::usd {
 
-// The defaults' Settings keys (docs/SETTINGS.md §4).
+// The defaults' Settings keys (docs/done/SETTINGS.md §4).
 inline constexpr const char* kViewportRendererKey = "Viewport/renderer";
 inline constexpr const char* kViewportShowGridKey = "Viewport/showGrid";
 inline constexpr const char* kViewportGridSizeKey = "Viewport/gridSize";
@@ -42,7 +42,7 @@ inline constexpr const char* kShowAllGizmosShortcutKey = "Shortcuts/viewport.sho
 inline constexpr const char* kViewportSceneLightsKey = "Viewport/sceneLights";
 inline constexpr const char* kViewportCameraLightKey = "Viewport/cameraLight";
 inline constexpr const char* kViewportDomeLightKey = "Viewport/domeLight";
-// The HUD's (docs/VIEWPORT_HUD.md §5).
+// The HUD's (docs/done/VIEWPORT_HUD.md §5).
 inline constexpr const char* kViewportHudKey = "Viewport/hud";
 inline constexpr const char* kViewportHudCameraKey = "Viewport/hudCamera";
 inline constexpr const char* kViewportHudAxesKey = "Viewport/hudAxes";
@@ -51,7 +51,7 @@ inline constexpr const char* kViewportHudPerformanceKey = "Viewport/hudPerforman
 inline constexpr const char* kViewportHudToolReadoutKey = "Viewport/hudToolReadout";
 inline constexpr const char* kViewportHudRolloverKey = "Viewport/hudRollover";
 
-// The resolution gate and safe frames' (docs/VIEWPORT_CAMERA.md §7).
+// The resolution gate and safe frames' (docs/done/VIEWPORT_CAMERA.md §7).
 inline constexpr const char* kViewportResolutionKey = "Viewport/resolution";
 inline constexpr const char* kViewportGateMaskOpacityKey = "Viewport/gateMaskOpacity";
 inline constexpr const char* kViewportSafeActionKey = "Viewport/safeAction";
@@ -183,7 +183,7 @@ struct ViewportDisplayOverrides {
     // `defaults` with these values in place of theirs.
     HydraViewportWindow::DisplayOptions applyTo(HydraViewportWindow::DisplayOptions defaults) const;
 
-    // For a session (docs/SESSIONS.md §2.4): only the values that are set, as
+    // For a session (docs/done/SESSIONS.md §2.4): only the values that are set, as
     // {"showGrid": bool, "gridSize": number, "gridStep": number, "background": "#rrggbb",
     //  "selectionStyle": "outline", "selectionColor": "#rrggbb", "selectionWidth": int,
     //  "leadColor": "#rrggbb", "shading": "hiddenLine", "aov": "depth",

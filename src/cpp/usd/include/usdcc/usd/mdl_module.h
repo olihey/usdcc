@@ -15,7 +15,7 @@ namespace usdcc::usd {
 
 // What the Material Editor needs of an MDL module: its exported materials' and functions'
 // signatures, their annotations, and the enums and structs their parameters use
-// (docs/MATERIAL_EDITOR.md §3.5). A text parser, not a compiler: it reads declarations
+// (docs/done/MATERIAL_EDITOR.md §3.5). A text parser, not a compiler: it reads declarations
 // and skips bodies, so it can't tell a module is broken (the renderer says so), it keeps a
 // default only when it's a literal, and it doesn't read .mdle. Qt-free.
 

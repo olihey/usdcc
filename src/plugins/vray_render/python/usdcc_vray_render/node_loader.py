@@ -1,5 +1,5 @@
 """Gives the Material Editor V-Ray's shader nodes when the plugin starts (shaders.py,
-docs/VRAY_RENDER.md section 8).
+docs/done/VRAY_RENDER.md section 8).
 
 From the cache when this V-Ray build's definitions have been made; else plugininfo makes
 them in a thread, about half a minute, and the nodes appear in the palettes when it's

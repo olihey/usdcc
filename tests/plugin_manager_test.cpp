@@ -1,4 +1,4 @@
-// Plugins (docs/PLUGINS.md): manifests, order, what stops one loading, and
+// Plugins (docs/done/PLUGINS.md): manifests, order, what stops one loading, and
 // third-party modules. Nothing here needs a window. Each test uses module names
 // of its own, as Python keeps what it imported for the whole run.
 #include "python_test_app.h"
@@ -169,8 +169,8 @@ USDCC_TEST(plugin_retired_python_rtx_without_native) {
     CHECK(evaluated("'usdcc_test_retired_rtx' in __import__('sys').modules") == "False", "the retired module is not imported");
 }
 
-// docs/BUILD_OPTIONS.md §3: the build knows its features, and a plugin of one it left out is
-// refused from any folder, before any of its code runs; what requires it is refused too.
+// docs/in-progress/BUILD_OPTIONS.md §3: the build knows its features, and a plugin of one it left
+// out is refused from any folder, before any of its code runs; what requires it is refused too.
 USDCC_TEST(plugin_left_out_of_the_build) {
     const auto& features = usdcc::core::buildFeatures();
     CHECK(features.size() >= 8, "the features the top-level CMakeLists.txt declares: %d", int(features.size()));
@@ -581,7 +581,7 @@ USDCC_TEST(plugin_usd_deferred_folder) {
     CHECK(pack && pack->usd.empty() && (pack->usdNotRegistered == Names{"plugin/own", "plugin/waiting"}),
           "with nothing of them in use, which it says");
 
-    // As the app does for the Arnold pack, before the scan (docs/USD_PLUGINS.md §3).
+    // As the app does for the Arnold pack, before the scan (docs/in-progress/USD_PLUGINS.md §3).
     const std::u8string own = (plugins.root / "pack/plugin/own").generic_u8string();
     registry.RegisterPlugins(std::string(own.begin(), own.end()));
     PluginManager after(plugins.options());
@@ -639,7 +639,7 @@ USDCC_TEST(plugin_enabling_and_crash_marker) {
     CHECK(stateOf(reenabled, "en.one") == PluginState::Ready && reasonOf(reenabled, "en.one").empty(), "until it's turned on again");
 }
 
-// What a studio config requires (docs/STUDIO_CONFIG.md §7): it can't be turned off, a
+// What a studio config requires (docs/done/STUDIO_CONFIG.md §7): it can't be turned off, a
 // crash still turns it off, and what isn't running is said.
 USDCC_TEST(plugin_required_by_a_studio_config) {
     Plugins plugins("required");

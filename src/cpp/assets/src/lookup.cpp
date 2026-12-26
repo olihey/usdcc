@@ -331,7 +331,7 @@ Result<bool> browsedStack(const std::string& uri, const Context& context, Stack*
     const size_t start = normalized.find("://") + 3;
     std::string host = normalized.substr(start, normalized.find('/', start) - start);
     if (host.rfind(':') != std::string::npos && host.find(']', host.rfind(':')) == std::string::npos) host.erase(host.rfind(':'));
-    // An S3 bucket named by itself has an allow list of its own (docs/S3_RESOLVER.md §3.2);
+    // An S3 bucket named by itself has an allow list of its own (docs/done/S3_RESOLVER.md §3.2);
     // an S3 server by its address is a host as any other.
     const bool bucket = endpoint.scheme == "s3" && endpoint.url.rfind("s3://", 0) == 0;
     if (bucket ? !bucketAllowed(host) : !hostAllowed(host)) {
@@ -355,7 +355,7 @@ Result<std::vector<ListedEntry>> allPages(const Stack& stack, const std::string&
         const size_t before = merged.size();
         for (ListedEntry& entry : listed.value.entries) merged.emplace(entry.entry.name, std::move(entry));
         // A page with nothing new ends it: a server that doesn't move on (rclone,
-        // docs/S3_RESOLVER.md §8.1).
+        // docs/done/S3_RESOLVER.md §8.1).
         if (page > 0 && merged.size() == before) break;
         from = listed.value.next;
         if (from.empty()) break;

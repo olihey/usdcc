@@ -1,4 +1,4 @@
-// Shared stages in the app (docs/SHARED_STAGE.md): several instances' controllers in one
+// Shared stages in the app (docs/done/SHARED_STAGE.md): several instances' controllers in one
 // process, in a real room on 127.0.0.1. Anna shares a stage, Ben opens it where he has
 // it, edits go both ways, a prim from the file below can't be renamed, Ben may only
 // watch, and Anna stops sharing with a merge. Carl has none of its files and takes them

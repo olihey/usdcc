@@ -1,4 +1,4 @@
-"""The built app, started for real and told to quit (docs/STABILITY.md section 4).
+"""The built app, started for real and told to quit (docs/in-progress/STABILITY.md section 4).
 
 The other tests link usdcc's libraries into programs of their own, so none of them runs
 main(): the start-up order, a stage given on the command line, the session saved at quit

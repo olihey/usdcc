@@ -1,5 +1,5 @@
 // Uploads: the files are listed with what each would do, then hashed, asked for and sent to the
-// store, a few at a time (docs/ASSET_SERVER_WEB.md §3.4).
+// store, a few at a time (docs/done/ASSET_SERVER_WEB.md §3.4).
 
 import * as api from "./api.js";
 import { button, count, el, fill, join, size } from "./dom.js";

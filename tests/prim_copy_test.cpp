@@ -1,5 +1,5 @@
-// Copying prims in a stage and between two (docs/CROSS_STAGE.md §4.1, §8 and §8.1): what a
-// snapshot takes, and what a copy of it writes. Runs in usdcc_tests.
+// Copying prims in a stage and between two (docs/in-progress/CROSS_STAGE.md §4.1, §8 and §8.1):
+// what a snapshot takes, and what a copy of it writes. Runs in usdcc_tests.
 #include "test_harness.h"
 
 #include "usdcc/usd/prim_copy.h"
@@ -527,8 +527,8 @@ USDCC_TEST(prim_copy_text_round_trip) {
     CHECK(!copyPrims(undo, to, plain, SdfPath("/Nowhere")).ok(), "copied under a prim that isn't there");
 }
 
-// Asset paths are written for the layer they land in (docs/COPY_AND_FLATTEN.md §3.3): a file
-// named relative to the source's layer is the same file from the target's.
+// Asset paths are written for the layer they land in (docs/in-progress/COPY_AND_FLATTEN.md §3.3): a
+// file named relative to the source's layer is the same file from the target's.
 USDCC_TEST(prim_copy_rewrites_asset_paths) {
     QTemporaryDir temp;
     CHECK(temp.isValid(), "no temporary folder");

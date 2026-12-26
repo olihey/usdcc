@@ -1,6 +1,6 @@
-// Picking a prim's elements on the CPU (docs/PRIMVAR_VIEWER.md §21): the shape read from a mesh,
-// curves and an instancer, a click, a marquee with and without the faces turned away, a brush's
-// weights, neighbours, and elements of one domain as another. Runs in usdcc_tests.
+// Picking a prim's elements on the CPU (docs/done/PRIMVAR_VIEWER.md §21): the shape read from a
+// mesh, curves and an instancer, a click, a marquee with and without the faces turned away, a
+// brush's weights, neighbours, and elements of one domain as another. Runs in usdcc_tests.
 #include "test_harness.h"
 
 #include "usdcc/usd/element_picking.h"

@@ -1,6 +1,6 @@
 /*
- * usdcc's dark theme for the web pages it serves: the render queue's (docs/RENDER_NODE.md §4.5)
- * and the viewport broadcast's (docs/VIEWPORT_BROADCAST.md). The same tokens as the top of
+ * usdcc's dark theme for the web pages it serves: the render queue's (docs/in-progress/RENDER_NODE.md §4.5)
+ * and the viewport broadcast's (docs/done/VIEWPORT_BROADCAST.md). The same tokens as the top of
  * app.qss, as CSS custom properties; tests/theme_css_test.cpp keeps the two equal.
  *
  * The accent is set by the page from what its server says (the profile's

@@ -12,7 +12,7 @@ namespace usdcc::scripting {
 class PluginManager;
 class PythonRuntime;
 
-// Completion in editors (docs/VSCODE.md §4): where they find the types of usdcc, pxr and
+// Completion in editors (docs/done/VSCODE.md §4): where they find the types of usdcc, pxr and
 // PySide6, and setting up a folder for VS Code.
 //
 // An editor never reads a deployed usdcc's own files, which would keep an update from

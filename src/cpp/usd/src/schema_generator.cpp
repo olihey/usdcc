@@ -88,7 +88,7 @@ ProcessResult run(const SchemaPython& python, const QStringList& arguments, cons
     return result;
 }
 
-// usdGenSchema's output without what it always says (docs/SCHEMAS.md §2, trap 6):
+// usdGenSchema's output without what it always says (docs/done/SCHEMAS.md §2, trap 6):
 // the banner about USD_DISABLE_PRIM_DEFINITIONS_FOR_USDGENSCHEMA and the files a
 // C++ library would need.
 QString withoutBoilerplate(const QString& output) {

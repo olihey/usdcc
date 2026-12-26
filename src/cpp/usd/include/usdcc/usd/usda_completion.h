@@ -11,8 +11,8 @@
 
 namespace usdcc::usd::usda {
 
-// Completion while editing USDA (docs/USDA_VIEW.md §11.4): what fits where the cursor is,
-// worked out from the text around it and USD's registries at the time, so plugins and
+// Completion while editing USDA (docs/in-progress/USDA_VIEW.md §11.4): what fits where the cursor
+// is, worked out from the text around it and USD's registries at the time, so plugins and
 // generated schema libraries count. Kept apart from any widget, so it's tested on text.
 struct CompletionItem {
     QString text;    // what goes in
@@ -35,7 +35,7 @@ struct CompletionSource {
     std::function<std::vector<std::string>()> primPaths;
     // Where a relative asset path starts from (the layer's folder); empty: no files offered.
     QString assetDirectory;
-    // A schema library's schema.usda (docs/SCHEMAS.md): usdGenSchema's customData keys too.
+    // A schema library's schema.usda (docs/done/SCHEMAS.md): usdGenSchema's customData keys too.
     bool schemaFile = false;
 };
 

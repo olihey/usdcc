@@ -1,7 +1,7 @@
 #pragma once
 
-// Color By (docs/PRIMVAR_VIEWER.md §5.2, §17): a filtering scene index that shows one primvar as
-// color. On each piece of geometry it replaces primvars/displayColor with colors made from the
+// Color By (docs/done/PRIMVAR_VIEWER.md §5.2, §17): a filtering scene index that shows one primvar
+// as color. On each piece of geometry it replaces primvars/displayColor with colors made from the
 // primvar (grey where there's none) and takes the material binding away, so every renderer that
 // draws displayColor draws them. It is the last of a viewport's scene indices (viewport_hydra.cpp,
 // SharedScene), before a delegate's own. Private to the viewport.

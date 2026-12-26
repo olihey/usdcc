@@ -26,7 +26,7 @@ namespace usdcc::usd {
 
 class SchemaExplorerViewPanel;
 
-// What the app gives the Schema Editor (docs/SCHEMAS.md §5): its Python, to run
+// What the app gives the Schema Editor (docs/done/SCHEMAS.md §5): its Python, to run
 // usdGenSchema with; a restart, as new schemas load only at a start; a text
 // editor for Edit as Text (a USDA panel); and the Schemas panel, for Promote to Schema.
 struct SchemaEditorHooks {
@@ -35,7 +35,8 @@ struct SchemaEditorHooks {
     // same session. False if it didn't (the user cancelled).
     std::function<bool()> restart;
     // Opens a file to edit as text, at the class chosen in the form (empty: none); the form
-    // reads it again when it changes. The app's opens a USDA panel (docs/USDA_VIEW.md §11.3).
+    // reads it again when it changes. The app's opens a USDA panel
+    // (docs/in-progress/USDA_VIEW.md §11.3).
     std::function<void(const QString& path, const QString& className)> editText;
     // A Schemas panel, raised, opening one if there's none.
     std::function<SchemaExplorerViewPanel*()> showSchemasPanel;
@@ -43,7 +44,7 @@ struct SchemaEditorHooks {
 USDCC_USD_UI_API void setSchemaEditorHooks(SchemaEditorHooks hooks);
 USDCC_USD_UI_API const SchemaEditorHooks& schemaEditorHooks();
 
-// The Schema Editor (docs/SCHEMAS.md §5.2): a form over one codeless library's
+// The Schema Editor (docs/done/SCHEMAS.md §5.2): a form over one codeless library's
 // schema.usda, in the Schemas panel. Classes on the left; the chosen one's
 // name, kind, base, documentation, built-in APIs, what an API applies itself
 // to or can apply to, a multiple-apply API's prefix, and its properties in a

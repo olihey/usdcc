@@ -592,7 +592,7 @@ PrimvarValuesView::PrimvarValuesView(QWidget* parent)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     layout->addWidget(m_status);
-    // How the last edit went (docs/PRIMVAR_VIEWER.md §20).
+    // How the last edit went (docs/done/PRIMVAR_VIEWER.md §20).
     m_report->setObjectName(QStringLiteral("primvarsReport"));
     m_report->setContentsMargins(6, 0, 6, 4);
     m_report->setWordWrap(true);

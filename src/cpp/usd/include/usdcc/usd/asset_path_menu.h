@@ -1,7 +1,7 @@
 #pragma once
 
-// Commands on an asset path in a menu (docs/ASSET_PATH_ACTIONS.md §5.4): the panels that show a
-// path build its context (asset_path_actions.h), make its rewrites an undo step, and add the
+// Commands on an asset path in a menu (docs/done/ASSET_PATH_ACTIONS.md §5.4): the panels that show
+// a path build its context (asset_path_actions.h), make its rewrites an undo step, and add the
 // commands that apply to their own menu.
 
 #include "usdcc/core/export.h"
@@ -64,7 +64,7 @@ USDCC_USD_UI_API int addAssetPathActions(QMenu* menu, const std::vector<AssetPat
 // instead. Added once; addAssetPathActions() makes sure of it.
 USDCC_USD_UI_API void ensureBuiltInAssetPathActions();
 
-// The labels of a server as `menu`'s entries (docs/REVISION_LABELS.md §4.2), for the files of
+// The labels of a server as `menu`'s entries (docs/done/REVISION_LABELS.md §4.2), for the files of
 // `contexts`, which are on one server: its list in order, each checked when the revision of
 // every file has it, with its description as the tooltip. A retired one is there only where a
 // revision has it. Picking one that isn't checked puts it on each file's revision that hasn't

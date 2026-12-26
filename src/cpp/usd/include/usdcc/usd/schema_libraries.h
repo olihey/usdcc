@@ -13,7 +13,7 @@
 
 namespace usdcc::usd {
 
-// The codeless schema libraries usdcc can edit (docs/SCHEMAS.md §5.1): one per
+// The codeless schema libraries usdcc can edit (docs/done/SCHEMAS.md §5.1): one per
 // usd folder of a usdcc plugin, as usd/<name>/schema.usda. The app tells it
 // where its plugins' usd folders are; a library made with New Schema Library
 // goes in the user's plugins folder, as a plugin of its own. Qt-free.
@@ -84,13 +84,13 @@ private:
 };
 
 // What generating `library` would change for files that use its schemas now
-// (docs/SCHEMAS.md §5.5), against what USD loaded at this start: schemas
+// (docs/done/SCHEMAS.md §5.5), against what USD loaded at this start: schemas
 // removed, properties removed or changing type, fallbacks changing. Empty if
 // nothing that files would notice; a library not loaded yet changes nothing.
 std::vector<std::string> schemaLibraryChanges(const SchemaLibraryDef& library);
 
 // A codeless schema USD loaded at this start that its library's files no
-// longer have. USD can't unload one (docs/SCHEMAS.md §2, trap 1), so it stays
+// longer have. USD can't unload one (docs/done/SCHEMAS.md §2, trap 1), so it stays
 // registered, as it was, until usdcc starts again.
 enum class SchemaRemoval {
     FromSource,      // schema.usda no longer has it, the generated files still do: it stays until a Generate
@@ -106,7 +106,7 @@ std::map<std::string, SchemaRemoval> removedSchemas(const std::string& usdFolder
 // against its plugin's folder.
 std::map<std::string, SchemaRemoval> removedSchemas(const std::vector<SchemaInfo>& loaded);
 
-// Promote to Schema (docs/SCHEMAS.md §6): the prim's authored properties no
+// Promote to Schema (docs/done/SCHEMAS.md §6): the prim's authored properties no
 // schema defines, as an API schema's would be (type, uniform, and the value it
 // has now as the fallback), by name.
 std::vector<SchemaPropertyDef> promotableProperties(const PXR_NS::UsdPrim& prim);

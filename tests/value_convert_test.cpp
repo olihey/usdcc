@@ -1,4 +1,4 @@
-// conversions(), valueFromText() and valueAsText() (docs/VALUE_CLIPBOARD.md §3): every value
+// conversions(), valueFromText() and valueAsText() (docs/done/VALUE_CLIPBOARD.md §3): every value
 // type onto every other gives a value of the target's C++ type or says why not, each rule of
 // §3.1 does what the page says, limits are kept, a value's text reads back as the value, and
 // a color goes from one color space to another both ways (§5.1).
@@ -468,7 +468,8 @@ USDCC_TEST(value_convert_limits) {
           "an array with one that isn't");
 }
 
-// Colors of two color spaces (docs/VALUE_CLIPBOARD.md §5.1): both ways, the converted one first.
+// Colors of two color spaces (docs/done/VALUE_CLIPBOARD.md §5.1): both ways, the converted one
+// first.
 USDCC_TEST(value_convert_color_spaces) {
     const auto& names = *SdfValueTypeNames;
     const GfVec3f copied(0.5f, 0.3f, 0.1f);

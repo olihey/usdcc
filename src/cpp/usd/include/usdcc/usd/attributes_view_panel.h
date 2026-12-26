@@ -27,7 +27,7 @@ class VariantEditBanner;
 
 // ViewPanel subclass showing and editing the properties of the selected prim
 // (the first one, when several are selected) on this panel's stage — see
-// docs/ATTRIBUTE_EDITOR.md (milestone M13, phase 3).
+// docs/done/ATTRIBUTE_EDITOR.md (milestone M13, phase 3).
 //
 // The rows are a PropertySheet in Full mode (property_sheet.h). Around them: a
 // toolbar with a search field, an options menu that filters to authored
@@ -42,7 +42,7 @@ public:
 
     ViewPanel* duplicate(QWidget* parent = nullptr) const override;
 
-    // The Applied Schemas row's + menu (docs/APPLIED_SCHEMAS.md §4): the
+    // The Applied Schemas row's + menu (docs/done/APPLIED_SCHEMAS.md §4): the
     // registered schemas by category, greyed with the reason when unavailable.
     void populateSchemaMenu(QMenu* menu);
 
@@ -71,7 +71,7 @@ private:
     usdcc::core::Signal<StageRefPtr, std::vector<PXR_NS::SdfPath>>::Connection m_selectionChangedConnection;
     // Under the toolbar: the prim shown, its icon, path (shortened in the middle to fit)
     // and type, the full path as the tooltip
-    // (docs/PRIM_ICONS.md phase 2).
+    // (docs/done/PRIM_ICONS.md phase 2).
     QWidget* m_primHeader = nullptr;
     QLabel* m_primIcon = nullptr;
     PrimPathLabel* m_primName = nullptr;

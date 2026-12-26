@@ -1,4 +1,4 @@
-// Connecting shader inputs in the Attribute Editor (docs/ATTRIBUTE_EDITOR.md §4.3):
+// Connecting shader inputs in the Attribute Editor (docs/done/ATTRIBUTE_EDITOR.md §4.3):
 // a receiver's connect / disconnect button and the dialog behind it, the source as
 // a link that selects it, and a shader output's pills of the inputs it feeds, with
 // an × and the dialog the other way round. Runs in usdcc_ui_tests (offscreen).

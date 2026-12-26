@@ -24,7 +24,7 @@ namespace usdcc::scripting {
 
 class PluginManager;
 
-// Sessions, for usdcc.app.save_session() and the rest (docs/SESSIONS.md §7).
+// Sessions, for usdcc.app.save_session() and the rest (docs/done/SESSIONS.md §7).
 // SessionController implements it. Each returns an error, empty when it went well.
 class SessionHost {
 public:
@@ -40,7 +40,7 @@ public:
     virtual std::string exportSession(const std::string& name, const std::string& path) = 0;
 };
 
-// The running app's objects scripts work on (docs/SCRIPTING.md §4.1).
+// The running app's objects scripts work on (docs/done/SCRIPTING.md §4.1).
 struct AppContext {
     usdcc::usd::StageManager* stageManager = nullptr;
     usdcc::usd::UndoManager* undoManager = nullptr;
@@ -55,7 +55,7 @@ struct AppContext {
     PluginManager* plugins = nullptr;
     // Saves and loads sessions; null without, and then those raise.
     SessionHost* sessions = nullptr;
-    // The workspaces (docs/WORKSPACES.md §9.1); null without, and then those raise.
+    // The workspaces (docs/done/WORKSPACES.md §9.1); null without, and then those raise.
     usdcc::ui::WorkspaceController* workspaces = nullptr;
     // The timeline's transport, for usdcc.app.play() and stop(); null without, and
     // then those raise.
@@ -69,7 +69,7 @@ struct AppContext {
 // objects. A scope made inside another one (the tests' window) is in effect
 // until it ends, and then the outer one is again. Event connections and prim
 // menu entries made from Python end with a scope, while Python is still there.
-// The app's rooms for usdcc.peers (docs/PEERS.md §8.2); null: none, and usdcc.peers raises.
+// The app's rooms for usdcc.peers (docs/done/PEERS.md §8.2); null: none, and usdcc.peers raises.
 // Set apart from AppContext because the app makes it after the context. Rooms' callbacks
 // end with the scope too.
 void setPeersController(usdcc::ui::PeersController* controller);
@@ -90,7 +90,7 @@ private:
 const AppContext* currentAppContext();
 
 // Rebuilds the open panels of these Python view panel types from what's registered
-// now, after their plugin reloaded (docs/PLUGIN_DEV.md).
+// now, after their plugin reloaded (docs/done/PLUGIN_DEV.md).
 void rebuildScriptedPanels(const std::vector<std::string>& types);
 
 }  // namespace usdcc::scripting

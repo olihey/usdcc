@@ -1,4 +1,4 @@
-"""What a store must do (docs/ASSET_SERVER.md §4.1), asked of the fake and of a real one.
+"""What a store must do (docs/in-progress/ASSET_SERVER.md §4.1), asked of the fake and of a real one.
 
 The same tests twice: OnFake always runs, on the S3 store in memory of fake_store.py. OnStore
 runs when the environment names a store (real_store.py), as CI does with RustFS in a container.
@@ -256,7 +256,7 @@ class Contract:
         self.assertEqual(taken.status_code, 200)
 
     async def test_a_page_may_upload_once_its_allowed(self) -> None:
-        """docs/ASSET_SERVER_WEB.md §5.2. What the browser does with the answer is the page's own test."""
+        """docs/done/ASSET_SERVER_WEB.md §5.2. What the browser does with the answer is the page's own test."""
         self.assertTrue(await self.store.has_bucket(self.bucket))
         self.assertFalse(await self.store.has_bucket(self.bucket + "-no"))
         page, other = "https://assets.studio.test:8443", "https://other.test"

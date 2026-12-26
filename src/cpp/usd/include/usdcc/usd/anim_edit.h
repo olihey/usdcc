@@ -1,6 +1,6 @@
 #pragma once
 
-// Keyframing (docs/ANIMATION.md §4.5, §5.3): the one place an edit decides whether it sets
+// Keyframing (docs/done/ANIMATION.md §4.5, §5.3): the one place an edit decides whether it sets
 // a default or a key. Qt-free, so tools, Python and plugins share it. Everything goes
 // through UsdAttribute, so the edit target's layer offset applies to times. Callers wrap
 // calls in the UndoManager sessions they already open.
@@ -71,7 +71,7 @@ std::vector<PXR_NS::UsdAttribute> animatedAttributes(const PXR_NS::UsdPrim& prim
 // prototype's prim, and clips aside, only attributes with opinions are asked.
 std::vector<double> primsKeyTimes(const PXR_NS::UsdStageRefPtr& stage, const std::vector<PXR_NS::SdfPath>& paths);
 
-// --- Key editing (docs/ANIMATION.md phase 3): the timeline's ruler and the Dope Sheet -----
+// --- Key editing (docs/done/ANIMATION.md phase 3): the timeline's ruler and the Dope Sheet ---
 // Every function takes stage times, as keyTimes() gives them, copies a weaker layer's
 // animation into the edit target first (localizeAnimation()), and works on a spline's
 // knots when a spline drives the attribute. Callers wrap a gesture in one undo step.
@@ -118,7 +118,7 @@ int pasteKeys(const CopiedKeys& copied, const PXR_NS::UsdStagePtr& stage, double
 // The keys copied last, in the ruler or the Dope Sheet: one for the app.
 CopiedKeys& keyClipboard();
 
-// --- Curves (docs/ANIMATION.md phase 4): splines, opt-in per attribute (§4.4) --------------
+// --- Curves (docs/done/ANIMATION.md phase 4): splines, opt-in per attribute (§4.4) ---------
 // Like the rest, through UsdAttribute on the edit target, a weaker layer's animation copied
 // in first. Callers wrap each in one undo step.
 
@@ -158,7 +158,7 @@ bool setInnerLoop(const PXR_NS::UsdAttribute& attribute, double from, double to,
 PXR_NS::TsSpline movedKnots(const PXR_NS::TsSpline& spline, const std::vector<double>& times, double offset,
                             double delta);
 
-// --- One attribute's animation onto any other (docs/VALUE_CLIPBOARD.md §7.3) ---------------
+// --- One attribute's animation onto any other (docs/done/VALUE_CLIPBOARD.md §7.3) ----------
 
 // All of an attribute's animation, in stage time: its time samples, or the spline that drives
 // it.

@@ -1,4 +1,4 @@
-// What the Attribute Editor reads again after a change (docs/ATTRIBUTE_EDITOR.md §2.3): a
+// What the Attribute Editor reads again after a change (docs/done/ATTRIBUTE_EDITOR.md §2.3): a
 // value change refreshes that property's row, not every row; a change that can alter the
 // rows (an op order, a new property) makes them again; a primvar note keeps what a scan
 // found until that primvar changes; an animated array between two samples shows its

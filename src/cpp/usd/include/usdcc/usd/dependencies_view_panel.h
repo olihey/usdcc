@@ -20,7 +20,7 @@ namespace usdcc::usd {
 class StageManager;
 class UndoManager;
 
-// Every file the stage uses (stageDependencies(), docs/COMPOSITION_ARCS.md
+// Every file the stage uses (stageDependencies(), docs/done/COMPOSITION_ARCS.md
 // §7): one row per file with its type, how many prims use it and its state
 // (missing, unloaded), the prims (or, for a sublayer, the layers) under it.
 // Missing files are red and come first. Double-click selects the prims; the

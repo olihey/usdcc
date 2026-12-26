@@ -102,7 +102,7 @@ class Setup(Commands):
 
 
 class Labels(Commands):
-    """`labels`: the list of a library's labels, kept in the store (docs/REVISION_LABELS.md §3.1)."""
+    """`labels`: the list of a library's labels, kept in the store (docs/done/REVISION_LABELS.md §3.1)."""
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()

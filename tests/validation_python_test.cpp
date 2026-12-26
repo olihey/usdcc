@@ -1,6 +1,6 @@
-// Validation rules in Python (docs/VALIDATION.md §4, §5): findings, sites and parameters, a rule
-// that raises, replacing one, main-thread rules, rules files reloading, and a plugin's rules.
-// Runs in usdcc_python_tests.
+// Validation rules in Python (docs/in-progress/VALIDATION.md §4, §5): findings, sites and
+// parameters, a rule that raises, replacing one, main-thread rules, rules files reloading, and a
+// plugin's rules. Runs in usdcc_python_tests.
 #include "python_test_app.h"
 #include "test_harness.h"
 

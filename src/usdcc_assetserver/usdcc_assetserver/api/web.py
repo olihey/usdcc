@@ -1,4 +1,4 @@
-"""The server's page, at /ui/ (docs/ASSET_SERVER_WEB.md §5.1): the files of ../web, as they are.
+"""The server's page, at /ui/ (docs/done/ASSET_SERVER_WEB.md §5.1): the files of ../web, as they are.
 
 The page is one more client of the API and has no call of its own. Its headers say what it may
 load: its own files, and what it asks of this server and of the store.

@@ -205,7 +205,7 @@ private:
         if (!storm() && !m_task.renderSettings.IsEmpty()) {
             m_engine->SetActiveRenderSettingsPrimPath(m_task.renderSettings);
         }
-        // Storm too: its own scene indices apply the pass (docs/RENDER_PASSES.md §3.1).
+        // Storm too: its own scene indices apply the pass (docs/in-progress/RENDER_PASSES.md §3.1).
         if (!m_task.renderPass.IsEmpty()) m_engine->SetActiveRenderPassPrimPath(m_task.renderPass);
 
         // All of them: the engine asks the delegate for each, and makes no buffer for one it
@@ -411,7 +411,7 @@ HydraFinalRenderer::HydraFinalRenderer(TfToken pluginId)
 std::vector<std::string> HydraFinalRenderer::namespaces() const { return {hydraNamespace(m_pluginId)}; }
 
 namespace {
-// The role of a delegate's setting (docs/FINAL_RENDER.md §2.2), by Hydra's usual names
+// The role of a delegate's setting (docs/done/FINAL_RENDER.md §2.2), by Hydra's usual names
 // (HdRenderSettingsTokens and what delegates call theirs): a number only.
 std::string hydraSettingRole(const std::string& key, RenderSettingField::Type type) {
     if (type != RenderSettingField::Type::Int && type != RenderSettingField::Type::Float) return {};
@@ -542,7 +542,7 @@ std::string stormOpenGlProblem(const OpenGlInfo& info) {
     if (info.renderer.find("GDI Generic") != std::string::npos) {
         return needs + " on a GPU, and this session only has Microsoft's GDI renderer (OpenGL " +
                std::to_string(info.major) + "." + std::to_string(info.minor) +
-               "); run it in a logged-on session (docs/RENDER_NODE.md §5)";
+               "); run it in a logged-on session (docs/in-progress/RENDER_NODE.md §5)";
     }
     if (info.major < 4 || (info.major == 4 && info.minor < kNeededMinor)) {
         return needs + ", and this context is " + std::to_string(info.major) + "." +

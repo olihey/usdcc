@@ -1,4 +1,4 @@
-"""Makes build/stubs: types for editors (docs/VSCODE.md section 4), of exactly the pxr and PySide6
+"""Makes build/stubs: types for editors (docs/done/VSCODE.md section 4), of exactly the pxr and PySide6
 usdcc is built with. The build runs it, with OpenUSD's Python.
 
     python tools/build_stubs.py --out build/stubs --types-usd build/types-usd --pyside external/pyside-install

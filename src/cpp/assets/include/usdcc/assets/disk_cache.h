@@ -1,6 +1,6 @@
 #pragma once
 
-// The disk cache (docs/REMOTE_ASSETS.md §7). A file is stored per version, never
+// The disk cache (docs/in-progress/REMOTE_ASSETS.md §7). A file is stored per version, never
 // overwritten, and named by hashes, never by the server's path:
 //
 //     <root>/v2/<endpoint cache id>/3f/3f9a1c2e7b04d8aa@7c21aa04.usd        the bytes

@@ -1,13 +1,13 @@
 # Writing a C++ Plugin
 
-A C++ plugin is a library the app loads at startup, sharing the app's own classes and singletons. [PLUGINS.md](PLUGINS.md) covers plugins in general, and
+A C++ plugin is a library the app loads at startup, sharing the app's own classes and singletons. [PLUGINS.md](done/PLUGINS.md) covers plugins in general, and
 most plugins are better off in Python: it has no build, and doesn't have to match the app's exactly. Use C++ for code that needs to be fast, or that has to derive
 from a C++ class such as `ViewPanel`.
 
 [src/plugins/cpp_example](../src/plugins/cpp_example) is a working example.
 The optional [native RTX renderer](../src/plugins/rtx_render_native) is a larger
 example using `RenderViewPanel`, an injected engine/presentation interface, and a
-worker with deferred SDK loading. See [RTX_RENDER.md](RTX_RENDER.md) for its SDK,
+worker with deferred SDK loading. See [RTX_RENDER.md](done/RTX_RENDER.md) for its SDK,
 runtime and deployment requirements; it is not required to build other plugins.
 
 ## 1. The code
@@ -30,19 +30,19 @@ USDCC_PLUGIN_EXPORT void usdcc_plugin_deactivate(usdcc::plugin::Host& host) {}
 |---|---|
 | `id`, `name`, `version`, `folder` | From the manifest |
 | `stageManager`, `undoManager`, `toolSet`, `mainWindow`, `viewPanels` | The app's own objects |
-| `peers` | The app's `usdcc::ui::PeersController`: host or join rooms through its `peers()` ([PEERS.md](PEERS.md)), and they show in the Peers panel with their people and chat. Null in a program without one |
+| `peers` | The app's `usdcc::ui::PeersController`: host or join rooms through its `peers()` ([PEERS.md](done/PEERS.md)), and they show in the Peers panel with their people and chat. Null in a program without one |
 | `addViewPanel(id, name, factory)` | A view panel type, in the Stages menu, which comes back after a restart |
 | `addSidePanel(panel, area)` | Set a stable object name on it: that's its identity in the saved layout |
 | `addTool(id, label, icon, tool)` | `icon` is an image's path; empty, the rail shows the label's first letter |
 | `addMenuAction(path, run, shortcut, tip)` | "Menu/Action". `run` is one undo step, and an exception is logged |
 | `addPrimMenuAction(label, run, applies)` | At the end of the Outliner's prim menu, one undo step |
 | `addViewportMenuAction(label, run, checked, applies, enabled)` | At the end of every viewport's options menu and tab menu; `run(viewport)` is one undo step, `checked` makes it checkable, `enabled` greys it out when false. `ViewportViewPanel::setBorderColor()` marks a viewport, and `ViewportViewPanel::addCloseGuard()` is asked before one closes |
-| `addPrimvarView(type)` | A view of the Primvars panel, and a panel type of its own ([PRIMVAR_VIEWER.md](PRIMVAR_VIEWER.md) §14): a `usdcc::usd::PrimvarViewType` with an id, a label, what makes its `PrimvarView` and when it applies |
-| `addPrimvarMenuAction(label, run, applies)` | An entry in the Primvars panel's menus ([PRIMVAR_VIEWER.md](PRIMVAR_VIEWER.md) §19): a row's, where the `usdcc::usd::PrimvarCommandContext` has its primvar, and the panel's own; one undo step on the panel's stage. `usdcc/usd/primvar_edit.h` edits a whole primvar |
-| `addAssetPathAction(action)` | A command in the menus of asset paths ([ASSET_PATH_ACTIONS.md](ASSET_PATH_ACTIONS.md) §5): the asset field's, the Layer Editor's, Dependencies', the composition arcs' and the Open dialog's. A `usdcc::usd::AssetPathAction` with a label, the URI schemes it's for, `run`, and optionally `applies`, `disabled` (greyed out with a reason), `confirm` and `runMany` (several Dependencies rows at once; without it, `run` on each); its id becomes `<plugin id>.<id>`. `run` gets an `AssetPathContext`, whose `replacePath()` and `rewrite()` are one undo step |
-| `addPrimvarColorizer(colorizer)` | A way Color By shows a primvar's values as colours ([PRIMVAR_VIEWER.md](PRIMVAR_VIEWER.md) §17): a `usdcc::usd::PrimvarColorizer` with an id, a label, the types it applies to and its `colors(values, input)`, which runs on Hydra's threads |
-| `addPrimvarVisualizer(visualizer)` | A way viewports draw a primvar or schema attribute of some prim types, in their Visualize menu ([PRIMVAR_VISUALIZERS.md](PRIMVAR_VISUALIZERS.md) §8): a `usdcc::usd::PrimvarVisualizer` with an id, a label, what it matches and its `build(input, output)`, which runs on a worker. [src/plugins/curve_normals_example](../src/plugins/curve_normals_example) is an example |
-| `addViewportOverlay(overlay)` | Lines and triangles every viewport draws over its render, on unless its Overlays menu turns it off ([PRIMVAR_VIEWER.md](PRIMVAR_VIEWER.md) §16): a `usdcc::usd::ViewportOverlay` with an id, a label and a `build(context)` run for each frame |
+| `addPrimvarView(type)` | A view of the Primvars panel, and a panel type of its own ([PRIMVAR_VIEWER.md](done/PRIMVAR_VIEWER.md) §14): a `usdcc::usd::PrimvarViewType` with an id, a label, what makes its `PrimvarView` and when it applies |
+| `addPrimvarMenuAction(label, run, applies)` | An entry in the Primvars panel's menus ([PRIMVAR_VIEWER.md](done/PRIMVAR_VIEWER.md) §19): a row's, where the `usdcc::usd::PrimvarCommandContext` has its primvar, and the panel's own; one undo step on the panel's stage. `usdcc/usd/primvar_edit.h` edits a whole primvar |
+| `addAssetPathAction(action)` | A command in the menus of asset paths ([ASSET_PATH_ACTIONS.md](done/ASSET_PATH_ACTIONS.md) §5): the asset field's, the Layer Editor's, Dependencies', the composition arcs' and the Open dialog's. A `usdcc::usd::AssetPathAction` with a label, the URI schemes it's for, `run`, and optionally `applies`, `disabled` (greyed out with a reason), `confirm` and `runMany` (several Dependencies rows at once; without it, `run` on each); its id becomes `<plugin id>.<id>`. `run` gets an `AssetPathContext`, whose `replacePath()` and `rewrite()` are one undo step |
+| `addPrimvarColorizer(colorizer)` | A way Color By shows a primvar's values as colours ([PRIMVAR_VIEWER.md](done/PRIMVAR_VIEWER.md) §17): a `usdcc::usd::PrimvarColorizer` with an id, a label, the types it applies to and its `colors(values, input)`, which runs on Hydra's threads |
+| `addPrimvarVisualizer(visualizer)` | A way viewports draw a primvar or schema attribute of some prim types, in their Visualize menu ([PRIMVAR_VISUALIZERS.md](done/PRIMVAR_VISUALIZERS.md) §8): a `usdcc::usd::PrimvarVisualizer` with an id, a label, what it matches and its `build(input, output)`, which runs on a worker. [src/plugins/curve_normals_example](../src/plugins/curve_normals_example) is an example |
+| `addViewportOverlay(overlay)` | Lines and triangles every viewport draws over its render, on unless its Overlays menu turns it off ([PRIMVAR_VIEWER.md](done/PRIMVAR_VIEWER.md) §16): a `usdcc::usd::ViewportOverlay` with an id, a label and a `build(context)` run for each frame |
 | `settingKey(key)` | A key of the plugin's own, for `usdcc::ui::appSettings()` |
 | `log(level, message)` | A record with the source `plugin:<id>` in the Log panel |
 
@@ -126,7 +126,7 @@ the Plugin Manager says which it was built for. If you build without `usdcc_add_
 The rule, for whoever changes `plugin.h`: **any change to `Host` raises `kHostVersion`**: a member added, removed, reordered or given another type, and a function's
 arguments changed. Adding a function that isn't virtual changes nothing a built plugin reads, and needs no raise; raising anyway costs only a rebuild. The size check
 catches most changes made without the raise, but not one that keeps the size (a member's type swapped for one as large), so the number is what counts. A plugin's
-manifest `api` is another thing: the manifest's format, raised only when that breaks ([PLUGINS.md](PLUGINS.md) §6, decision 8).
+manifest `api` is another thing: the manifest's format, raised only when that breaks ([PLUGINS.md](done/PLUGINS.md) §6, decision 8).
 
 **This check isn't everything.** usdcc's own version has to be raised when its headers change for it to catch that, and it doesn't check your compile flags. Build with
 `usdcc_add_plugin()`, which sets those as the app does: the release CRT and `_ITERATOR_DEBUG_LEVEL=0` in every configuration, and `QT_NO_KEYWORDS`, so `Q_EMIT` rather than

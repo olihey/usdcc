@@ -14,7 +14,7 @@ namespace usdcc::ui {
 
 // A collapsible group of rows: a header with a chevron and the title, then
 // the rows. The attribute editor's sections (the mockup's "▼ Transform"
-// headers, docs/ATTRIBUTE_EDITOR.md §4.2) and the Settings dialog's groups.
+// headers, docs/done/ATTRIBUTE_EDITOR.md §4.2) and the Settings dialog's groups.
 // Whoever makes one persists the collapsed state per key().
 class USDCC_UI_API CategorySection : public QWidget {
     Q_OBJECT

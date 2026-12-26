@@ -1,4 +1,4 @@
-# Compiler warnings for usdcc's own code (docs/BUILD_OPTIONS.md, "Compiler warnings").
+# Compiler warnings for usdcc's own code (docs/in-progress/BUILD_OPTIONS.md, "Compiler warnings").
 #
 #   -DUSDCC_WARNINGS_AS_ERRORS=ON      a warning fails the build (-Werror, /WX)
 #

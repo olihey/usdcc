@@ -1,4 +1,4 @@
-// Distributed final renders (docs/FINAL_RENDER.md §7), two instances in one process: a room on
+// Distributed final renders (docs/done/FINAL_RENDER.md §7), two instances in one process: a room on
 // 127.0.0.1, a submitter and a render node, each with its own RenderNetwork. Tasks go to the
 // node and come back stitched; the scene goes packaged or shared; trust and declining; a node
 // that leaves mid-task; render_queue rooms only, the rooms a job may use, one worker for a peer
@@ -373,7 +373,7 @@ USDCC_TEST(render_network_packaged) {
     CHECK(farm.node.asked == 0, "a trusted peer's job starts without asking");
 }
 
-// A pass goes only to nodes that say they render passes (docs/RENDER_PASSES.md §4.5).
+// A pass goes only to nodes that say they render passes (docs/in-progress/RENDER_PASSES.md §4.5).
 USDCC_TEST(render_network_passes) {
     Registered registered;
     QTemporaryDir out;

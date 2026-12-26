@@ -205,7 +205,7 @@ PXR_NS::SdfLayerHandle Stage::editTargetLayer() const { return m_usdStage->GetEd
 bool Stage::setEditTargetLayer(const PXR_NS::SdfLayerHandle& layer) {
     if (!layer || m_usdStage->IsLayerMuted(layer->GetIdentifier())) return false;
     if (!m_usdStage->HasLocalLayer(layer)) return false;  // not in the layer stack
-    // The solver's output, rewritten on every run (docs/PHYSICS.md §5.5).
+    // The solver's output, rewritten on every run (docs/done/PHYSICS.md §5.5).
     if (physics::SimCache::isCacheLayer(layer)) return false;
     // The same layer with a variant target is still a change: it leaves the variant.
     const PXR_NS::UsdEditTarget target = m_usdStage->GetEditTarget();

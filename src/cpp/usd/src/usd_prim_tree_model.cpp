@@ -599,8 +599,8 @@ QMimeData* UsdPrimTreeModel::mimeData(const QModelIndexList& indexes) const {
     }
     auto* data = new QMimeData;
     data->setData(QString::fromLatin1(kPrimPathsMimeType), paths.join(QLatin1Char('\n')).toUtf8());
-    // Which stage they are of (docs/CROSS_STAGE.md §3): the paths alone would mean another
-    // stage's own prims to its tree.
+    // Which stage they are of (docs/in-progress/CROSS_STAGE.md §3): the paths alone would mean
+    // another stage's own prims to its tree.
     if (m_stage) {
         data->setData(QString::fromLatin1(prim_clipboard::kOriginMimeType),
                       prim_clipboard::originData(prim_clipboard::originFor(m_stage, draggedPrimPaths(data))));
@@ -616,7 +616,7 @@ void UsdPrimTreeModel::setForeignDrop(const QStringList& mimeTypes, ForeignDropF
 // Its own rows are only ever moved.
 Qt::DropActions UsdPrimTreeModel::supportedDragActions() const { return Qt::MoveAction; }
 
-// A copy as well: what a drop of files is accepted as (docs/FILE_DROP.md §6).
+// A copy as well: what a drop of files is accepted as (docs/done/FILE_DROP.md §6).
 Qt::DropActions UsdPrimTreeModel::supportedDropActions() const { return Qt::MoveAction | Qt::CopyAction; }
 
 bool UsdPrimTreeModel::canDropMimeData(const QMimeData* data, Qt::DropAction action, int row, int, const QModelIndex& parent) const {
@@ -628,7 +628,7 @@ bool UsdPrimTreeModel::canDropMimeData(const QMimeData* data, Qt::DropAction act
             prim_clipboard::originFromData(data->data(QString::fromLatin1(prim_clipboard::kOriginMimeType)));
         if (!from.isStage(m_stage)) {
             // Another stage's rows are never moved here. What they do is the panel's to
-            // say (docs/CROSS_STAGE.md §6.2), whatever action the drag carries.
+            // say (docs/in-progress/CROSS_STAGE.md §6.2), whatever action the drag carries.
             QString note = from.known() && !from.fromThisProcess() ? tr("Copy and paste to bring prims from another usdcc")
                                                                    : tr("Copy and paste to bring prims from another stage");
             const bool can = from.known() && from.fromThisProcess() && m_foreignDrop &&

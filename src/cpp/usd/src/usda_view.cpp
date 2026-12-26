@@ -429,7 +429,7 @@ UsdaView::UsdaView(Host host, QWidget* parent) : QWidget(parent), m_host(std::mo
         if (m_editing) apply();
     });
     // Save, in the editor only: elsewhere Ctrl+S is the app's Save Stage, which steps aside
-    // for a shortcut of a panel's own (docs/LAYER_EDITOR.md §5).
+    // for a shortcut of a panel's own (docs/done/LAYER_EDITOR.md §5).
     auto* save = new QShortcut(QKeySequence::Save, m_editor, nullptr, nullptr, Qt::WidgetShortcut);
     connect(save, &QShortcut::activated, this, [this]() {
         if (m_editing) apply();
@@ -588,7 +588,7 @@ void UsdaView::convert() {
     refresh();
 }
 
-// --- Converting in the background (docs/PANEL_BUSY.md §5) ------------------------------
+// --- Converting in the background (docs/done/PANEL_BUSY.md §5) -------------------------
 
 namespace {
 // Conversions still running in the process, for quitting (§5.3).
@@ -993,11 +993,11 @@ void UsdaView::refresh() {
     m_awaitingConvert = false;
     m_askBar->setVisible(false);
     // What was converting or converted is another refresh's: its result is dropped, and its
-    // worker, which USD can't stop, finishes on its own (docs/PANEL_BUSY.md §5.3).
+    // worker, which USD can't stop, finishes on its own (docs/done/PANEL_BUSY.md §5.3).
     dropConversion();
     m_converted.reset();
 
-    // A big file isn't converted until Convert says so (§5.1, docs/PANEL_BUSY.md §5.4): not
+    // A big file isn't converted until Convert says so (§5.1, docs/done/PANEL_BUSY.md §5.4): not
     // for the time any more, the app stays usable, but for the disk, memory and CPU it costs.
     const std::size_t bytes = exportSourceBytes();
     if (!m_convertApproved) {
@@ -1034,7 +1034,7 @@ void UsdaView::refresh() {
             return;
         }
     }
-    // Convert was clicked for a big source: in the background (docs/PANEL_BUSY.md §5).
+    // Convert was clicked for a big source: in the background (docs/done/PANEL_BUSY.md §5).
     if (bytes > 0 && bytes >= m_askBytes) {
         startConversion(bytes);
         return;
@@ -1099,7 +1099,7 @@ void UsdaView::refresh() {
                 break;
             case Source::Kind::FlattenedStage: {
                 // On this thread: USD can't flatten a stage that may be edited
-                // meanwhile, nor stop a flatten once started (docs/USDA_VIEW.md §5).
+                // meanwhile, nor stop a flatten once started (docs/in-progress/USDA_VIEW.md §5).
                 m_status->setText(tr("Flattening..."));
                 m_status->repaint();
                 usdStage->ExportToString(&text, /*addSourceFileComment=*/false);
@@ -1212,7 +1212,8 @@ void UsdaView::onStageObjectsChanged() {
         }
         return;
     }
-    // A conversion running goes on: what it shows will be out of date (docs/PANEL_BUSY.md §5.1).
+    // A conversion running goes on: what it shows will be out of date
+    // (docs/done/PANEL_BUSY.md §5.1).
     if (m_conversion) {
         m_conversion->changedMeanwhile = true;
         return;
@@ -1484,7 +1485,7 @@ void UsdaView::populateLinkMenu(QMenu* menu, const usdcc::ui::LineView::Link& li
     if (!m_host.openInNewLabel.isEmpty()) {
         menu->addAction(m_host.openInNewLabel, this, [open]() { open(true); })->setEnabled(layer);
     }
-    // The path's block and commands (docs/ASSET_PATH_ACTIONS.md §5.4). Nothing written here
+    // The path's block and commands (docs/done/ASSET_PATH_ACTIONS.md §5.4). Nothing written here
     // that they could rewrite: the text is the editor's.
     AssetPathContext context = pickedPathContext(target.toStdString());
     context.place = AssetPathContext::Place::Text;

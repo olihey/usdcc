@@ -1,4 +1,4 @@
-// What Edit > Selection selects (docs/SELECTION_MENU.md): prim_selection's queries.
+// What Edit > Selection selects (docs/done/SELECTION_MENU.md): prim_selection's queries.
 #include "test_harness.h"
 
 #include "usdcc/usd/prim_selection.h"

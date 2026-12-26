@@ -315,7 +315,7 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
         m_rendererPage->setObjectName(QStringLiteral("renderSettingsRendererPage"));
         m_rendererPage->setResetToolTip(tr("Back to the default: clears %1 on the prim"));
         // A value is an attribute of the prim; reset clears it. A field with a role
-        // (docs/FINAL_RENDER.md §2.2) shows the role's value when its own isn't set, as the
+        // (docs/done/FINAL_RENDER.md §2.2) shows the role's value when its own isn't set, as the
         // renderer takes it then; setting it sets both, and reset clears both, so the field is back
         // at its default.
         m_rendererPage->setCurrent([this](const RenderSettingField& field) {

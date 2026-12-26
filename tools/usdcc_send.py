@@ -1,4 +1,4 @@
-"""Runs scripts and reloads plugins in a running usdcc (docs/VSCODE.md). Standard library only.
+"""Runs scripts and reloads plugins in a running usdcc (docs/done/VSCODE.md). Standard library only.
 
     python tools/usdcc_send.py list
     python tools/usdcc_send.py run setup.py

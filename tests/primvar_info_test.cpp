@@ -1,4 +1,4 @@
-// What a prim's primvars are, and what's wrong with them (docs/PRIMVAR_VIEWER.md §4): element
+// What a prim's primvars are, and what's wrong with them (docs/done/PRIMVAR_VIEWER.md §4): element
 // counts, sources, layers, relations, readers, and the validation rules made of it. Runs in
 // usdcc_tests.
 #include "test_harness.h"

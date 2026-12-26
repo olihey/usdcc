@@ -26,7 +26,7 @@ class QTableView;
 
 namespace usdcc::usd {
 
-// The elements of the focused primvar's domain (docs/PRIMVAR_VIEWER.md §8, Values): a row for
+// The elements of the focused primvar's domain (docs/done/PRIMVAR_VIEWER.md §8, Values): a row for
 // each face, point or face corner, a column for each primvar of that interpolation on the prim,
 // and for a mesh's points and corners where they are and which face. An indexed primvar shows
 // the value its index picks, with the index. Virtual: only the rows on screen are formatted, so a
@@ -67,7 +67,7 @@ public:
     const std::string& elementDomain() const { return m_elementDomain; }
     // The rows' text, tab-separated, with a line of column names first: for Copy.
     QString text(const QModelIndexList& indexes) const;
-    // The same cells as a value for the clipboard (docs/VALUE_CLIPBOARD.md §6): those of the
+    // The same cells as a value for the clipboard (docs/done/VALUE_CLIPBOARD.md §6): those of the
     // first column that holds values, an element a row, as an array of that column's type. A
     // constant primvar's is its whole value. No type when no such column is among them.
     std::pair<PXR_NS::SdfValueTypeName, PXR_NS::VtValue> values(const QModelIndexList& indexes) const;
@@ -109,7 +109,7 @@ public:
     QTableView* table() const { return m_table; }
     PrimvarValuesModel* model() const { return m_model; }
 
-    // Editing (docs/PRIMVAR_VIEWER.md §20), each one undo step: a cell's text (numbers for a
+    // Editing (docs/done/PRIMVAR_VIEWER.md §20), each one undo step: a cell's text (numbers for a
     // number's, text for a string's), and a change to rows of a column's primvar. False, with the
     // reason on the report line, if it wasn't done.
     bool editCell(int column, std::size_t row, const QString& text);

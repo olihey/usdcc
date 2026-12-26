@@ -28,9 +28,9 @@ struct StageChanges;
 
 namespace usdcc::render {
 
-// The Render Settings panel's Pass tab (docs/RENDER_PASSES.md §5.2): which objects a RenderPass
-// renders, and what it removes, hides from the camera or holds out. Beside each list, what the
-// stage makes of it: lights left out, the camera removed, prims that aren't there.
+// The Render Settings panel's Pass tab (docs/in-progress/RENDER_PASSES.md §5.2): which objects a
+// RenderPass renders, and what it removes, hides from the camera or holds out. Beside each list,
+// what the stage makes of it: lights left out, the camera removed, prims that aren't there.
 class USDCC_USD_UI_API RenderPassTab : public QWidget {
     Q_OBJECT
 

@@ -1,4 +1,4 @@
-// Variant authoring (docs/VARIANT_EDITOR.md): sets and variants with their undo,
+// Variant authoring (docs/done/VARIANT_EDITOR.md): sets and variants with their undo,
 // layers, and variant edit mode's traps. Runs in usdcc_tests.
 #include "test_harness.h"
 

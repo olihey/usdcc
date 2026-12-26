@@ -1,6 +1,6 @@
 #pragma once
 
-// Transfers (docs/PEERS.md §7.3): a bundle of files sent to one member in pieces, over
+// Transfers (docs/done/PEERS.md §7.3): a bundle of files sent to one member in pieces, over
 // a channel of the sender's choosing, and the inbox that receives them.
 //
 //     // The receiver, once per room and channel:

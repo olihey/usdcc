@@ -1,4 +1,4 @@
-"""Load on a relay (docs/PEERS.md §15): many rooms of a few peers each, all talking at
+"""Load on a relay (docs/done/PEERS.md §15): many rooms of a few peers each, all talking at
 once, and how long the relay takes to pass a message on.
 
     build/peers-venv/bin/python tools/peers_relay_load.py --rooms 200 --workers 8

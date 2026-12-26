@@ -39,8 +39,8 @@ const LayerEntry* find(const std::vector<LayerEntry>& entries, const std::string
     return nullptr;
 }
 
-// A path on a server (webdav://, s3://), written through the asset resolver (docs/REMOTE_ASSETS.md
-// §6): no folder on disk to anchor relative paths at.
+// A path on a server (webdav://, s3://), written through the asset resolver
+// (docs/in-progress/REMOTE_ASSETS.md §6): no folder on disk to anchor relative paths at.
 bool onServer(const QString& file) { return !isLocalAssetPath(file.toStdString()); }
 
 // The folder of a file layer; empty for an in-memory one, and for one on a server.
@@ -270,8 +270,8 @@ bool locate(const std::vector<LayerEntry>& entries, const std::string& identifie
 // How `layer` is written in `parent`'s sublayer list.
 std::string authoredPath(const PXR_NS::SdfLayerHandle& parent, const PXR_NS::SdfLayerHandle& layer) {
     if (layer->IsAnonymous() || layer->GetRealPath().empty()) return layer->GetIdentifier();
-    // On a server (docs/REMOTE_ASSETS.md §10): relative on one server, else the path that
-    // names it, never the resolved one with its stack id.
+    // On a server (docs/in-progress/REMOTE_ASSETS.md §10): relative on one server, else the path
+    // that names it, never the resolved one with its stack id.
     if (!isLocalAssetPath(layer->GetRealPath()) || (!parent->GetRealPath().empty() && !isLocalAssetPath(parent->GetRealPath()))) {
         const std::string relative = relativeAssetPath(layer->GetIdentifier(), parent->GetIdentifier());
         return relative.empty() ? layer->GetIdentifier() : relative;
@@ -348,7 +348,7 @@ std::string addNewLayerFile(UndoManager& undo, const StageRefPtr& stage, const s
         if (error) *error = tr("%1 is open already; add it as an existing layer.").arg(QFileInfo(file).fileName());
         return {};
     }
-    // A server's path means the stage's servers (docs/REMOTE_ASSETS.md §5).
+    // A server's path means the stage's servers (docs/in-progress/REMOTE_ASSETS.md §5).
     const PXR_NS::ArResolverContextBinder binder(stage->usdStage()->GetPathResolverContext());
     PXR_NS::TfErrorMark mark;
     const PXR_NS::SdfLayerRefPtr layer = PXR_NS::SdfLayer::CreateNew(path);
@@ -575,7 +575,7 @@ std::string saveLayerAs(UndoManager& undo, const StageRefPtr& stage, const std::
         return {};
     }
     // A server's path means the stage's servers: the file goes to the first one that isn't
-    // read-only (docs/REMOTE_ASSETS.md §5), and opens from there.
+    // read-only (docs/in-progress/REMOTE_ASSETS.md §5), and opens from there.
     const PXR_NS::ArResolverContextBinder binder(stage->usdStage()->GetPathResolverContext());
     PXR_NS::TfErrorMark mark;
     if (!entry->layer->Export(path)) {

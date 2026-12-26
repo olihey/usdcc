@@ -1,4 +1,4 @@
-// The Outliner's context menu (docs/OUTLINER_CONTEXT_MENU.md): each prim
+// The Outliner's context menu (docs/done/OUTLINER_CONTEXT_MENU.md): each prim
 // action and its undo and redo (prim_actions.h), the menu's entries for
 // different prims and what they do (prim_context_menu.h), instance proxies
 // refused, and Prim Info. Runs in usdcc_ui_tests (Qt's offscreen platform).
@@ -279,7 +279,7 @@ USDCC_TEST(prim_context_menu_composition) {
     usdcc::usd::setOpenStageHandler({});
 }
 
-// A reference's or payload's submenu ends with the file's commands (docs/ASSET_PATH_ACTIONS.md
+// A reference's or payload's submenu ends with the file's commands (docs/done/ASSET_PATH_ACTIONS.md
 // §5.4), which rewrite the arc's entry as one undo step; an internal reference names no file.
 USDCC_TEST(prim_context_menu_arc_path_commands) {
     TestStage test;
@@ -354,7 +354,7 @@ void answerDeleteQuestion(const char* name) {
 }
 }  // namespace
 
-// Delete (docs/PRIM_DELETE.md §4): nothing asked for a prim the edit target holds, the
+// Delete (docs/done/PRIM_DELETE.md §4): nothing asked for a prim the edit target holds, the
 // question and each of its answers for one it can't, and the selection after.
 USDCC_TEST(prim_context_menu_delete) {
     TestStage test;

@@ -1,6 +1,6 @@
 #pragma once
 
-// The viewport's lights (docs/VIEWPORT_LIGHTS.md): a UsdLux light has no geometry, so Hydra
+// The viewport's lights (docs/done/VIEWPORT_LIGHTS.md): a UsdLux light has no geometry, so Hydra
 // draws nothing for it. Here each light of the stage becomes a wireframe built from its own
 // attributes (a rect light's width and height, a spot's cone, a distant light's angle), as
 // world-space lines the viewport draws over the render, and which a click can hit. A light

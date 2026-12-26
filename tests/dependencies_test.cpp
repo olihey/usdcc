@@ -1,4 +1,4 @@
-// stageDependencies() (docs/COMPOSITION_ARCS.md §7): files grouped by where
+// stageDependencies() (docs/done/COMPOSITION_ARCS.md §7): files grouped by where
 // they resolve, the prims and layers using each, nested references, an
 // instance's contents counted once, missing sublayers and references first,
 // an unloaded payload, and asset attributes only when asked for. And the context of a row's
@@ -90,7 +90,7 @@ USDCC_TEST(stage_dependencies) {
           "kind names");
 }
 
-// A row's commands (docs/ASSET_PATH_ACTIONS.md §5.4): every place in the stage's layers that
+// A row's commands (docs/done/ASSET_PATH_ACTIONS.md §5.4): every place in the stage's layers that
 // writes the file, in either spelling, and only of the kinds the row counts.
 USDCC_TEST(dependency_path_context) {
     QTemporaryDir dir;

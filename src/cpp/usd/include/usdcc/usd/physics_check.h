@@ -1,6 +1,6 @@
 #pragma once
 
-// Check Physics (docs/PHYSICS.md §4.8, §5.4): what OpenUSD's own physics validators say
+// Check Physics (docs/done/PHYSICS.md §4.8, §5.4): what OpenUSD's own physics validators say
 // about a stage, and what a simulation of it would leave out or change, without running one.
 //
 // Qt-free.

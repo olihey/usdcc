@@ -1,6 +1,6 @@
 #pragma once
 
-// A stage's time range and frame rate (docs/ANIMATION.md §5.1), in time codes. Qt-free.
+// A stage's time range and frame rate (docs/done/ANIMATION.md §5.1), in time codes. Qt-free.
 
 #include <pxr/usd/usd/common.h>
 

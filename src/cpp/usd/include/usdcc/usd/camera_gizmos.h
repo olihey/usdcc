@@ -1,6 +1,6 @@
 #pragma once
 
-// The viewport's cameras (docs/VIEWPORT_CAMERA.md §11): Hydra draws nothing for a camera,
+// The viewport's cameras (docs/done/VIEWPORT_CAMERA.md §11): Hydra draws nothing for a camera,
 // so each one of the stage becomes a wireframe built from its own attributes, a body and
 // the frustum it sees through, as world-space lines the viewport draws over the render and
 // which a click can hit. As the lights are (light_gizmos.h). No Qt in here.

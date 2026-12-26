@@ -1,6 +1,6 @@
 #pragma once
 
-// The Asset Servers editor (docs/REMOTE_ASSETS.md §10.1): a dialog for what the asset
+// The Asset Servers editor (docs/in-progress/REMOTE_ASSETS.md §10.1): a dialog for what the asset
 // configuration file holds (the servers, the environments and their stacks, the hosts of
 // plain HTTP and the buckets of S3) and the saved logins, so nobody has to edit its JSON by hand. The editing
 // itself is usdcc::assets::ConfigEditor; this is its face.
@@ -74,12 +74,13 @@ public:
     // Asks for the protocol, address and credential of Add from Server, starting from what
     // they hold; replaced by tests. False when cancelled.
     std::function<bool(QString* scheme, QString* url, QString* credential)> askServerAddress;
-    // The menu of server `id`'s row (docs/ASSET_PATH_ACTIONS.md §5.5): Test, then its protocol's
-    // commands. The caller's to delete; null for no such server.
+    // The menu of server `id`'s row (docs/done/ASSET_PATH_ACTIONS.md §5.5): Test, then its
+    // protocol's commands. The caller's to delete; null for no such server.
     QMenu* serverMenu(const QString& id);
     // Shows the Logins tab, with `credential` selected.
     void showLogins(const QString& credential = {});
-    // Shows a source (docs/ASSET_SOURCES.md §10), read-only; empty for the personal file.
+    // Shows a source (docs/in-progress/ASSET_SOURCES.md §10), read-only; empty for the personal
+    // file.
     void viewSource(const QString& alias);
     QString viewedSource() const { return m_viewedAlias; }
     // Adds the configuration at `file` as a source, asking for an alias only when its own is
@@ -146,8 +147,8 @@ private:
     void changeLogin(const QString& credential, const QString& scheme = {});
     QString selectedLogin() const;
     void refreshDefaultEnvironment();
-    // The Servers tab's line on what a path names (docs/REMOTE_ASSETS.md §4.1): each server
-    // by its id, and which ids the default environment gives a stack of its own.
+    // The Servers tab's line on what a path names (docs/in-progress/REMOTE_ASSETS.md §4.1): each
+    // server by its id, and which ids the default environment gives a stack of its own.
     void refreshOwnNames();
     void refreshProblems();
     void serverCellChanged(int row, int column);
@@ -212,7 +213,7 @@ private:
     QListWidget* m_mirrors = nullptr;
     QPushButton* m_addMirror = nullptr;
     QPushButton* m_removeMirror = nullptr;
-    // The server's options (docs/ASSET_PATH_ACTIONS.md §8): a field for each its protocol
+    // The server's options (docs/done/ASSET_PATH_ACTIONS.md §8): a field for each its protocol
     // describes, rebuilt with the selection, and the rest as they are in a key/value list.
     QLabel* m_urlHint = nullptr;
     QWidget* m_optionFields = nullptr;

@@ -166,8 +166,8 @@ Result<Config> Config::parse(const std::string& json) {
         }
     }
 
-    // Plain environments, then mixed ones (docs/ASSET_SOURCES.md §4): a mixed one's stacks can
-    // name other sources' servers, which are checked once the sources are read.
+    // Plain environments, then mixed ones (docs/in-progress/ASSET_SOURCES.md §4): a mixed one's
+    // stacks can name other sources' servers, which are checked once the sources are read.
     for (const char* group : {"environments", "mixed"}) {
         const bool mixed = std::string(group) == "mixed";
         const JsObject* environments = objectOf(top, group);
@@ -428,8 +428,9 @@ Config Config::loadDefault() {
     } else if (studios.assetSources.empty()) {
         return Config();
     }
-    // With its sources (docs/ASSET_SOURCES.md §3) and the studio configs' (docs/STUDIO_CONFIG.md
-    // §7): one configuration, what they define named with their aliases.
+    // With its sources (docs/in-progress/ASSET_SOURCES.md §3) and the studio configs'
+    // (docs/done/STUDIO_CONFIG.md §7): one configuration, what they define named with their
+    // aliases.
     const std::vector<LoadedSource> sources = loadSources(personal, file);
     MergeProblems problems;
     Config merged = mergeSources(personal, sources, &problems);
@@ -464,7 +465,7 @@ std::string Config::chosenEnvironment() const {
 std::filesystem::path userDataFolder() {
 #if defined(_WIN32)
     const std::string local = TfGetenv("LOCALAPPDATA");
-    // Not %LOCALAPPDATA%\usdcc: the installer puts the app there (docs/UPDATES.md).
+    // Not %LOCALAPPDATA%\usdcc: the installer puts the app there (docs/done/UPDATES.md).
     return fromUtf8(local.empty() ? std::string(".") : local) / "usdcc_config";
 #elif defined(__APPLE__)
     return fromUtf8(TfGetenv("HOME", ".")) / "Library" / "Application Support" / "usdcc";

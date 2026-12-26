@@ -1,4 +1,4 @@
-"""usdcc.shading: which shader nodes exist, for the Material Editor (docs/MATERIAL_EDITOR.md).
+"""usdcc.shading: which shader nodes exist, for the Material Editor (docs/done/MATERIAL_EDITOR.md).
 
 ``catalog()`` lists them as ``SdrRegistry`` has them, without lights and what's marked
 hidden. To add a renderer, register its definitions with ``pxr.Sdr``, and describe it
@@ -71,7 +71,7 @@ def remove_renderer_profile(shading_system: str) -> bool:
 
 def mdl_search_paths() -> list[str]:
     """The folders MDL modules are found in: Settings > Materials > MDL search folders,
-    then ``MDL_USER_PATH`` and ``MDL_SYSTEM_PATH`` (docs/MATERIAL_EDITOR.md §3.5)."""
+    then ``MDL_USER_PATH`` and ``MDL_SYSTEM_PATH`` (docs/done/MATERIAL_EDITOR.md §3.5)."""
     return list(_app().mdl_search_paths())
 
 

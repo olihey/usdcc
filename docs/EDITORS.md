@@ -32,7 +32,7 @@ its line. While a script runs, or usdcc shows a dialog, another is refused.
    **usdcc.reloadPluginOnSave**, saving is enough.
 3. The usdcc icon in VS Code's activity bar lists the plugins, and why one isn't running.
 
-`usdcc-plugin.json` is completed and checked as you type. Snippets start with `usdcc-`. [PLUGINS.md](PLUGINS.md) says what a
+`usdcc-plugin.json` is completed and checked as you type. Snippets start with `usdcc-`. [PLUGINS.md](done/PLUGINS.md) says what a
 plugin can do.
 
 ## Debug

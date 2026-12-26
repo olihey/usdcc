@@ -1,5 +1,5 @@
 /*
- * usdcc's app-wide Qt stylesheet, for every theme (docs/THEMES.md).
+ * usdcc's app-wide Qt stylesheet, for every theme (docs/done/THEMES.md).
  *
  * Derived from the "3D DCC with Modern Dark Design" Claude Design project
  * (option 1a, "Classic — Blender-style dense workspace").
@@ -386,7 +386,7 @@ QPlainTextEdit {
     selection-color: @text-strong;
 }
 
-/* The Script Editor panel's editor and output (docs/SCRIPTING.md section 7),
+/* The Script Editor panel's editor and output (docs/done/SCRIPTING.md section 7),
    and code views (usdcc::ui::TextView, e.g. the USDA view): monospace, at the
    app's (scaled) font size. A style sheet takes "monospace" as a family name,
    not a generic one, so each platform's own monospace font is named: Menlo
@@ -459,7 +459,7 @@ QTabBar#scriptTabs[focused="true"]::tab:selected:hover {
 }
 
 /* The Peers panel's emoji and Send buttons beside the message, square, and the emoji
-   grid (docs/PEERS.md §14.3): square cells with nothing but the emoji, which a button's
+   grid (docs/done/PEERS.md §14.3): square cells with nothing but the emoji, which a button's
    usual padding would leave no room for. */
 QToolButton#peersEmoji,
 QToolButton#peersSend {
@@ -742,7 +742,7 @@ QToolButton#titleBarCloseButton:pressed {
     background: #f1707a;
 }
 
-/* The workspace button (docs/WORKSPACES.md §6.1), left of the caption buttons: a
+/* The workspace button (docs/done/WORKSPACES.md §6.1), left of the caption buttons: a
    push button on the accent fill, the workspace's name and a down arrow on its
    right; as tall as a control, not the title bar. Its height is set here, not in
    code: QToolButton's min-height above would replace a height set in code when the
@@ -907,7 +907,7 @@ QWidget#panelToolbar {
     border-bottom: 1px solid rgba(@overlay-rgb, 6%);
 }
 
-/* The timeline, under the dock area (docs/ANIMATION.md §4.3): a bar like the
+/* The timeline, under the dock area (docs/done/ANIMATION.md §4.3): a bar like the
    panels' toolbars, with its line on top. */
 QWidget#timelineBar {
     background: @surface-toolbar;
@@ -923,7 +923,7 @@ QToolButton[panelIcon="true"] {
 }
 
 /* ---- Attribute editor / property widgets ------------------------------
-   (docs/ATTRIBUTE_EDITOR.md §4.2). The number fields and color chips are
+   (docs/done/ATTRIBUTE_EDITOR.md §4.2). The number fields and color chips are
    custom-painted with the same tokens (see properties/property_style.h). */
 
 QLabel#propertyLabel {
@@ -940,7 +940,7 @@ QLabel#propertyNote {
     color: rgba(@ink-rgb, 35%);
 }
 
-/* A primvar's note when something's wrong with it (docs/PRIMVAR_VIEWER.md section 8). */
+/* A primvar's note when something's wrong with it (docs/done/PRIMVAR_VIEWER.md section 8). */
 QLabel#propertyNote[severity="error"] {
     color: @error;
 }
@@ -960,7 +960,7 @@ QLabel#assetOptionsNote {
     font-weight: bold;
 }
 
-/* How the Primvars panel's last command went (docs/PRIMVAR_VIEWER.md §19). */
+/* How the Primvars panel's last command went (docs/done/PRIMVAR_VIEWER.md §19). */
 QLabel#primvarsReport[severity="error"] {
     color: @error;
 }
@@ -974,7 +974,7 @@ QLabel#propertyBadge {
     font-size: 10px;
 }
 
-/* A row's key (docs/ANIMATION.md phase 2): muted when the attribute isn't animated, the
+/* A row's key (docs/done/ANIMATION.md phase 2): muted when the attribute isn't animated, the
    accent when it is, filled (its glyph) when there's a key at the frame shown. */
 QToolButton#propertyKeyButton {
     color: @muted;
@@ -1200,7 +1200,7 @@ QLabel#propertyFrameTitle {
     font-weight: 600;
 }
 
-/* Edits are going into a variant (docs/VARIANT_EDITOR.md section 5): hard to miss. */
+/* Edits are going into a variant (docs/done/VARIANT_EDITOR.md section 5): hard to miss. */
 QFrame#variantEditBanner {
     background: rgba(@warning-rgb, 14%);
     border: 1px solid @warning;
@@ -1211,7 +1211,7 @@ QFrame#variantEditBanner QLabel {
     color: @warning;
 }
 
-/* The USDA view's text is older than the stage (docs/USDA_VIEW.md section 4): the
+/* The USDA view's text is older than the stage (docs/in-progress/USDA_VIEW.md section 4): the
    same amber, as a bar across the panel. */
 QWidget#usdaStaleBar {
     background: rgba(@warning-rgb, 18%);
@@ -1224,7 +1224,7 @@ QWidget#usdaStaleBar QLabel {
     font-weight: 600;
 }
 
-/* The USDA panel's Save / Apply under the editor (docs/USDA_VIEW.md §11.7): the accent, as
+/* The USDA panel's Save / Apply under the editor (docs/in-progress/USDA_VIEW.md §11.7): the accent, as
    the main thing to do there; Revert and Cancel stay plain. */
 QPushButton#usdaApplyButton {
     background: @accent;
@@ -1278,7 +1278,7 @@ QLabel#targetHint {
     color: @warning;
 }
 
-/* ---- Settings dialog (SettingsDialog, docs/SETTINGS.md) ---------------- */
+/* ---- Settings dialog (SettingsDialog, docs/done/SETTINGS.md) ---------------- */
 
 QTreeWidget#settingsCategories {
     background: @surface-bar;
@@ -1358,7 +1358,7 @@ QToolButton#settingColorButton {
     padding: 0 8px 0 4px;
 }
 
-/* ---- Toast notifications (ToastWidget, docs/NOTIFICATIONS.md) ----------
+/* ---- Toast notifications (ToastWidget, docs/done/NOTIFICATIONS.md) ----------
    The card, its stripe, icon and countdown bar are painted (toast.cpp, in
    theme::toastColor()); these are its texts and buttons. */
 
@@ -1416,7 +1416,7 @@ QToolButton#toastDismissAll:hover {
     background: @surface-hover;
 }
 
-/* Auto-key on (docs/ANIMATION.md phase 2): red, as the record button of a DCC is. */
+/* Auto-key on (docs/done/ANIMATION.md phase 2): red, as the record button of a DCC is. */
 QToolButton#timelineAutoKey:checked {
     background: #c0392b;
     border-color: #c0392b;

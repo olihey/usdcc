@@ -11,7 +11,7 @@
 namespace usdcc::render {
 
 namespace {
-// Where a section's folded state is remembered (UI state, docs/SETTINGS.md): only while
+// Where a section's folded state is remembered (UI state, docs/done/SETTINGS.md): only while
 // it isn't what the group starts as.
 QString foldedKey(const QString& stateKey, const std::string& group) {
     return QStringLiteral("RendererSettings/folded/%1/%2").arg(stateKey, QString::fromStdString(group));

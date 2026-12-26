@@ -30,13 +30,13 @@ class StageManager;
 class StageDiffModel;
 
 // What is different between the panel's stage (A) and another (B): an open stage, a file
-// opened just for the comparison, or A's root layer as it is saved (docs/STAGE_DIFF.md §6, §9.1).
-// Composed stages, or the root layers' specs (Compare Layers, §7). The left shows the prims that
-// changed, or have a change below them, marked added, removed or changed; the right the
-// changes of the selected prim, A beside B. Compare runs StageDiff in steps on the UI thread,
-// behind the busy card, which can cancel it; an edit to either stage meanwhile ends it, and
-// one afterwards leaves the result dimmed until the next Compare. Selecting a prim selects it
-// in A (in B when it's only there and B is an open stage).
+// opened just for the comparison, or A's root layer as it is saved
+// (docs/in-progress/STAGE_DIFF.md §6, §9.1). Composed stages, or the root layers' specs (Compare
+// Layers, §7). The left shows the prims that changed, or have a change below them, marked added,
+// removed or changed; the right the changes of the selected prim, A beside B. Compare runs
+// StageDiff in steps on the UI thread, behind the busy card, which can cancel it; an edit to either
+// stage meanwhile ends it, and one afterwards leaves the result dimmed until the next Compare.
+// Selecting a prim selects it in A (in B when it's only there and B is an open stage).
 class USDCC_USD_UI_API StageDiffViewPanel : public usdcc::ui::ViewPanel {
     Q_OBJECT
 

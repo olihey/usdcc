@@ -11,7 +11,7 @@
 namespace usdcc::usd {
 
 // Groups a prim's properties into the attribute editor's sections
-// (docs/ATTRIBUTE_EDITOR.md §5), from USD's own schema information. Qt-free so
+// (docs/done/ATTRIBUTE_EDITOR.md §5), from USD's own schema information. Qt-free so
 // it can be unit-tested and, later, used from Python.
 //
 // Rules, first match wins:

@@ -17,9 +17,9 @@ namespace usdcc::usd::properties {
 class ArrayModel;
 struct CopiedProperty;
 
-// Edits a copy of an array value (docs/ATTRIBUTE_EDITOR.md §4): one row per
+// Edits a copy of an array value (docs/done/ATTRIBUTE_EDITOR.md §4): one row per
 // element, each edited with that element type's own PropertyEditor; add,
-// insert, remove, resize, copy and paste (docs/VALUE_CLIPBOARD.md §6).
+// insert, remove, resize, copy and paste (docs/done/VALUE_CLIPBOARD.md §6).
 // The table is virtual (rows are formatted on demand), so arrays with
 // millions of elements open instantly. The caller applies array() as one edit
 // when exec() returns Accepted.

@@ -1,5 +1,5 @@
 // Looking through a stage's camera and moving between it and the orbit camera
-// (docs/VIEWPORT_CAMERA.md §2.3, §3): the pose and lens maths, and setting a camera prim
+// (docs/done/VIEWPORT_CAMERA.md §2.3, §3): the pose and lens maths, and setting a camera prim
 // from the view (Copy View to Camera, New Camera from View).
 #include "test_harness.h"
 
@@ -429,8 +429,8 @@ def Camera "Camera" {
           "the stage's cameras, in order");
 }
 
-// The resolution gate and safe frames (docs/VIEWPORT_CAMERA.md §4, §6): parsing, where the gate
-// sits in wide and tall windows, safe and aspect rects, and the frustum widened past the gate.
+// The resolution gate and safe frames (docs/done/VIEWPORT_CAMERA.md §4, §6): parsing, where the
+// gate sits in wide and tall windows, safe and aspect rects, and the frustum widened past the gate.
 USDCC_TEST(viewport_gate_math) {
     const auto same = [](double a, double b) { return std::abs(a - b) < 1e-6; };
     const Resolution hd{1920, 1080}, small{1280, 720}, scope{2048, 858};
@@ -470,7 +470,7 @@ USDCC_TEST(viewport_gate_math) {
           "the gate's corner in the widened view: %g %g (gate %g %g)", px, py, tall.x + tall.width, tall.y);
 }
 
-// Render scale (docs/VIEWPORT_CAMERA.md §5): the size Hydra renders at.
+// Render scale (docs/done/VIEWPORT_CAMERA.md §5): the size Hydra renders at.
 USDCC_TEST(viewport_render_scale_size) {
     CHECK(scaledBufferSize(1920, 1080, 100) == std::make_pair(1920, 1080), "100 %%: as it is");
     CHECK(scaledBufferSize(1920, 1080, 50) == std::make_pair(960, 540), "50 %%: half each way");

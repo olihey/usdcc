@@ -1,5 +1,5 @@
-// Importing meshes from other formats (docs/MESH_IMPORT.md): the registry's file filters,
-// converting test_data/formats/textured_cube.glb and textured_triangle.obj with their
+// Importing meshes from other formats (docs/in-progress/MESH_IMPORT.md): the registry's file
+// filters, converting test_data/formats/textured_cube.glb and textured_triangle.obj with their
 // textures written out, the material options, what happens when the files are there
 // already, the units/axis correction, the prim an import makes, that it is one undo
 // step, and a copy into the stage with no .usdc. Runs in usdcc_tests.
@@ -569,7 +569,8 @@ USDCC_TEST(mesh_import_copies_into_an_unsaved_stage) {
 }
 
 USDCC_TEST(mesh_import_fbx) {
-    // usdcc's own FBX file format with ufbx (docs/MESH_IMPORT.md §8.1), registered by test_main.
+    // usdcc's own FBX file format with ufbx (docs/in-progress/MESH_IMPORT.md §8.1), registered by
+    // test_main.
     if (!hasPlugin("fbx")) return;
     CHECK(mesh_import::canImport("/a/b/Chair.FBX"), "an .fbx is imported");
     CHECK(!mesh_import::hasAdobeEmission("/a/b/Chair.fbx"), "and keeps its own emission");

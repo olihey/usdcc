@@ -38,7 +38,7 @@ std::string toolShortcutKey(const std::string& toolId);
 // all of them — there is no "current viewport" they follow.
 //
 // The options bar also carries the transform tools' **Target**
-// (docs/ATTRIBUTE_EDITOR.md §7.1): Auto, or one op of the selected prim that
+// (docs/done/ATTRIBUTE_EDITOR.md §7.1): Auto, or one op of the selected prim that
 // the active tool can drive, kept in sync with the attribute editor's
 // transform stack (both set the current stage's Stage::targetXformOp()). When
 // the target changes to an op the active tool can't drive, the bar switches

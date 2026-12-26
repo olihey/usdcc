@@ -1,4 +1,4 @@
-// The render view panel (docs/RENDER_VIEW_PANEL.md) with a renderer written in C++:
+// The render view panel (docs/done/RENDER_VIEW_PANEL.md) with a renderer written in C++:
 // the image size from the Resolution choice and the panel's size, the camera from a
 // camera prim, the camera list following the stage, edits after the delay (and not
 // with Update on Edits off), errors, and closing once. The viewport's camera is
@@ -348,7 +348,7 @@ USDCC_TEST(render_view_panel) {
     CHECK(closings == 2, "closing calls closing() once each: %d", closings);
 }
 
-// For a broadcast of a Render View (docs/VIEWPORT_BROADCAST.md phase 5): each picture shown
+// For a broadcast of a Render View (docs/done/VIEWPORT_BROADCAST.md phase 5): each picture shown
 // says so, and currentImage() is it.
 USDCC_TEST(render_view_panel_image_shown) {
     TestSettings settings;
@@ -373,8 +373,8 @@ USDCC_TEST(render_view_panel_image_shown) {
     CHECK(panel.currentImage().size() == QSize(64, 32) && panel.currentImage().pixelColor(3, 3) == QColor(Qt::darkGreen),
           "currentImage() isn't the picture shown");
 
-    // A renderer that presents on its own (RTX, docs/VIEWPORT_BROADCAST.md §11.10): a presented
-    // frame isn't a picture to give; one read back is, while someone reads.
+    // A renderer that presents on its own (RTX, docs/done/VIEWPORT_BROADCAST.md §11.10): a
+    // presented frame isn't a picture to give; one read back is, while someone reads.
     int readerChanges = 0;
     QObject::connect(&panel, &RenderViewPanel::imageReadersChanged, [&readerChanges] { ++readerChanges; });
     panel.addImageReader();
@@ -395,7 +395,7 @@ USDCC_TEST(render_view_panel_image_shown) {
           readerChanges);
 }
 
-// The stage's time (docs/ANIMATION.md phase 5): a camera prim read at it, and a new time
+// The stage's time (docs/done/ANIMATION.md phase 5): a camera prim read at it, and a new time
 // sending an animated stage again, coalesced, but not a still one.
 USDCC_TEST(render_view_panel_time) {
     TestSettings settings;
@@ -452,7 +452,7 @@ USDCC_TEST(render_view_panel_time) {
 }
 
 namespace {
-// A renderer with settings (docs/RENDER_VIEW_PANEL.md §9): what settingsChanged() is told.
+// A renderer with settings (docs/done/RENDER_VIEW_PANEL.md §9): what settingsChanged() is told.
 class SettingsRenderPanel : public TestRenderPanel {
 public:
     SettingsRenderPanel(StageManager* stages, StageRefPtr stage, int* closings, int samples = 64)
@@ -618,7 +618,7 @@ USDCC_TEST(render_view_panel_settings) {
           "a renderer without settings: no form");
 }
 
-// Save to Stage (docs/RENDER_VIEW_PANEL.md §9): the values set in the panel onto the stage's
+// Save to Stage (docs/done/RENDER_VIEW_PANEL.md §9): the values set in the panel onto the stage's
 // RenderSettings prim, as final renders read them, in one undo step.
 USDCC_TEST(render_view_panel_save_to_stage) {
     TestSettings settings;
@@ -702,7 +702,7 @@ USDCC_TEST(render_view_panel_save_to_stage) {
     CHECK(plain->saveSettingsToStage() && attribute(made, "test:samples") == PXR_NS::VtValue(5), "without undo too");
 }
 
-// Load from Stage (docs/RENDER_VIEW_PANEL.md §9): the panel's values become the stage's
+// Load from Stage (docs/done/RENDER_VIEW_PANEL.md §9): the panel's values become the stage's
 // RenderSettings prim's; the stage doesn't change.
 USDCC_TEST(render_view_panel_load_from_stage) {
     TestSettings settings;
@@ -806,7 +806,7 @@ USDCC_TEST(render_view_panel_load_from_stage) {
 }
 
 namespace {
-// A renderer whose settings have roles (docs/FINAL_RENDER.md §2.2): `ns`'s samples, and a time
+// A renderer whose settings have roles (docs/done/FINAL_RENDER.md §2.2): `ns`'s samples, and a time
 // in minutes (A) or seconds (B).
 class RoleRenderPanel : public TestRenderPanel {
 public:

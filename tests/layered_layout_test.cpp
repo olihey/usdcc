@@ -1,4 +1,4 @@
-// The Material Editor's auto-layout (layered_layout.h, docs/MATERIAL_EDITOR.md §4).
+// The Material Editor's auto-layout (layered_layout.h, docs/done/MATERIAL_EDITOR.md §4).
 #include "test_harness.h"
 
 #include "usdcc/usd/layered_layout.h"

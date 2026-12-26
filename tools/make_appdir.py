@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the AppDir that vpk packs into usdcc's AppImage (docs/UPDATES.md section 9).
+"""Makes the AppDir that vpk packs into usdcc's AppImage (docs/done/UPDATES.md section 9).
 
     python tools/make_appdir.py <deploy> <folder>/usdcc.AppDir
 

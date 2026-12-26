@@ -1,5 +1,5 @@
 """The settings a render delegate lists in usdcc, written as the keys its renderer hints are
-checked against (docs/RENDERER_HINTS.md section 6). Run inside usdcc, which has the renderer:
+checked against (docs/done/RENDERER_HINTS.md section 6). Run inside usdcc, which has the renderer:
 
     RS_RENDERER=HdArnoldRendererPlugin RS_OUT=test_data/arnold/renderer_setting_keys.json \\
         RS_SOURCE="hdArnold of arnold-usd 7.5.4.2" usdcc --script tools/renderer_setting_keys.py

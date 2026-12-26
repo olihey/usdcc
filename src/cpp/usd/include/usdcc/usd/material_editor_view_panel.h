@@ -47,7 +47,7 @@ class StageManager;
 class UndoManager;
 class UsdShadeGraphModel;
 
-// A material's shading network as a node graph (docs/MATERIAL_EDITOR.md §4). It follows the
+// A material's shading network as a node graph (docs/done/MATERIAL_EDITOR.md §4). It follows the
 // selection both ways, and a pin keeps it on what it's showing. A NodeGraph is one node until
 // double-clicked, which enters it; a breadcrumb walks back up. Every edit is one undo step.
 //
@@ -102,7 +102,7 @@ public:
     // What a right-click there offers, on what's under it.
     void populateGraphMenu(QMenu* menu, QPointF scenePosition);
 
-    // Find (docs/MATERIAL_EDITOR.md §4.1): a bar under the toolbar, Ctrl+F, over the whole
+    // Find (docs/done/MATERIAL_EDITOR.md §4.1): a bar under the toolbar, Ctrl+F, over the whole
     // material. It frames what it finds, entering the level that's on, and leaves the
     // selection alone. What it didn't find on the shown level is dimmed.
     void showFind();
@@ -149,7 +149,7 @@ private:
     bool pressOnPage(QPoint viewportPoint);
     bool handleKey(QKeyEvent* event, bool run);
     bool handleViewportEvent(QEvent* event);
-    // The graph's pan and zoom from the mouse (docs/NAVIGATION.md), in place of QtNodes'
+    // The graph's pan and zoom from the mouse (docs/done/NAVIGATION.md), in place of QtNodes'
     // own wheel: true for an event that was navigation.
     bool navigateGraph(QEvent* event);
     void navigate(const usdcc::ui::NavigationStep& step);
@@ -163,7 +163,7 @@ private:
     void updateSidePane();
     void updateSideVisibility();
     // Keeps the preview's picture square, as wide as the pane on the right, with the
-    // Parameters below in what's left (docs/MATERIAL_EDITOR.md §7.5).
+    // Parameters below in what's left (docs/done/MATERIAL_EDITOR.md §7.5).
     void fitPreview();
     // Finds again. `frame`: and goes to the first match, on this level if one is.
     void updateFind(bool frame);

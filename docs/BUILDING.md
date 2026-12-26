@@ -45,7 +45,7 @@ cmake --build build --config RelWithDebInfo --parallel 4
 ```
 
 The **Mesh** menu offers triangulate, merge, dissolve, normals, decimate and bevel.
-See [the mesh tools plan](BLENDER_MESH_TOOLS.md) for supported inputs, build
+See [the mesh tools plan](done/BLENDER_MESH_TOOLS.md) for supported inputs, build
 results and the separate combined-distribution license/source requirements. The release
 downloads are built without them ([RELEASE.md](RELEASE.md) §6).
 
@@ -68,7 +68,7 @@ There are two ways to get one:
 
 - **Download CI's.** `python tools/fetch_usd.py C:\deps\usd` downloads the OpenUSD CI builds
   usdcc against, with the USD plugins a release ships (glTF, OBJ, PLY, STL and SPZ file
-  formats) unzipped over it ([USD_PLUGINS.md](USD_PLUGINS.md)). Then
+  formats) unzipped over it ([USD_PLUGINS.md](in-progress/USD_PLUGINS.md)). Then
   `python tools/build.py --usd-install C:\deps\usd`. [MACOS.md](MACOS.md) §3 says what a
   downloaded OpenUSD needs from the Python on a Mac.
 - **Build it.** [tools/build_usd.py](../tools/build_usd.py) builds the commit `deps/usd.json`
@@ -91,7 +91,7 @@ Both accept `--configuration`, `--generator`, `--arch`, `--usd-install`, `--scen
 `--usd-install` only needs to be passed once — it's cached by CMake and reused by
 later `--run`/`run.py` invocations automatically. See each script's help
 (`python tools/build.py --help`) for details. `--without <feature>` leaves a feature out of
-the build ([BUILD_OPTIONS.md](BUILD_OPTIONS.md)).
+the build ([BUILD_OPTIONS.md](in-progress/BUILD_OPTIONS.md)).
 
 The scripts in `tools/` are Python (3.9 or later, standard library only), so they
 aren't tied to Windows. `build.py` and `run.py` pick Ninja and vcpkg's dynamic
@@ -114,7 +114,7 @@ The one reformat is in `.git-blame-ignore-revs`; `git config blame.ignoreRevsFil
 
 `SidePanel` is exposed to Python via Shiboken6, so scripts can add their own side
 panels (`usdcc.app.add_side_panel()`) and view panel types
-(`usdcc.app.register_view_panel()`, [SCRIPTING.md](SCRIPTING.md) §8).
+(`usdcc.app.register_view_panel()`, [SCRIPTING.md](done/SCRIPTING.md) §8).
 This requires PySide6 and Shiboken6 built **from source against usdcc's own vcpkg
 Qt**, for OpenUSD's Python. A pip-installed PySide6 ships a different,
 independently-compiled Qt, and loading both in one process causes intermittent
@@ -150,7 +150,7 @@ stage = UsdUtils.StageCache.Get().Find(Usd.StageCache.Id.FromLongInt(cache_id))
 ```
 
 In the running app, `usdcc.usd.open_stage()`, `current_stage()` and `stages()` do this and
-return `Usd.Stage` objects ([SCRIPTING.md](SCRIPTING.md)).
+return `Usd.Stage` objects ([SCRIPTING.md](done/SCRIPTING.md)).
 
 ## 7. Linux (and WSL 2)
 
@@ -188,7 +188,7 @@ Windows (§5; [LINUX_WSL.md](LINUX_WSL.md) §4).
 folder of its own) builds usdcc and its tests with AddressSanitizer and
 UndefinedBehaviorSanitizer, on Linux and macOS. The tests then fail on a read of freed
 memory or on undefined behaviour, not only on a wrong value
-([STABILITY.md](STABILITY.md) §2.1). The next build without the option is a
+([STABILITY.md](in-progress/STABILITY.md) §2.1). The next build without the option is a
 normal one again; both rebuild everything.
 
 ## 9. Compiler warnings
@@ -196,7 +196,7 @@ normal one again; both rebuild everything.
 usdcc's own code builds with `-Wall -Wextra -Wshadow` and a few more (`/W4` on MSVC), and
 without warnings. `python tools/build.py --warnings-as-errors` (or
 `-DUSDCC_WARNINGS_AS_ERRORS=ON`) makes a warning fail the build, as it does in CI on every
-platform ([BUILD_OPTIONS.md](BUILD_OPTIONS.md) §13).
+platform ([BUILD_OPTIONS.md](in-progress/BUILD_OPTIONS.md) §13).
 
 ## 10. When usdcc crashes
 
@@ -232,7 +232,7 @@ and PySide6 packages) into one folder that runs on a machine without the dev
 environment. Zip it to distribute; start it with `usdcc.exe` (`usdcc.cmd` in a build
 without Velopack) or `bin\usdcc.exe`. Releases also come with an installer, made from the
 same folder, that updates itself, and on Linux with an AppImage that does
-([UPDATES.md](UPDATES.md)).
+([UPDATES.md](done/UPDATES.md)).
 
 ```
 python tools/deploy.py                       # into .\deploy
@@ -265,3 +265,11 @@ test_data/                   small stages the tests and examples open
 tests/
 tools/                       build, run, deploy, CI and release scripts
 ```
+
+Each folder of `src/cpp` has its sources in `src/` and, when other folders or the tests include
+any of its headers, those in `include/usdcc/<folder>/`, included as `"usdcc/<folder>/name.h"`. A
+header private to the folder can stay in `src/`, beside its sources. What isn't C++ has a folder of
+its own beside them: `resources/`, `web/`, `python/`.
+
+A C++ plugin in `src/plugins` has its sources and its headers in `src/`. It has no `include/`, as
+nothing builds against a plugin: only the tests include some of its headers, from there.

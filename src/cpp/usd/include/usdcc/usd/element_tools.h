@@ -1,6 +1,6 @@
 #pragma once
 
-// The viewport tools that work on a prim's elements (docs/PRIMVAR_VIEWER.md §21, §22): Select
+// The viewport tools that work on a prim's elements (docs/done/PRIMVAR_VIEWER.md §21, §22): Select
 // Elements picks points, edges, faces or face corners into the stage's primvar elements, by a click
 // or a marquee; Paint brushes values onto the primvar in focus. Both pick on the CPU through
 // element_picking.h, so they work with every renderer.

@@ -1,6 +1,6 @@
 // NativeStreamCapture: what is written to stdout and stderr at the C level
 // arrives in the log, line by line, and stops arriving once capture ends —
-// docs/LOGGING.md phase 4. Every CHECK runs after the capture is gone: a
+// docs/done/LOGGING.md phase 4. Every CHECK runs after the capture is gone: a
 // failing CHECK prints to stdout, which would otherwise be captured itself.
 #include "test_harness.h"
 

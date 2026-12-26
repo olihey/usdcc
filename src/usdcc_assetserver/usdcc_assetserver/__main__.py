@@ -1,4 +1,4 @@
-"""The asset server's command (docs/ASSET_SERVER.md §4).
+"""The asset server's command (docs/in-progress/ASSET_SERVER.md §4).
 
     usdcc-assetserver setup --store http://127.0.0.1:9000 --library show
                             [--store-keys keys.json] [--events <the store's name for its webhook>]
@@ -14,7 +14,7 @@
 `setup` makes a library: its bucket in the store, with its versions kept and, with --events, its
 changes reported. `users` keeps the logins. `serve` is the server. `scan` makes the server's
 index equal to the store now, which the server also does by itself every night. `labels` keeps
-the list of the labels a library has for its revisions (docs/REVISION_LABELS.md §3.1).
+the list of the labels a library has for its revisions (docs/done/REVISION_LABELS.md §3.1).
 
 The store's keys are read from --store-keys, a JSON file with "access_key" and "secret_key" that
 only the server's user can read, or from USDCC_ASSETSERVER_STORE_ACCESS_KEY and

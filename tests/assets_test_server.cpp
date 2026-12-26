@@ -928,7 +928,7 @@ void copyLabelled(AssetServerFake& server, const std::string& path, const std::s
     }
 }
 
-// /revisions/<file> and /labels/<label>/<file> (docs/FILE_REVISIONS.md §3.3).
+// /revisions/<file> and /labels/<label>/<file> (docs/done/FILE_REVISIONS.md §3.3).
 ServerResponse serveRevisions(AssetServerFake& server, const ServerRequest& request, const std::string& call) {
     const bool isLabels = call.rfind("/labels/", 0) == 0;
     std::string path = usdcc::assets::percentDecode(call.substr(isLabels ? 8 : 11));
@@ -1052,7 +1052,7 @@ ServerResponse serveRevisions(AssetServerFake& server, const ServerRequest& requ
                       ", \"by\": " + jsonText(server.user) + ", \"time\": \"" + isoDate(kModified) + "\"" + moved + "}");
 }
 
-// GET and PUT /labels: the library's list (docs/REVISION_LABELS.md §3.2).
+// GET and PUT /labels: the library's list (docs/done/REVISION_LABELS.md §3.2).
 ServerResponse serveLabelList(AssetServerFake& server, const ServerRequest& request) {
     const std::lock_guard<std::mutex> lock(server.mutex);
     const auto answer = [&server]() {

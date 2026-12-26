@@ -500,7 +500,7 @@ bool showAssetLoginDialog(QWidget* parent, const QString& credential, const QStr
     auto tokenIds = std::make_shared<std::set<std::string>>();
     for (const usdcc::assets::KnownLogin& login :
          usdcc::assets::knownLogins(config ? *config : *usdcc::assets::defaultConfig())) {
-        // AWS's own lookup (docs/S3_RESOLVER.md §4.2): nothing to save here.
+        // AWS's own lookup (docs/done/S3_RESOLVER.md §4.2): nothing to save here.
         if (login.aws) continue;
         ids.insert(login.id);
         if (login.s3) s3Ids->insert(login.id);

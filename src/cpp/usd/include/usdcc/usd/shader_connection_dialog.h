@@ -20,7 +20,7 @@ class QTreeWidgetItem;
 
 namespace usdcc::usd {
 
-// Picks the other end of a UsdShade connection (docs/ATTRIBUTE_EDITOR.md §4.3): the
+// Picks the other end of a UsdShade connection (docs/done/ATTRIBUTE_EDITOR.md §4.3): the
 // prims of the attribute's connection scope (its material) as a tree on the left,
 // the selected node's attributes on the right, and Connect, enabled once an
 // attribute that can be connected is selected.

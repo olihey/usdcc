@@ -8,7 +8,7 @@
 namespace usdcc::core {
 
 // Captures what is written to the process's stdout and stderr at the C level
-// (docs/LOGGING.md §3.5): TF_DEBUG output, printf from render delegates and
+// (docs/done/LOGGING.md §3.5): TF_DEBUG output, printf from render delegates and
 // third-party libraries, std::cout, and later Python C extensions. File
 // descriptors 1 and 2 (and on Windows the STD_OUTPUT/ERROR handles, for
 // DLLs that write through those) become pipes; one reader thread per pipe

@@ -49,7 +49,7 @@ string(JSON _rtx_pin_build GET "${_pins}" ovrtx build)
 string(JSON _rtx_pin_sha GET "${_pins}" ovrtx loader_sha256)
 string(JSON _stage_pin_build GET "${_pins}" ovstage build)
 string(JSON _stage_pin_sha GET "${_pins}" ovstage loader_sha256)
-configure_file(runtime_pins.h.in "${CMAKE_CURRENT_BINARY_DIR}/runtime_pins.h" @ONLY)
+configure_file(src/runtime_pins.h.in "${CMAKE_CURRENT_BINARY_DIR}/runtime_pins.h" @ONLY)
 
 # Qt in usdcc is built without Vulkan. Use a native QWindow and a plugin-local
 # loader; the app and other plugins acquire no Vulkan development dependency.
@@ -71,10 +71,11 @@ find_package(CUDAToolkit 12 REQUIRED)
 usdcc_add_plugin(rtx_render_native
     ID org.usdcc.rtx-render NAME "RTX Render" VERSION 0.4.0
     DESCRIPTION "Native C++ RTX rendering with navigation and selection highlighting"
-    SOURCES plugin.cpp rtx_engine.cpp rtx_engine.h stage_bridge.cpp stage_bridge.h
-        render_types.h gpu_bridge.h gpu_frame.h cuda_driver.h vulkan_window.cpp vulkan_window.h navigation.cpp navigation.h
-        rtx_panel.cpp rtx_panel.h presentation.cpp runtime_identity.cpp runtime_identity.h
-        rtx_final.cpp rtx_final.h headless_bridge.cpp headless_bridge.h
+    SOURCES src/plugin.cpp src/rtx_engine.cpp src/rtx_engine.h src/stage_bridge.cpp src/stage_bridge.h
+        src/render_types.h src/gpu_bridge.h src/gpu_frame.h src/cuda_driver.h
+        src/vulkan_window.cpp src/vulkan_window.h src/navigation.cpp src/navigation.h
+        src/rtx_panel.cpp src/rtx_panel.h src/presentation.cpp src/runtime_identity.cpp src/runtime_identity.h
+        src/rtx_final.cpp src/rtx_final.h src/headless_bridge.cpp src/headless_bridge.h
         shaders/present.comp shaders/present_comp_spv.h)
 target_include_directories(rtx_render_native PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_include_directories(rtx_render_native SYSTEM PRIVATE
@@ -85,8 +86,8 @@ target_link_options(rtx_render_native PRIVATE /DELAYLOAD:ovrtx-dynamic.dll /DELA
 
 if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/../../../tests/rtx_native_sdk_probe.cpp")
     add_executable(rtx_native_sdk_probe EXCLUDE_FROM_ALL
-        "${CMAKE_CURRENT_LIST_DIR}/../../../tests/rtx_native_sdk_probe.cpp" rtx_engine.cpp vulkan_window.cpp runtime_identity.cpp)
-    target_include_directories(rtx_native_sdk_probe PRIVATE "${CMAKE_CURRENT_LIST_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
+        "${CMAKE_CURRENT_LIST_DIR}/../../../tests/rtx_native_sdk_probe.cpp" src/rtx_engine.cpp src/vulkan_window.cpp src/runtime_identity.cpp)
+    target_include_directories(rtx_native_sdk_probe PRIVATE "${CMAKE_CURRENT_LIST_DIR}/src" "${CMAKE_CURRENT_BINARY_DIR}")
     target_include_directories(rtx_native_sdk_probe SYSTEM PRIVATE
         "${usdcc_vulkan_headers_SOURCE_DIR}/include" "${usdcc_volk_SOURCE_DIR}" "${CUDAToolkit_INCLUDE_DIRS}")
     target_compile_definitions(rtx_native_sdk_probe PRIVATE VK_USE_PLATFORM_WIN32_KHR NOMINMAX WIN32_LEAN_AND_MEAN)

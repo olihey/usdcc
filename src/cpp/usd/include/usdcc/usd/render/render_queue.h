@@ -1,8 +1,8 @@
 #pragma once
 
-// A render queue server (docs/RENDER_NODE.md §4.4): jobs that outlive the artist's instance.
-// The queue takes a job and its scene from an artist, hands its tasks to the render nodes in
-// its rooms through its own RenderNetwork, writes the frames (under an output root, or keeps
+// A render queue server (docs/in-progress/RENDER_NODE.md §4.4): jobs that outlive the artist's
+// instance. The queue takes a job and its scene from an artist, hands its tasks to the render nodes
+// in its rooms through its own RenderNetwork, writes the frames (under an output root, or keeps
 // them for the artist to fetch), saves what it has so that it goes on after a restart, and
 // publishes its jobs for the Render Queue panel and its web page.
 //
@@ -127,8 +127,8 @@ public:
     void addRoom(usdcc::peers::Room* room);
     void removeRoom(usdcc::peers::Room* room);
 
-    // The jobs saved in the state folder, back in the queue (docs/RENDER_NODE.md §4.4): at
-    // start, before any room. Returns how many.
+    // The jobs saved in the state folder, back in the queue (docs/in-progress/RENDER_NODE.md §4.4):
+    // at start, before any room. Returns how many.
     int restore();
 
     std::vector<QueuedJobInfo> jobs() const;
@@ -196,7 +196,7 @@ struct USDCC_RENDER_API RenderQueueInfo {
     QString name;
     bool outputRoot = false;  // writes to a shared path; else the frames come back here
     // Takes jobs with a RenderPass. One from before passes doesn't say so, and would render
-    // the full scene (docs/RENDER_PASSES.md §4.5).
+    // the full scene (docs/in-progress/RENDER_PASSES.md §4.5).
     bool passes = false;
     // Whether its own machine renders its jobs too, beside the nodes in its rooms. Nothing
     // from a queue that doesn't say.

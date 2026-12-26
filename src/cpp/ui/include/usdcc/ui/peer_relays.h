@@ -1,11 +1,11 @@
 #pragma once
 
-// The relays of Settings > Peers (docs/PEERS.md §5.4, §14.6): the ones a room can be hosted
+// The relays of Settings > Peers (docs/done/PEERS.md §5.4, §14.6): the ones a room can be hosted
 // through, each a studio's or the user's own. Joining needs none of them: an invite link
 // carries its relay's URL.
 //
 // Where they are kept: the first in Peers/relayUrl and Peers/relayToken, which were the
-// one relay there was and are what a studio config sets or locks (docs/STUDIO_CONFIG.md
+// one relay there was and are what a studio config sets or locks (docs/done/STUDIO_CONFIG.md
 // §5), with its name in Peers/relayName; the others in Peers/relays, as JSON. All four are
 // hidden settings: the relays' editor (peer_relays_dialog.h) edits them.
 

@@ -32,7 +32,7 @@ namespace usdcc::scripting {
 class CodeEditor;
 class ScriptRunner;
 
-// The Script Editor panel (docs/SCRIPTING.md §7): Python editors in tabs
+// The Script Editor panel (docs/done/SCRIPTING.md §7): Python editors in tabs
 // (CodeEditor, PythonHighlighter), Run (Ctrl+Enter) and Run Selection
 // (Ctrl+Shift+Enter) on the current tab, and an output pane showing each
 // run's header, its print output, warnings and tracebacks. Everything a run
@@ -45,7 +45,7 @@ class ScriptRunner;
 // ☰ menu; Clear, Rename, Save, Save As, Duplicate, Ruff Format, Ruff Check,
 // Ruff Fix and Close in each tab's context menu.
 //
-// A tab can also be a plugin (docs/PLUGIN_DEV.md): the plugin's folder as a tree on
+// A tab can also be a plugin (docs/done/PLUGIN_DEV.md): the plugin's folder as a tree on
 // the left, and its open files in tabs of their own on the right. There, Run is
 // Reload (Ctrl+Enter, F5), which saves its files and puts the changes into effect.
 //
@@ -130,7 +130,7 @@ public:
     // Asks about each file with unsaved changes (SidePanel::canClose()).
     bool canClose() override;
 
-    // Every tab, for a session (docs/SESSIONS.md §2.5): untitled scripts with their
+    // Every tab, for a session (docs/done/SESSIONS.md §2.5): untitled scripts with their
     // text, files by path (with their text while it has unsaved changes), plugin tabs
     // with their files, and which tab is current.
     // Not DockPanel's saveSessionState(): the session keeps these on their own.
@@ -154,7 +154,7 @@ public:
     void populateMenu(QMenu* menu);
     void populateTabMenu(QMenu* menu, int index);
 
-    // --- Plugins (docs/PLUGIN_DEV.md) ----------------------------------------------
+    // --- Plugins (docs/done/PLUGIN_DEV.md) -----------------------------------------
 
     // How to reload one; without these, Reload is greyed out.
     struct PluginHooks {

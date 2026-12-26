@@ -1,4 +1,4 @@
-"""The server's libraries over the API (docs/ASSET_SERVER_WEB.md §5.5): listed, made, taken off, scanned.
+"""The server's libraries over the API (docs/done/ASSET_SERVER_WEB.md §5.5): listed, made, taken off, scanned.
 
 Taking one off never touches its bucket. A bucket that's there is only taken when the call says
 so: it may be something else's, and a library's bucket has its versions kept.

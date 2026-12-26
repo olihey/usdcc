@@ -1,4 +1,4 @@
-// How the Attribute Editor writes an asset path (docs/ATTRIBUTE_EDITOR.md §4): relative to the
+// How the Attribute Editor writes an asset path (docs/done/ATTRIBUTE_EDITOR.md §4): relative to the
 // layer it's written to, or absolute when it can't be.
 #include "test_harness.h"
 #include "test_settings.h"

@@ -1,5 +1,5 @@
 // Administration: the server's users and libraries for who runs it, and the labels of a library for
-// who runs that one (docs/ASSET_SERVER_WEB.md §3.6).
+// who runs that one (docs/done/ASSET_SERVER_WEB.md §3.6).
 
 import * as api from "./api.js";
 import { button, count, el, fill, when } from "./dom.js";
@@ -279,7 +279,7 @@ async function takeOff(name, draw) {
   }, `${name} is off this server`);
 }
 
-// --- A library's labels, as Manage Labels... in the app (docs/REVISION_LABELS.md §4.5) ---
+// --- A library's labels, as Manage Labels... in the app (docs/done/REVISION_LABELS.md §4.5) ---
 
 const NEEDS = [["write", "Anyone who may write"], ["labels", "The right 'labels'"], ["admin", "Admins only"]];
 const COLORS = ["", "green", "amber", "red", "blue", "grey"];

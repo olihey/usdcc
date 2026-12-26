@@ -60,7 +60,7 @@ bool isFaceSubset(const PXR_NS::UsdPrim& prim) {
 }
 
 // An outline where the selection is hidden behind other geometry: faint, not left out
-// (docs/VIEWPORT_SELECTION.md decision 3).
+// (docs/done/VIEWPORT_SELECTION.md decision 3).
 constexpr float kHiddenOpacity = 0.35f;
 // How far behind the viewport's depth a selected pixel may be and still count as the
 // one the viewport shows: the same surface drawn twice doesn't land on exactly the same

@@ -299,7 +299,7 @@ QString unreachableBecause(const QString& path, const PXR_NS::ArResolverContext&
     std::string rest;
     std::string normalized;
     if (parser && parser(path.toStdString(), &endpoint, &rest, &normalized)) return {};
-    // With no environment, a server's id is its name (docs/REMOTE_ASSETS.md §4.1).
+    // With no environment, a server's id is its name (docs/in-progress/REMOTE_ASSETS.md §4.1).
     if (assets.environment().empty()) return QObject::tr("There is no server named '%1'").arg(QString::fromStdString(uri.name));
     return QObject::tr("The environment '%1' has no server named '%2'")
         .arg(QString::fromStdString(assets.environment()), QString::fromStdString(uri.name));
@@ -442,7 +442,8 @@ QString suffixedWith(const QString& file, const QString& extension) {
 }
 
 // The server a file saved at `uri` goes to: the first of its stack that isn't read-only
-// (docs/REMOTE_ASSETS.md §5). Empty for a server by its address, and when every one is read-only.
+// (docs/in-progress/REMOTE_ASSETS.md §5). Empty for a server by its address, and when every one is
+// read-only.
 QString saveTargetOf(const QString& uri, const PXR_NS::ArResolverContext& context) {
     usdcc::assets::Uri parsed;
     if (!usdcc::assets::parseUri(uri.toStdString(), &parsed)) return {};
@@ -588,8 +589,8 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
     m_filter->setObjectName(QStringLiteral("assetFilter"));
     m_filter->addItems(withAllFiles(options.filters));
     nameRow->addWidget(m_filter);
-    // Only the files with a label on a revision (docs/REVISION_LABELS.md §4.3): shown where the
-    // folder's server has a list of labels.
+    // Only the files with a label on a revision (docs/done/REVISION_LABELS.md §4.3): shown where
+    // the folder's server has a list of labels.
     if (!options.save) {
         m_label = new QComboBox(this);
         m_label->setObjectName(QStringLiteral("assetLabelFilter"));
@@ -638,7 +639,7 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
         buttonsRow->addWidget(m_absolute);
     }
     // Which revision a file that has them is written with: Newest unless picked
-    // (docs/ASSET_PATH_ACTIONS.md §4.2).
+    // (docs/done/ASSET_PATH_ACTIONS.md §4.2).
     if (!options.save) {
         m_revisionLabel = new QLabel(tr("Revision:"), this);
         m_revision = new QComboBox(this);
@@ -1185,7 +1186,7 @@ void AssetPickerDialog::showEntries(const std::vector<Listed>& entries, const QS
         setStatus(tr("Couldn't list %1: %2").arg(displayPath(m_location), error));
         if (!loginCredential.isEmpty()) {
             // Here, where the user is browsing, a question is safe; resolving never asks
-            // (docs/REMOTE_ASSETS.md §10).
+            // (docs/in-progress/REMOTE_ASSETS.md §10).
             auto* row = new EntryItem(m_entries);
             row->setFlags(Qt::ItemIsEnabled);
             auto* login = new QPushButton(tr("Log In as %1...").arg(loginCredential), m_entries);
@@ -1746,7 +1747,7 @@ void AssetPickerDialog::placesMenu(const QPoint& at) {
     QTreeWidgetItem* item = m_places->itemAt(at);
     if (!item) return;
     // A server's group or one of its roots: the names an environment has, made in the
-    // Asset Servers editor (docs/REMOTE_ASSETS.md §10.1).
+    // Asset Servers editor (docs/in-progress/REMOTE_ASSETS.md §10.1).
     const auto isServerGroup = [](const QTreeWidgetItem* each) {
         return each && each->data(0, kPathRole).toString().endsWith(QStringLiteral("://"));
     };
@@ -1803,7 +1804,7 @@ void AssetPickerDialog::populateEntryMenu(QMenu* menu, QTreeWidgetItem* item) {
         menu->addAction(tr("Copy Path"), this, [path]() { QApplication::clipboard()->setText(displayPath(path)); });
         return;
     }
-    // A file's block and commands (docs/ASSET_PATH_ACTIONS.md §5.4): a path listed here, so
+    // A file's block and commands (docs/done/ASSET_PATH_ACTIONS.md §5.4): a path listed here, so
     // found, and nothing written, so no stage and nothing to rewrite.
     AssetPathContext context = pickedPathContext(path.toStdString());
     context.state = AssetPathContext::State::Found;

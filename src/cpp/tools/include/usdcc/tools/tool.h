@@ -147,13 +147,13 @@ struct ToolContext {
 
     // The transform op the user chose for the selected prim (e.g.
     // "xformOp:scale:second"), or empty for Auto: each transform tool then acts
-    // on the first op of its own type. See docs/ATTRIBUTE_EDITOR.md §7.
+    // on the first op of its own type. See docs/done/ATTRIBUTE_EDITOR.md §7.
     PXR_NS::TfToken targetOpName;
 
     // The time the stage is shown at (Stage::timeCode()): where a gizmo sits on an
     // animated prim. Default for a context nothing gave one.
     PXR_NS::UsdTimeCode time = PXR_NS::UsdTimeCode::Default();
-    // Auto-key (docs/ANIMATION.md §4.5): a drag on a prim that isn't animated keys it at
+    // Auto-key (docs/done/ANIMATION.md §4.5): a drag on a prim that isn't animated keys it at
     // `time` rather than setting its default. An animated one is keyed either way.
     bool autoKey = false;
 
@@ -245,7 +245,7 @@ public:
     virtual bool takeOptionsChanged() { return false; }
 
     // What the drag under way has done so far, for the viewport HUD to show
-    // (docs/VIEWPORT_HUD.md §2.5), e.g. "Move  ΔX 1.25  ΔY 0  ΔZ 0". Empty when the
+    // (docs/done/VIEWPORT_HUD.md §2.5), e.g. "Move  ΔX 1.25  ΔY 0  ΔZ 0". Empty when the
     // tool has nothing to say, mostly because no drag is under way. UTF-8.
     virtual std::string readout() const { return {}; }
 };

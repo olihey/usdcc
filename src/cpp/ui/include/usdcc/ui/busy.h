@@ -9,7 +9,7 @@
 
 namespace usdcc::ui {
 
-// How ViewPanel::beginBusy() shows (docs/PANEL_BUSY.md §3).
+// How ViewPanel::beginBusy() shows (docs/done/PANEL_BUSY.md §3).
 struct BusyOptions {
     // Called on the UI thread when the user cancels (Cancel, Esc) or the panel closes.
     // None: no Cancel button.
@@ -22,7 +22,7 @@ struct BusyOptions {
     int showAfterMs = 300;
 };
 
-// While a handle from ViewPanel::beginBusy() lives, the panel is busy (docs/PANEL_BUSY.md §3).
+// While a handle from ViewPanel::beginBusy() lives, the panel is busy (docs/done/PANEL_BUSY.md §3).
 // Its setters may be called from any thread: the panel shows the latest values on the UI
 // thread, about 30 times a second. A handle outliving its panel is harmless: it does nothing.
 class USDCC_UI_API Busy {

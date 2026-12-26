@@ -1,4 +1,4 @@
-// The Render Settings panel (docs/FINAL_RENDER.md §5.1): New makes the prims as one undo step,
+// The Render Settings panel (docs/done/FINAL_RENDER.md §5.1): New makes the prims as one undo step,
 // the Output tab writes the resolution, the Renderer tab is made from the renderer's settings
 // and writes and clears them, and the Render Queue lists a job. Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
@@ -150,7 +150,7 @@ USDCC_TEST(render_settings_panel) {
     CHECK(!stage->usdStage()->GetPrimAtPath(panel->settingsPath()).GetAttribute(TfToken("embree:ambientOcclusionSamples")),
           "reset clears it");
 
-    // Hints for Embree (docs/RENDERER_HINTS.md §4): the tab has the switch, which shows the
+    // Hints for Embree (docs/done/RENDERER_HINTS.md §4): the tab has the switch, which shows the
     // groups as sections or the list as before. The form is built again for each state.
     {
         auto* groupSwitch = page->findChild<QCheckBox*>(QStringLiteral("renderSettingsGrouped"));
@@ -284,7 +284,7 @@ USDCC_TEST(render_settings_panel) {
     CHECK(queue.tree()->topLevelItem(0)->text(1) == QStringLiteral("Cancelled"), "then cancelled");
 }
 
-// The Display tab (docs/FINAL_RENDER.md §2.4): what isn't set follows the viewport (Settings >
+// The Display tab (docs/done/FINAL_RENDER.md §2.4): what isn't set follows the viewport (Settings >
 // Viewport's without one); a change is kept in the prim, and ↺ follows the viewport again.
 USDCC_TEST(render_settings_panel_display) {
     TestSettings testSettings;
@@ -341,8 +341,8 @@ USDCC_TEST(render_settings_panel_display) {
     CHECK(readDisplayOverrides(prim) == RenderDisplayOverrides{}, "Follow Viewport for All clears them all");
 }
 
-// Cull Backfaces reaches the frame (docs/FINAL_RENDER.md §2.4): with Storm, a single-sided quad
-// seen from behind is there without it and gone with it; doubleSided, it stays. Storm needs
+// Cull Backfaces reaches the frame (docs/done/FINAL_RENDER.md §2.4): with Storm, a single-sided
+// quad seen from behind is there without it and gone with it; doubleSided, it stays. Storm needs
 // OpenGL, so it's here, in the UI tests; skipped where there's none.
 USDCC_TEST(render_settings_cull_backfaces_storm) {
     registerHydraFinalRenderers();
@@ -413,8 +413,8 @@ USDCC_TEST(render_settings_cull_backfaces_storm) {
 }
 
 // A characters-only pass made in the panel, without the Attribute Editor, and undone
-// (docs/RENDER_PASSES.md §5): the Pass row, the Pass tab's lists and notes, the settings and
-// renderer a pass has for itself, and what the session keeps.
+// (docs/in-progress/RENDER_PASSES.md §5): the Pass row, the Pass tab's lists and notes, the
+// settings and renderer a pass has for itself, and what the session keeps.
 USDCC_TEST(render_settings_panel_pass) {
     TestSettings testSettings;
     QTemporaryDir dir;

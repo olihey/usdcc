@@ -1,4 +1,4 @@
-# A triangle with a material from textured_triangle.mtl, for the import tests (docs/MESH_IMPORT.md).
+# A triangle with a material from textured_triangle.mtl, for the import tests (docs/in-progress/MESH_IMPORT.md).
 mtllib textured_triangle.mtl
 v 0 0 0
 v 1 0 0

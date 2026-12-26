@@ -20,7 +20,7 @@ namespace usdcc::usd {
 class StageManager;
 class UndoManager;
 
-// What the Outliner's prim menu acts on (docs/OUTLINER_CONTEXT_MENU.md).
+// What the Outliner's prim menu acts on (docs/done/OUTLINER_CONTEXT_MENU.md).
 struct PrimMenuContext {
     UndoManager* undo = nullptr;
     StageManager* stageManager = nullptr;  // for the Variant Editor and Create to select prims; may be null
@@ -36,7 +36,7 @@ struct PrimMenuContext {
     std::function<void()> loadChanged;
 };
 
-// An entry added to the prim menu, by a plugin say (docs/PLUGINS.md). They come
+// An entry added to the prim menu, by a plugin say (docs/done/PLUGINS.md). They come
 // at the end of the menu, in the order added.
 struct PrimMenuEntry {
     std::string id;     // adding one again replaces it
@@ -56,7 +56,7 @@ private:
     std::vector<PrimMenuEntry> m_entries;
 };
 
-// The menu on the Outliner's empty space: a Create submenu (docs/CREATE_MENU.md) for prims at
+// The menu on the Outliner's empty space: a Create submenu (docs/done/CREATE_MENU.md) for prims at
 // the root of the stage, whatever is selected. Where they can't go, with no stage or
 // while editing a variant, it's disabled with the reason as its tooltip.
 void populateEmptySpaceMenu(QMenu* menu, StageManager* stageManager, const StageRefPtr& stage, UndoManager* undo);
@@ -69,7 +69,7 @@ void setOpenStageHandler(std::function<void(const QString& path)> handler);
 bool openStageFile(const QString& path);
 
 // Fills the menu: the prim's name and type, Create (a prim of any type under the clicked
-// prim, whatever else is selected; docs/CREATE_MENU.md), Active, Visibility, Load/Unload
+// prim, whatever else is selected; docs/done/CREATE_MENU.md), Active, Visibility, Load/Unload
 // Payload, Variants, Composition (the clicked prim's arcs, read-only, with
 // Open as Stage and Copy; compositionArcs()),
 // Move Up/Down, Delete, Copy Path and Prim Info. Entries that don't apply to the
@@ -77,7 +77,7 @@ bool openStageFile(const QString& path);
 // tooltip saying why. Each edit is one undo step (prim_actions.h).
 void populatePrimMenu(QMenu* menu, const PrimMenuContext& context);
 
-// Deleting prims (docs/PRIM_DELETE.md §4). What to ask before deleting them, empty when
+// Deleting prims (docs/done/PRIM_DELETE.md §4). What to ask before deleting them, empty when
 // there's nothing to ask: each can simply be removed, or none can be deleted at all.
 QString deleteQuestion(const prim_actions::DeletePlan& plan, const std::string& editTargetName);
 // What the Delete key and menu entry do: asks deleteQuestion() if there is one, deletes,

@@ -1,6 +1,6 @@
 #pragma once
 
-// What the Primvars panel shows its primvars with (docs/PRIMVAR_VIEWER.md §8, §9.2): views, as
+// What the Primvars panel shows its primvars with (docs/done/PRIMVAR_VIEWER.md §8, §9.2): views, as
 // tabs under its list or as panels of their own, which a plugin can add to. Info is built in.
 
 #include "usdcc/core/export.h"
@@ -93,7 +93,7 @@ public:
     using QWidget::QWidget;
     // The selection, the focus, the time or the stage changed. `focusOnly`: only the focus.
     virtual void setContext(const PrimvarViewContext& context, bool focusOnly) = 0;
-    // What a session keeps of it (docs/SESSIONS.md §2.4).
+    // What a session keeps of it (docs/done/SESSIONS.md §2.4).
     virtual QJsonObject saveState() const { return {}; }
     virtual void restoreState(const QJsonObject& state) { Q_UNUSED(state); }
 };

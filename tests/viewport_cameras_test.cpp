@@ -1,4 +1,4 @@
-// The viewport's cameras (docs/VIEWPORT_CAMERA.md §11): what a camera is described as from
+// The viewport's cameras (docs/done/VIEWPORT_CAMERA.md §11): what a camera is described as from
 // its attributes, the lines built for it (a short frustum of one size on the screen, the
 // real one when it's selected), the camera looked through left out, a click on the lines,
 // the box Fit to View frames, and the cache that follows the stage. Runs in usdcc_tests.

@@ -1,4 +1,4 @@
-// Edit > Selection (docs/SELECTION_MENU.md): the menu's entries, what they select, and the
+// Edit > Selection (docs/done/SELECTION_MENU.md): the menu's entries, what they select, and the
 // By Name dialog. Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
 

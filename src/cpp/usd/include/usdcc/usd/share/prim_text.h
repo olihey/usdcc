@@ -1,6 +1,6 @@
 #pragma once
 
-// Prims as USDA text, for Send to… (docs/PEERS.md §10.3): the selected prims, as the
+// Prims as USDA text, for Send to… (docs/done/PEERS.md §10.3): the selected prims, as the
 // stage composes them, written out; and text like that pasted into another stage.
 
 #include "usdcc/core/export.h"

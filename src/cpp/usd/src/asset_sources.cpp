@@ -16,7 +16,7 @@ namespace usdcc::usd {
 
 namespace {
 
-// usdcc's own protocols that can list (docs/REMOTE_ASSETS.md §6): the names of the
+// usdcc's own protocols that can list (docs/in-progress/REMOTE_ASSETS.md §6): the names of the
 // stage's environment as roots, and their folders through the transports.
 class RemoteAssetsSource final : public AssetSource {
 public:
@@ -108,7 +108,7 @@ private:
 
     // The credential id of the server that refused listing `uri`: the stack's endpoint the
     // message names ("test: HTTP 401 ..."), or the endpoint an address means. Empty when
-    // no login can be saved for it: none named, or AWS's own (docs/S3_RESOLVER.md §4.2).
+    // no login can be saved for it: none named, or AWS's own (docs/done/S3_RESOLVER.md §4.2).
     static std::string refusedCredential(const std::string& uri, const usdcc::assets::Context& context,
                                          const std::string& message) {
         usdcc::assets::Endpoint refused;

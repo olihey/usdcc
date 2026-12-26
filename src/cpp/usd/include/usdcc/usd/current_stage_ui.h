@@ -13,7 +13,7 @@ namespace usdcc::usd {
 class StageManager;
 class UndoManager;
 
-// Edit > Undo / Redo for the current stage (docs/CURRENT_STAGE.md §3): a
+// Edit > Undo / Redo for the current stage (docs/done/CURRENT_STAGE.md §3): a
 // QUndoGroup whose active stack is the current stage's, following
 // StageManager::currentStageChanged. Its createUndoAction() and
 // createRedoAction() then name the step ("Undo Rename Chair") and are

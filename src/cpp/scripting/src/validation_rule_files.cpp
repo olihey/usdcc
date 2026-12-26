@@ -91,7 +91,7 @@ std::vector<std::filesystem::path> ValidationRuleFiles::defaultFolders() {
     for (const QString& folder : more) {
         if (!folder.trimmed().isEmpty()) folders.push_back(toPath(folder.trimmed()));
     }
-    // The studio configs' (docs/STUDIO_CONFIG.md §7).
+    // The studio configs' (docs/done/STUDIO_CONFIG.md §7).
     for (const usdcc::assets::StudioFolder& folder : usdcc::assets::studio().validationFolders) {
         if (std::find(folders.begin(), folders.end(), folder.folder) == folders.end()) folders.push_back(folder.folder);
     }

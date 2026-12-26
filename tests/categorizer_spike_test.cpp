@@ -1,4 +1,4 @@
-// Spike for docs/ATTRIBUTE_EDITOR.md §5 rules 3 and 4: can the attribute
+// Spike for docs/done/ATTRIBUTE_EDITOR.md §5 rules 3 and 4: can the attribute
 // editor tell, from USD's schema registry alone, which schema "owns" each
 // property of a prim? Applied API schemas first (FindAppliedAPIPrimDefinition),
 // then the typed schema's TfType ancestry from the most basic schema up
