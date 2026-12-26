@@ -53,7 +53,8 @@ RenderDisplay viewportRenderDisplay(const usdcc::usd::StageRefPtr& stage) {
 RenderJobPtr submitRender(const usdcc::usd::StageRefPtr& stage, const PXR_NS::SdfPath& settings, bool animation,
                           QWidget* parent, std::string* error, const std::string& rendererOverride,
                           const PXR_NS::SdfPath& pass) {
-    // Validation/beforeRender (docs/VALIDATION.md §3.3): only where there's someone to ask.
+    // Validation/beforeRender (docs/in-progress/VALIDATION.md §3.3): only where there's someone to
+    // ask.
     if (parent && !usdcc::usd::validation::confirmValidated(stage, usdcc::usd::validation::Gate::Render, parent)) {
         if (error) *error = "Not rendered, for the stage's validation errors.";
         return nullptr;

@@ -27,7 +27,7 @@ namespace usdcc::usd {
 class HydraViewportWindow;
 class ShadingPreviewStage;
 
-// The settings of the preview (docs/MATERIAL_EDITOR.md §7.3, §7.4).
+// The settings of the preview (docs/done/MATERIAL_EDITOR.md §7.3, §7.4).
 inline constexpr const char* kPreviewShapeFoldersKey = "Materials/previewShapePaths";
 inline constexpr const char* kPreviewHdriFoldersKey = "Materials/previewHdriPaths";
 inline constexpr const char* kPreviewShapeKey = "Materials/previewShape";
@@ -42,9 +42,10 @@ USDCC_USD_UI_API QString shippedPreviewFolder();
 USDCC_USD_UI_API QStringList previewShapeFolders();
 USDCC_USD_UI_API QStringList previewHdriFolders();
 
-// The Material Editor's preview (docs/MATERIAL_EDITOR.md §7.2–§7.6, §7.9, §7.10): a material, or
-// one node's output, on a shape or a prim of the scene under an HDRI, rendered by the renderer of the viewport showing the same
-// stage. Above it: pause/play, and a menu of what's shown, the shape, the HDRI and Reset View.
+// The Material Editor's preview (docs/done/MATERIAL_EDITOR.md §7.2–§7.6, §7.9, §7.10): a material,
+// or one node's output, on a shape or a prim of the scene under an HDRI, rendered by the renderer
+// of the viewport showing the same stage. Above it: pause/play, and a menu of what's shown, the
+// shape, the HDRI and Reset View.
 class USDCC_USD_UI_API ShadingPreviewWidget : public QWidget {
     Q_OBJECT
 

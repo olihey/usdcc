@@ -1,4 +1,4 @@
-// Commands on an asset path (docs/ASSET_PATH_ACTIONS.md §5): the registry (replacing in place,
+// Commands on an asset path (docs/done/ASSET_PATH_ACTIONS.md §5): the registry (replacing in place,
 // schemes, applies, disabled, a plugin's mistake), running one, and the contexts of the places
 // that show a path, with their sites.
 #include "test_harness.h"
@@ -175,7 +175,7 @@ USDCC_TEST(asset_path_actions_run) {
     CHECK(!usdcc::usd::runAssetPathAction("leaves", context) && !actions.find("leaves"), "one that removes itself");
 }
 
-// Several paths at once (several Dependencies rows, docs/ASSET_PATH_ACTIONS.md §5.2): the
+// Several paths at once (several Dependencies rows, docs/done/ASSET_PATH_ACTIONS.md §5.2): the
 // commands every one has, greyed with the file that can't; run_many once, else run on each.
 USDCC_TEST(asset_path_actions_many) {
     const Clean clean;

@@ -1,4 +1,4 @@
-// The Qt side of the preferences (docs/SETTINGS.md): the usdcc.ini backend,
+// The Qt side of the preferences (docs/done/SETTINGS.md): the usdcc.ini backend,
 // the accent color reaching the stylesheets and palette, the Settings
 // dialog's pages and editors, and the tool shortcuts — including real key
 // presses through the window system, where a text field must keep its
@@ -587,7 +587,7 @@ USDCC_TEST(settings_tool_shortcuts) {
     CHECK(toolSet->activeId() == "move", "and T still picks Move after the rail was rebuilt");
 }
 
-// A setting a studio config locks (docs/STUDIO_CONFIG.md §5): its row is off, says whose it
+// A setting a studio config locks (docs/done/STUDIO_CONFIG.md §5): its row is off, says whose it
 // is with that config's own line and link, and Reset leaves it alone.
 USDCC_TEST(settings_dialog_locked_rows) {
     TestSettings testSettings;

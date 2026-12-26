@@ -40,7 +40,7 @@ public:
     // Cancels any work the panel is busy with (beginBusy()'s onCancel).
     ~DockPanel() override;
 
-    // "I'm working on something" (docs/PANEL_BUSY.md §3): while the returned handle lives,
+    // "I'm working on something" (docs/done/PANEL_BUSY.md §3): while the returned handle lives,
     // the panel is busy. After options.showAfterMs it dims, the whole panel, toolbar included,
     // and a card shows `text`, a progress bar, the handle's detail, the time so far and, with
     // options.onCancel, Cancel (Esc too). The panel takes no input meanwhile; its tab stays
@@ -95,7 +95,7 @@ public Q_SLOTS:
 
 public:
     // What a session keeps of the panel besides its type, stage and place
-    // (docs/SESSIONS.md §2.4): the camera, the expanded rows, ... Empty by default,
+    // (docs/done/SESSIONS.md §2.4): the camera, the expanded rows, ... Empty by default,
     // and then the panel comes back as it starts. restoreSessionState() gets what
     // saveSessionState() returned, after the panel has its stage and the layout is
     // restored; it skips what no longer fits (a prim that's gone).

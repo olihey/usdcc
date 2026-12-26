@@ -1,6 +1,6 @@
 #pragma once
 
-// A collider's volume and inertia at unit density (docs/PHYSICS.md §5.1): what
+// A collider's volume and inertia at unit density (docs/done/PHYSICS.md §5.1): what
 // UsdPhysicsRigidBodyAPI::ComputeMassProperties() asks of each collider, so that a body's
 // mass follows the schema's precedence (explicit mass, then density, then the material's,
 // then 1000 kg/m³) and not a solver's own. Closed form for the primitives; summed signed

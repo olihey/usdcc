@@ -16,7 +16,7 @@ namespace usdcc::usd {
 class StageManager;
 
 // The files last opened as stages, for File > Open Recent. How many is a
-// preference (docs/SETTINGS.md); the list itself is UI state, in usdcc.ini.
+// preference (docs/done/SETTINGS.md); the list itself is UI state, in usdcc.ini.
 
 // The setting saying how many to keep.
 inline constexpr const char* kRecentFilesCountKey = "Files/recentFilesCount";

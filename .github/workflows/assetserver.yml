@@ -1,7 +1,8 @@
-# The asset server (docs/ASSET_SERVER.md, src/usdcc_assetserver): Ruff, then its tests against
-# an S3 store in memory and against RustFS in a container, and the server run as a process and
-# asked with curl, to read and to save; its page, in a browser (docs/ASSET_SERVER_WEB.md); its
-# wheel, as a release builds it; and its compose file, brought up. Not a required check, as it only runs when the package changes.
+# The asset server (docs/in-progress/ASSET_SERVER.md, src/usdcc_assetserver): Ruff, then its tests
+# against an S3 store in memory and against RustFS in a container, and the server run as a process
+# and asked with curl, to read and to save; its page, in a browser (docs/done/ASSET_SERVER_WEB.md);
+# its wheel, as a release builds it; and its compose file, brought up. Not a required check, as it
+# only runs when the package changes.
 name: Asset server
 
 on:
@@ -13,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       time_keys:
-        description: Also time a folder of 100,000 files (docs/ASSET_SERVER.md §5.3). Some minutes
+        description: Also time a folder of 100,000 files (docs/in-progress/ASSET_SERVER.md §5.3). Some minutes
         type: boolean
         default: false
 
@@ -102,8 +103,8 @@ jobs:
           usdcc-assetserver setup --store http://127.0.0.1:9000 --library ci-show
 
       - name: The server as a process, asked with curl
-        # What docs/ASSET_SERVER_IMPLEMENTATION.md §5.2 is done by: curl with a token lists a
-        # folder, follows /files to the store, and sees a file put there a second ago.
+        # What docs/in-progress/ASSET_SERVER_IMPLEMENTATION.md §5.2 is done by: curl with a token
+        # lists a folder, follows /files to the store, and sees a file put there a second ago.
         env:
           USDCC_ASSETSERVER_STORE_ACCESS_KEY: ${{ env.STORE_ACCESS_KEY }}
           USDCC_ASSETSERVER_STORE_SECRET_KEY: ${{ env.STORE_SECRET_KEY }}
@@ -138,8 +139,9 @@ jobs:
           # And without a token there's nothing.
           test "$(curl -s -o /dev/null -w '%{http_code}' "$library/tree")" = 401
 
-          # A save through the server (docs/ASSET_SERVER_IMPLEMENTATION.md §6.1): ask, then send
-          # the bytes to the store with the URL and the headers that were answered, and no login.
+          # A save through the server (docs/in-progress/ASSET_SERVER_IMPLEMENTATION.md §6.1): ask,
+          # then send the bytes to the store with the URL and the headers that were answered, and no
+          # login.
           saver="$(usdcc-assetserver users add saver --state "$state" --library ci-show --may read,write)"
           echo "::add-mask::$saver"
           status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }

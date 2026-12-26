@@ -3,11 +3,11 @@
 A guide for whoever sets up and looks after a studio's asset server: from an empty machine to
 artists opening and saving stages through `usdcc://` paths, and what to do after that.
 
-- **The design** is [ASSET_SERVER.md](../ASSET_SERVER.md), and every command, option and API call
+- **The design** is [ASSET_SERVER.md](../in-progress/ASSET_SERVER.md), and every command, option and API call
   is in the package's [README](../../src/usdcc_assetserver/README.md). This page is the order to
   do things in, and why.
 - **It's being built.** Reading, saving, revisions, labels and the server's web page work.
-  Metadata, search and the change feed come later ([ASSET_SERVER.md](../ASSET_SERVER.md) §15).
+  Metadata, search and the change feed come later ([ASSET_SERVER.md](../in-progress/ASSET_SERVER.md) §15).
 - **What was run for this guide, and what wasn't,** is in [§12](#12-what-was-tried).
 
 Contents:
@@ -61,7 +61,7 @@ Two programs, and both must be reachable from the artists' machines:
 | Or Python 3.13 or newer, and an S3 store | For [§4](#4-a-studio-setup-step-by-step). [uv](https://docs.astral.sh/uv/) brings a Python when the system's is older |
 | The server's wheel, from a release | `usdcc_assetserver-<version>-py3-none-any.whl`, with every release from 26.12.4 on (below) |
 | Two addresses the artists' machines reach | The server's and the store's: [§5](#5-addresses-and-https) |
-| usdcc with the `usdcc` protocol | Release 26.12.4 or newer. In a build from source the plugin is in unless `USDCC_BUILD_ASSETSERVER` was turned off ([BUILD_OPTIONS.md](../BUILD_OPTIONS.md)) |
+| usdcc with the `usdcc` protocol | Release 26.12.4 or newer. In a build from source the plugin is in unless `USDCC_BUILD_ASSETSERVER` was turned off ([BUILD_OPTIONS.md](../in-progress/BUILD_OPTIONS.md)) |
 
 - **The wheel** is among the files of a release on
   [the releases page](https://github.com/olihey/usdcc/releases), and installs from its URL with
@@ -217,7 +217,7 @@ run it.
 
 ### 4.2 Start the store
 
-Any S3 store that does what [ASSET_SERVER.md](../ASSET_SERVER.md) §4.1 lists. For RustFS, these
+Any S3 store that does what [ASSET_SERVER.md](../in-progress/ASSET_SERVER.md) §4.1 lists. For RustFS, these
 variables are what make it report its changes to the server. Put them in a file,
 `/etc/usdcc-assetserver/store.env`, that only root reads (`chmod 600`):
 
@@ -562,13 +562,13 @@ usdcc's configuration folder, or the file `USDCC_ASSETS_CONFIG` names:
 - **The token for it** can come from a variable where there's no keyring, as on a render farm:
   `USDCC_ASSETS_ASSETS_TOKEN`, which is `USDCC_ASSETS_<the credential's id in capitals>_TOKEN`.
 - **For every seat at once,** a studio config names such a file
-  ([STUDIO_CONFIG.md](../STUDIO_CONFIG.md)). Each artist still logs in with a token of their
+  ([STUDIO_CONFIG.md](../done/STUDIO_CONFIG.md)). Each artist still logs in with a token of their
   own.
 - **Environments** are for when one name should mean several servers, a test library stacked
-  over the production one say ([REMOTE_ASSETS.md](../REMOTE_ASSETS.md) §4). One library needs
+  over the production one say ([REMOTE_ASSETS.md](../in-progress/REMOTE_ASSETS.md) §4). One library needs
   none.
 - **Two servers for one library** (a mirror) and working offline from the cache are the same as
-  for the other protocols ([REMOTE_ASSETS.md](../REMOTE_ASSETS.md) §5, §7).
+  for the other protocols ([REMOTE_ASSETS.md](../in-progress/REMOTE_ASSETS.md) §5, §7).
 
 ## 8. Working with a library
 

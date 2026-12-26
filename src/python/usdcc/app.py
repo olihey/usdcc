@@ -1,12 +1,12 @@
-"""usdcc.app: the running usdcc application (docs/SCRIPTING.md section 4.1).
+"""usdcc.app: the running usdcc application (docs/done/SCRIPTING.md section 4.1).
 
 ``is_embedded()`` tells whether this python runs inside usdcc. Inside it,
 ``stage_manager()`` and ``undo_manager()`` are the app's own objects; most
 scripts use the friendlier usdcc.usd functions instead. With PySide6,
 ``main_window()`` is the window, ``add_side_panel()`` docks a side panel made
 in Python, and ``register_view_panel()`` adds a view panel type
-(docs/SCRIPTING.md section 8). ``add_menu_action()``, ``add_prim_menu_action()``, ``add_viewport_menu_action()``
-and ``connect()`` are how plugins add to the app (docs/PLUGINS.md).
+(docs/done/SCRIPTING.md section 8). ``add_menu_action()``, ``add_prim_menu_action()``, ``add_viewport_menu_action()``
+and ``connect()`` are how plugins add to the app (docs/done/PLUGINS.md).
 ``active_viewport_camera()`` is what the viewport looks through;
 ``viewports()`` and ``active_viewport()`` give ``Viewport``s, whose renderer and
 renderer settings a script can read and change. ``version()`` is usdcc's version.
@@ -53,8 +53,8 @@ def version() -> str:
 
 
 def build_features() -> list[tuple[str, str, bool, list[str]]]:
-    """The features a build may leave out (docs/BUILD_OPTIONS.md), as this one was built:
-    a list of (name, label, included, plugin ids), such as
+    """The features a build may leave out (docs/in-progress/BUILD_OPTIONS.md), as this one was
+    built: a list of (name, label, included, plugin ids), such as
     ("VIEWPORT_BROADCAST", "Viewport Broadcast", True, ["org.usdcc.viewport-broadcast"]).
     A feature that's not included isn't there at all: its plugins are refused from any folder."""
     return [(name, label, included, list(plugins)) for name, label, included, plugins in _app().build_features()]
@@ -131,7 +131,7 @@ def _remove_side_panel(panel):
 def register_view_panel(id: str, name: str, cls: type[ViewPanel] | type[RenderViewPanel]) -> None:
     """Makes ``cls`` a view panel type named ``name`` (as the Stages menu shows
     it) with the stable ``id``. ``cls`` is a ``usdcc.ui.ViewPanel`` subclass, or a
-    ``usdcc.ui.RenderViewPanel`` subclass for a renderer (docs/RENDER_VIEW_PANEL.md).
+    ``usdcc.ui.RenderViewPanel`` subclass for a renderer (docs/done/RENDER_VIEW_PANEL.md).
 
     Registering an id again replaces that type, so re-running the script that
     registers it picks up changes; panels already open keep their old class.
@@ -377,7 +377,7 @@ class Viewport:
     """An open viewport (``viewports()``, ``active_viewport()``). Once it's closed, every call
     but ``is_open()`` raises ValueError.
 
-    Its renderer's own settings (docs/VIEWPORT_DISPLAY.md section 7): a viewport uses the
+    Its renderer's own settings (docs/done/VIEWPORT_DISPLAY.md section 7): a viewport uses the
     app-wide defaults on Settings > Renderers, except for what it overrides, per renderer, as
     its Renderer Settings dialog does. Calls about settings take ``renderer=None``, the
     viewport's own renderer, or a renderer's id to work on one it isn't using (its overrides
@@ -422,7 +422,7 @@ class Viewport:
     @property
     def camera(self) -> str | None:
         """The path of the stage camera (a UsdGeom.Camera) it looks through, as a string, or
-        None for its own camera (docs/VIEWPORT_CAMERA.md). Setting a path looks through that
+        None for its own camera (docs/done/VIEWPORT_CAMERA.md). Setting a path looks through that
         camera, as its Camera menu does; None goes back to its own camera, where it was.
         ValueError for a path that isn't a camera of its stage. Navigating in the viewport
         leaves the stage camera, which stays where it is."""
@@ -436,7 +436,7 @@ class Viewport:
         """Writes the viewport's picture at each frame from `start` to `end` (the
         stage's playback range by default), `step` apart, to `pattern`: "####" (or
         "<frame>", "$F4") is the frame number, else it goes before the extension;
-        PNG, JPEG or TIFF by the extension (docs/ANIMATION.md phase 5). Each frame
+        PNG, JPEG or TIFF by the extension (docs/done/ANIMATION.md phase 5). Each frame
         is taken once the renderer has converged. The viewport must be on screen.
         Returns the files written; raises RuntimeError when it stops."""
         if start is None or end is None:
@@ -463,7 +463,7 @@ class Viewport:
         return _app().viewport_renderer(self._id)
 
     def primvar_coloring(self) -> dict[str, Any]:
-        """What its geometry is coloured by (docs/PRIMVAR_VIEWER.md section 17): a dict of
+        """What its geometry is coloured by (docs/done/PRIMVAR_VIEWER.md section 17): a dict of
         ``primvar`` ("" for nothing), ``colorizer`` ("" for the one for its type), ``range``
         (low, high) or None for the stage's, ``component`` (-1 for a vector's length) and
         ``lit``."""
@@ -479,8 +479,8 @@ class Viewport:
                                              int(component), bool(lit))
 
     def primvar_visualizations(self) -> dict[str, Any]:
-        """What it draws as lines (docs/PRIMVAR_VISUALIZERS.md section 9): a dict of ``shown``, a
-        list of dicts with ``subject``, ``visualizer``, ``length``, ``scale_by_value``, ``xray``
+        """What it draws as lines (docs/done/PRIMVAR_VISUALIZERS.md section 9): a dict of ``shown``,
+        a list of dicts with ``subject``, ``visualizer``, ``length``, ``scale_by_value``, ``xray``
         and ``mark_flipped``, and ``all_prims`` (every prim that has the subject, rather than the
         selected ones and those under them)."""
         return dict(_app().viewport_primvar_visualizations(self._id))
@@ -498,9 +498,9 @@ class Viewport:
             bool(all_prims))
 
     def display_overrides(self) -> dict[str, Any]:
-        """Its display options that differ from Settings > Viewport's (docs/VIEWPORT_DISPLAY.md), as
-        a session keeps them: only those it overrides, e.g. ``{"domeLightTextures": False,
-        "complexity": "high"}``."""
+        """Its display options that differ from Settings > Viewport's
+        (docs/done/VIEWPORT_DISPLAY.md), as a session keeps them: only those it overrides, e.g.
+        ``{"domeLightTextures": False, "complexity": "high"}``."""
         return json.loads(_app().viewport_display_overrides(self._id))
 
     def set_display_overrides(self, overrides: dict[str, Any]) -> None:
@@ -655,7 +655,7 @@ def is_simulating() -> bool:
 
 
 def set_simulating(on: bool) -> None:
-    """Turns the timeline's Simulate on or off (docs/PHYSICS.md): with it on, playing
+    """Turns the timeline's Simulate on or off (docs/done/PHYSICS.md): with it on, playing
     past the cached frames solves the next ones first. ``usdcc.physics`` solves
     without playing."""
     _app().set_simulating(bool(on))
@@ -663,15 +663,15 @@ def set_simulating(on: bool) -> None:
 
 def reload_plugin(id: str) -> None:
     """Reloads a plugin, once what's running now has finished, so a plugin's own menu
-    action can ask for it (docs/PLUGIN_DEV.md). The Plugins panel shows how it went."""
+    action can ask for it (docs/done/PLUGIN_DEV.md). The Plugins panel shows how it went."""
     _app().reload_plugin(id)
 
 
-# --- Sessions (docs/SESSIONS.md) ----------------------------------------------
+# --- Sessions (docs/done/SESSIONS.md) -----------------------------------------
 
 
 def workspaces() -> list[dict[str, Any]]:
-    """The workspaces (docs/WORKSPACES.md), in menu order: a dict each with ``id``,
+    """The workspaces (docs/done/WORKSPACES.md), in menu order: a dict each with ``id``,
     ``name``, ``group``, ``description``, ``file``, ``source`` (the folder's label) and
     ``missing`` (panel types it names that aren't loaded)."""
     return list(_app().workspaces())

@@ -1,4 +1,4 @@
-// The Outliner's prim icons (docs/PRIM_ICONS.md): every concrete prim type
+// The Outliner's prim icons (docs/done/PRIM_ICONS.md): every concrete prim type
 // OpenUSD ships has an icon of its own that renders, typeless prims, classes
 // and overs get theirs, and the active toggle (an eye) sits at the row's right edge
 // (OutlinerItemDelegate), where a click toggles it. Runs in usdcc_ui_tests

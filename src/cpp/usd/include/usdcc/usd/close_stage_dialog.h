@@ -31,7 +31,7 @@ bool closeStageInteractively(StageManager* stageManager, const StageRefPtr& stag
 // staying open (none when all close). False if the user cancelled.
 bool closeStagesInteractively(StageManager* stageManager, const std::vector<StageRefPtr>& stages, QWidget* dialogParent);
 
-// Before `closing` stages close (docs/LAYER_EDITOR.md §5): if they use file
+// Before `closing` stages close (docs/done/LAYER_EDITOR.md §5): if they use file
 // layers with unsaved changes that no other open stage of `stageManager`
 // still uses, lists them and asks Save All, Discard or Cancel. True to go
 // on closing (nothing unsaved, everything saved, or Discard); false for

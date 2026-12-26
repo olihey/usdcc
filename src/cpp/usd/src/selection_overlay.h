@@ -1,6 +1,6 @@
 #pragma once
 
-// The Outline and Wireframe selection styles (docs/VIEWPORT_SELECTION.md §3): a second,
+// The Outline and Wireframe selection styles (docs/done/VIEWPORT_SELECTION.md §3): a second,
 // Storm-only Hydra engine draws the selection into a framebuffer of its own, and two
 // shader passes turn that into lines over the viewport's frame. Private to
 // HydraViewportWindow, which owns one per window while a line style is in use.

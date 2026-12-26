@@ -1,5 +1,5 @@
 """The index kept equal to the store: by the store's events, and by a scan
-(docs/ASSET_SERVER.md §8.1), on the S3 store in memory."""
+(docs/in-progress/ASSET_SERVER.md §8.1), on the S3 store in memory."""
 
 from __future__ import annotations
 

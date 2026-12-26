@@ -1,4 +1,4 @@
-// The viewport's ground grid as lines (docs/VIEWPORT_GRID.md): where they go, which are
+// The viewport's ground grid as lines (docs/done/VIEWPORT_GRID.md): where they go, which are
 // the axes and the major lines, the Z-up ground, and a step too fine for the size.
 #include "test_harness.h"
 

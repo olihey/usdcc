@@ -1,5 +1,5 @@
 """Writes test_data/formats/two_materials.fbx, an ASCII FBX 7.4 cube for the FBX tests
-(docs/MESH_IMPORT.md §8.1): Z-up in centimetres, as 3ds Max writes it, one node moved up,
+(docs/in-progress/MESH_IMPORT.md §8.1): Z-up in centimetres, as 3ds Max writes it, one node moved up,
 two Phong materials on three faces each. "Checker" has checker.png, the file beside it, as
 its diffuse texture; "Painted" has an image embedded in the FBX, painted.png, which exists
 nowhere else. Standard library only:

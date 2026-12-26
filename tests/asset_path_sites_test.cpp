@@ -1,4 +1,4 @@
-// Where an asset path is written, and rewriting it there (docs/ASSET_PATH_ACTIONS.md §5.6):
+// Where an asset path is written, and rewriting it there (docs/done/ASSET_PATH_ACTIONS.md §5.6):
 // every kind of site is found, a rewrite keeps the entry's place, part, prim path and offset,
 // and what isn't one of the stage's own layers is refused with a reason.
 #include "test_harness.h"

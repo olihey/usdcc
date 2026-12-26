@@ -1,4 +1,4 @@
-"""usdcc.usd: the app's stages, selection and undo history (docs/SCRIPTING.md section 4).
+"""usdcc.usd: the app's stages, selection and undo history (docs/done/SCRIPTING.md section 4).
 
 Inside usdcc, this works on the running app: stages come back as pxr
 ``Usd.Stage`` objects, so a script uses OpenUSD's own Python API on them, and
@@ -164,7 +164,7 @@ def import_asset(
     existing: str = "keep_both",
 ) -> dict[str, Any]:
     """Brings a glTF, OBJ, PLY, STL or USD file into `stage` (default: the current
-    stage), like File > Import... (docs/MESH_IMPORT.md section 10), as one undo step.
+    stage), like File > Import... (docs/in-progress/MESH_IMPORT.md section 10), as one undo step.
 
     `parent` is where the new prim goes; by default the one selected prim, else the
     stage's default prim, else the root. `mode` is "convert" (write .usdc and its
@@ -214,7 +214,7 @@ def package_stage(
 ) -> dict[str, Any]:
     """Writes `stage` (default: the current stage) and every file it uses into the folder
     `destination`, on disk or on a server ("webdav://nas/deliveries/sh010"), like
-    File > Package Stage... (docs/STAGE_PACKAGE.md). Unsaved edits are packaged as they
+    File > Package Stage... (docs/done/STAGE_PACKAGE.md). Unsaved edits are packaged as they
     are in memory.
 
     `container` is "folder", "zip" or "usdz"; left out, a `destination` ending in
@@ -278,7 +278,7 @@ def _attribute_on_stage(attribute, stage):
 
 def set_key(attribute: Usd.Attribute | Sdf.Path | str, time: float | None = None, stage: Usd.Stage | None = None) -> bool:
     """Sets a key on `attribute` (a Usd.Attribute, or an attribute path on `stage`) at
-    `time` (default: the time shown), with the value it has there (docs/ANIMATION.md
+    `time` (default: the time shown), with the value it has there (docs/done/ANIMATION.md
     phase 2). Animation from a weaker layer is copied into the edit target first. True
     if it set one."""
     usd_stage, path = _attribute_on_stage(attribute, stage)
@@ -375,7 +375,7 @@ def set_edit_target(layer: Sdf.Layer | str, stage: Usd.Stage | None = None) -> N
 
 
 def set_relationship_targets(relationship: str, types: Iterable[str] = (), schemas: Iterable[str] = (), severity: str = "block", single: bool = False, reason: str = "") -> None:
-    """Says what a relationship expects to target (docs/RELATIONSHIPS.md), for the
+    """Says what a relationship expects to target (docs/done/RELATIONSHIPS.md), for the
     Attribute Editor's target dialog. USD doesn't record it, so this is how a plugin
     adds its own. `relationship` is a name, with at most one * for any text; a rule
     for the same one is replaced, so a script can run again, and a built-in rule can
@@ -404,7 +404,7 @@ def relationship_target_rules() -> list[dict[str, Any]]:
 
 
 def set_create_entry(type: str, category: str = "Plugins", group: int = 0, order: int = 1000) -> None:
-    """Says where the Create menu lists a prim type (docs/CREATE_MENU.md), which a type
+    """Says where the Create menu lists a prim type (docs/done/CREATE_MENU.md), which a type
     with no entry finds in Plugins. An entry for the same type is replaced, so a script
     can run again, and a built-in one can be overridden. A new `category` becomes a
     submenu; `group`s in it are separated by a line, `order` sorts within one, then
@@ -434,7 +434,7 @@ def create_entries() -> list[dict[str, Any]]:
 
 def schemas() -> list[dict[str, Any]]:
     """Every schema USD has registered (dicts, by name), as the Schemas panel shows
-    them (docs/SCHEMAS.md §4): its kind ("Prim type", "API", ...), plugin, whether
+    them (docs/done/SCHEMAS.md §4): its kind ("Prim type", "API", ...), plugin, whether
     it's codeless, what it inherits, its built-in and auto-applied APIs, and its
     properties, each with type, fallback, allowed tokens, documentation and the
     schema that declares it."""
@@ -494,8 +494,8 @@ def diff_stages(
     root: Sdf.Path | str | None = None,
 ) -> list[dict[str, Any]]:
     """What is different between two stages, as the Stage Diff panel and ``usdcc_node diff``
-    find it (docs/STAGE_DIFF.md): one dict per change, as ``usdcc_node diff --json`` writes
-    it without its "event"::
+    find it (docs/in-progress/STAGE_DIFF.md): one dict per change, as ``usdcc_node diff --json``
+    writes it without its "event"::
 
         {"change": "changed", "path": "/World/Cube.size", "field": "default",
          "type": "double", "old": "1", "new": "2"}

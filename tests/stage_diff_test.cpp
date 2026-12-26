@@ -1,5 +1,5 @@
-// Stage Diff (docs/STAGE_DIFF.md phase 1): what StageDiff finds between two stages, and the
-// text and JSON lines it's written as.
+// Stage Diff (docs/in-progress/STAGE_DIFF.md phase 1): what StageDiff finds between two stages, and
+// the text and JSON lines it's written as.
 #include "test_harness.h"
 
 #include "usdcc/usd/stage_diff.h"

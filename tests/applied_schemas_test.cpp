@@ -1,5 +1,5 @@
 // appliedSchemas(), schemaCatalog() and orphanedProperties()
-// (docs/APPLIED_SCHEMAS.md): built-in, nested and unregistered schemas; the
+// (docs/done/APPLIED_SCHEMAS.md): built-in, nested and unregistered schemas; the
 // categories; what a removal leaves behind, with a shared property, instances
 // and another layer.
 #include "test_harness.h"

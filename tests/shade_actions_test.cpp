@@ -1,4 +1,4 @@
-// The Material Editor's edits (docs/MATERIAL_EDITOR.md §4): each is one undo step, and what a
+// The Material Editor's edits (docs/done/MATERIAL_EDITOR.md §4): each is one undo step, and what a
 // renderer reads comes out the same after a group and an ungroup.
 #include "test_harness.h"
 
@@ -161,7 +161,8 @@ USDCC_TEST(shade_actions_create_authors_only_its_id_and_position) {
     CHECK(!f.usd()->GetPrimAtPath(path), "undo takes it away");
 }
 
-// An MDL node names its module and definition, and has no info:id (docs/MATERIAL_EDITOR.md §3.5).
+// An MDL node names its module and definition, and has no info:id
+// (docs/done/MATERIAL_EDITOR.md §3.5).
 USDCC_TEST(shade_actions_create_mdl_authors_its_source_asset) {
     MdlCatalog& mdl = MdlCatalog::instance();
     mdl.setSearchPaths({std::string(USDCC_TEST_DATA_DIR) + "/mdl"});
@@ -197,7 +198,7 @@ USDCC_TEST(shade_actions_create_mdl_authors_its_source_asset) {
 }
 
 // "Add Surface" for MDL: a material whose outputs:out feeds all three of the Material's
-// mdl terminals, in one undo step, as Omniverse's files are (docs/MATERIAL_EDITOR.md §3.5).
+// mdl terminals, in one undo step, as Omniverse's files are (docs/done/MATERIAL_EDITOR.md §3.5).
 USDCC_TEST(shade_actions_add_mdl_surface) {
     MdlCatalog& mdl = MdlCatalog::instance();
     mdl.setSearchPaths({std::string(USDCC_TEST_DATA_DIR) + "/mdl"});
@@ -245,7 +246,7 @@ USDCC_TEST(shade_actions_add_cycles_surface_only_to_surface) {
 
 // "./x.mdl" is the layer's, even where a search folder has an x.mdl; and a module outside
 // the search folders keeps its own identifiers, and a new node names its file, not the
-// search folder's module of the same name (docs/MATERIAL_EDITOR.md §3.5).
+// search folder's module of the same name (docs/done/MATERIAL_EDITOR.md §3.5).
 USDCC_TEST(shade_actions_mdl_beside_the_layer) {
     MdlCatalog& mdl = MdlCatalog::instance();
     mdl.setSearchPaths({std::string(USDCC_TEST_DATA_DIR) + "/mdl"});
@@ -618,8 +619,9 @@ USDCC_TEST(shake_detector) {
     CHECK(!fired, "nor slowly");
 }
 
-// Where the moonray pack is (docs/MOONRAY.md §7.7), with its nodes as the editor offers them: the
-// ports a drag connects, and the terminal. USDCC_TEST_MOONRAY_SCENE keeps the scene, to render it.
+// Where the moonray pack is (docs/done/MOONRAY.md §7.7), with its nodes as the editor offers them:
+// the ports a drag connects, and the terminal. USDCC_TEST_MOONRAY_SCENE keeps the scene, to render
+// it.
 USDCC_TEST(shade_actions_moonray_network) {
     if (!enableMoonray()) return;
     QFile scene(QStringLiteral(USDCC_TEST_DATA_DIR) + QStringLiteral("/moonray/nodes.usda"));

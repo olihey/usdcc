@@ -217,7 +217,7 @@ struct PythonRuntime::Impl {
 // (and the tests); a plain `python` has no _usdcc_log and usdcc.log does
 // nothing there.
 PYBIND11_EMBEDDED_MODULE(_usdcc_log, m) {
-    m.doc() = "Posts records to the usdcc LogHub (docs/LOGGING.md). Use usdcc.log, not this.";
+    m.doc() = "Posts records to the usdcc LogHub (docs/done/LOGGING.md). Use usdcc.log, not this.";
     m.def(
         "post",
         [](int level, const std::string& source, const std::string& category, const std::string& message,
@@ -234,7 +234,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_log, m) {
             record.line = line;
             record.function = function;
             record.threadName = threadName;
-            // toast: "" (none), "timed" or "sticky" (docs/NOTIFICATIONS.md).
+            // toast: "" (none), "timed" or "sticky" (docs/done/NOTIFICATIONS.md).
             if (toast == "timed" || toast == "sticky") {
                 usdcc::core::ToastRequest request;
                 request.title = toastTitle;

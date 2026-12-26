@@ -12,7 +12,7 @@ namespace usdcc::scripting {
 
 class InUseMarker;
 
-// The optional packs usdcc downloads (docs/USD_PLUGINS.md §10): plugins too large or
+// The optional packs usdcc downloads (docs/in-progress/USD_PLUGINS.md §10): plugins too large or
 // too special to ship, MoonRay and Cycles first. They live in the user's data folder,
 // never in the app's own, one folder per usdcc version, since a pack is built for
 // exactly one:
@@ -95,7 +95,7 @@ public:
     // Not wanted puts the pack among the removed ones, wanted takes it out of them.
     bool setWanted(const std::string& name, bool wanted);
     // The packs the user removed and hasn't installed again: a session saved with one
-    // loads without it, and says nothing (docs/SESSIONS.md §4.3).
+    // loads without it, and says nothing (docs/done/SESSIONS.md §4.3).
     std::vector<std::string> removed() const;
 
     // At the start, before the plugins are scanned. Deletes the packs marked removed

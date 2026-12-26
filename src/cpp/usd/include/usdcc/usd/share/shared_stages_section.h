@@ -1,7 +1,7 @@
 #pragma once
 
 // The Peers panel's section for the stages shared in the room on show
-// (docs/SHARED_STAGE.md): what is shared and by whom, and Share Current Stage, Open,
+// (docs/done/SHARED_STAGE.md): what is shared and by whom, and Share Current Stage, Open,
 // Leave, Stop Sharing and Who May Edit.
 
 #include "usdcc/core/export.h"

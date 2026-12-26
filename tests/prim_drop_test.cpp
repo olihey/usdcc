@@ -1,9 +1,9 @@
-// Prims dragged from one stage into another (docs/CROSS_STAGE.md §3 to §6): what the keys
-// mean, the copy with its placements, the reference with its placement op and what it
-// needs of its source, the refusals, the move, the menu's entries, Paste Special, and the
-// three places a drag lands: another stage's Outliner, a viewport and the Attribute
-// Editor's Composition section. Runs in usdcc_ui_tests (Qt's offscreen platform), with the
-// model's own calls and the events a drag sends, as Qt's drag runs a loop of its own.
+// Prims dragged from one stage into another (docs/in-progress/CROSS_STAGE.md §3 to §6): what the
+// keys mean, the copy with its placements, the reference with its placement op and what it needs of
+// its source, the refusals, the move, the menu's entries, Paste Special, and the three places a
+// drag lands: another stage's Outliner, a viewport and the Attribute Editor's Composition section.
+// Runs in usdcc_ui_tests (Qt's offscreen platform), with the model's own calls and the events a
+// drag sends, as Qt's drag runs a loop of its own.
 #include "test_harness.h"
 
 #include "usdcc/tools/tool_set.h"

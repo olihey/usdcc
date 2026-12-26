@@ -113,8 +113,8 @@ protected:
                           PXR_NS::UsdTimeCode time = PXR_NS::UsdTimeCode::Default()) const;
 
     // Targeting one specific op (ToolContext::targetOpName, see
-    // docs/ATTRIBUTE_EDITOR.md §7). With no target — or one naming an op that
-    // isn't in the stack — a tool runs in Auto mode, exactly as before: the
+    // docs/done/ATTRIBUTE_EDITOR.md §7). With no target, or one naming an op that
+    // isn't in the stack, a tool runs in Auto mode, exactly as before: the
     // first op of its type, the prim's own frame.
     struct Target {
         PXR_NS::UsdGeomXformOp op = emptyXformOp();  // the targeted op (valid only when `targeted`)
@@ -140,7 +140,7 @@ protected:
 
     // An op's value at `time` as plain numbers / written back from them, whatever its
     // precision (half, float or double). Written through usdcc::usd::anim::setValue(): an
-    // animated op, or any with `autoKey`, gets a key at `time` (docs/ANIMATION.md §4.5).
+    // animated op, or any with `autoKey`, gets a key at `time` (docs/done/ANIMATION.md §4.5).
     static std::vector<double> readOpNumbers(const PXR_NS::UsdGeomXformOp& op, PXR_NS::UsdTimeCode time);
     static bool writeOpNumbers(const PXR_NS::UsdGeomXformOp& op, const std::vector<double>& numbers,
                                PXR_NS::UsdTimeCode time, bool autoKey);

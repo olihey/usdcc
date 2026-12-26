@@ -1,4 +1,4 @@
-// Toast notifications (docs/NOTIFICATIONS.md) in a real MainWindow: stacking
+// Toast notifications (docs/done/NOTIFICATIONS.md) in a real MainWindow: stacking
 // in each corner of the window's content area, sizes from the text, timed and
 // sticky toasts, pausing, repeats, the queue beyond the visible limit,
 // dismissing, following the window, the settings, and log records marked as

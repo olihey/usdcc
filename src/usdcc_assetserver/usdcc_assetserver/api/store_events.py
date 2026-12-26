@@ -1,4 +1,4 @@
-"""What the store posts: every write and delete in a library's bucket (docs/ASSET_SERVER.md §8.1).
+"""What the store posts: every write and delete in a library's bucket (docs/in-progress/ASSET_SERVER.md §8.1).
 
 Not a client's call. It comes with a token of the store's own, set where the store is set up
 and given to the server with --events-token-file.

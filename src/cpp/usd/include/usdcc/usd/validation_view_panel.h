@@ -29,8 +29,8 @@ class StageManager;
 class UndoManager;
 class ValidationModel;
 
-// What OpenUSD's validators say about the stage (docs/VALIDATION.md §8). Run checks all of
-// it, Run on Selection the selected prims and what's under them, in steps on the UI thread
+// What OpenUSD's validators say about the stage (docs/in-progress/VALIDATION.md §8). Run checks all
+// of it, Run on Selection the selected prims and what's under them, in steps on the UI thread
 // behind the panel's busy card, which can cancel it; an edit meanwhile ends it. Findings are
 // grouped by rule, prim or severity, and filtered by severity and text. Selecting a row
 // selects its prim; a double-click on one in a layer shows the layer's text. They stay, dimmed,
@@ -75,8 +75,8 @@ public:
     // The chosen profile's menu: Edit, Duplicate, Delete.
     void populateProfileMenu(QMenu* menu);
 
-    // Writing rules (docs/VALIDATION.md section 5): the app sets them. Without one its entry isn't
-    // there.
+    // Writing rules (docs/in-progress/VALIDATION.md section 5): the app sets them. Without one its
+    // entry isn't there.
     struct Hooks {
         std::function<void(QWidget* parent)> newRule;
         std::function<void(const QString& file)> editRule;

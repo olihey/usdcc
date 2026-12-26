@@ -1,6 +1,6 @@
 #pragma once
 
-// What the Asset Servers editor (docs/REMOTE_ASSETS.md §10.1) does to a configuration,
+// What the Asset Servers editor (docs/in-progress/REMOTE_ASSETS.md §10.1) does to a configuration,
 // without Qt: so the dialog in usdcc_usd stays thin and this is tested on its own. It edits
 // a Config in memory, checks it the way Config::parse() would read it back, and saves it
 // as the file has it (Config::toJson()), noticing a file changed on disk meanwhile.
@@ -43,7 +43,8 @@ public:
     // them. Empty when it can be saved.
     std::vector<std::string> problems() const;
 
-    // Its sources as read (docs/ASSET_SOURCES.md §3), and what they and it make together.
+    // Its sources as read (docs/in-progress/ASSET_SOURCES.md §3), and what they and it make
+    // together.
     const std::vector<LoadedSource>& sources() const { return m_sources; }
     void setSources(std::vector<LoadedSource> sources) { m_sources = std::move(sources); }
     // Reads its sources' files again.

@@ -7,7 +7,7 @@ namespace usdcc::usd::python {
 // Binds usdcc::usd::StageManager into `m`. Shared by the standalone module
 // (usdcc/_usd.pyd) and the app's embedded module (_usdcc_app), so
 // usdcc.usd's API is the same in a plain python and inside the app
-// (docs/SCRIPTING.md §4.1).
+// (docs/done/SCRIPTING.md §4.1).
 //
 // StageManager's stages cross by id: every stage it opens is in
 // UsdUtilsStageCache::Get(), only its integer cache id crosses, and Python

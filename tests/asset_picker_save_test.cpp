@@ -1,5 +1,5 @@
-// The asset picker's save mode (docs/ASSET_PICKER.md §5) and the layer saves and Create Stage
-// that use it, on disk and on WebDAV servers inside this program (assets_test_server.h): TEST
+// The asset picker's save mode (docs/in-progress/ASSET_PICKER.md §5) and the layer saves and Create
+// Stage that use it, on disk and on WebDAV servers inside this program (assets_test_server.h): TEST
 // over PROD, where a save goes to TEST. Runs in usdcc_ui_tests (offscreen), which registers the
 // WebDAV plugin at start (ui_test_main.cpp).
 #include "test_harness.h"

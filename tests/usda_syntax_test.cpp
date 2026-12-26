@@ -1,4 +1,4 @@
-// The USDA tokenizer (docs/USDA_VIEW.md §3): each token kind, strings that
+// The USDA tokenizer (docs/in-progress/USDA_VIEW.md §3): each token kind, strings that
 // hide other syntax, multi-line strings across lines, and lineStates(), which
 // must agree with tokenize() about where they are, and primLines().
 #include "test_harness.h"
@@ -93,7 +93,7 @@ USDCC_TEST(usda_line_states) {
     }
 }
 
-// primLines() (docs/USDA_VIEW.md §6): nested prims, metadata dictionaries and
+// primLines() (docs/in-progress/USDA_VIEW.md §6): nested prims, metadata dictionaries and
 // time samples that aren't prims, braces in strings and comments, and prims
 // in variants listed without the variant selection.
 USDCC_TEST(usda_prim_lines) {

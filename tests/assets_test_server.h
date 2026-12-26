@@ -1,7 +1,7 @@
 #pragma once
 
 // A small HTTP server inside the test program, for the protocols of remote assets
-// (docs/REMOTE_ASSETS.md §14): it listens on 127.0.0.1 at a free port and hands each
+// (docs/in-progress/REMOTE_ASSETS.md §14): it listens on 127.0.0.1 at a free port and hands each
 // request to a function. serveFolder() is that function for a folder on disk, as a
 // web server (GET, HEAD) and as a WebDAV server (PROPFIND), with switches for what
 // real servers do differently or wrong.
@@ -84,7 +84,7 @@ struct FolderServer {
 ServerResponse serveFolder(const FolderServer& folder, const ServerRequest& request);
 
 // An S3 server over a folder, the bucket in the path: /<bucket>/<key>
-// (docs/S3_RESOLVER.md §10). The folder's files are the bucket's keys. A request is
+// (docs/done/S3_RESOLVER.md §10). The folder's files are the bucket's keys. A request is
 // checked as S3 would, short of the signature itself: an Authorization header for the
 // access key and the server's region, x-amz-content-sha256, and the key escaped as the
 // signature needs it (every byte but A-Z a-z 0-9 - . _ ~ and '/').
@@ -104,7 +104,7 @@ struct S3Server {
 
 ServerResponse serveS3(S3Server& server, const ServerRequest& request);
 
-// A usdcc asset server over a folder (docs/ASSET_SERVER.md, src/usdcc_assetserver): the
+// A usdcc asset server over a folder (docs/in-progress/ASSET_SERVER.md, src/usdcc_assetserver): the
 // folder is one library. It's two servers, as the real thing is: the API, which wants a
 // token and answers a file with a URL of the store's, and the store, which serves that
 // URL and wants no login. `storeUrl` is where the API's URLs point: the store's TestServer.
@@ -146,7 +146,7 @@ struct AssetServerFake {
     std::mutex mutex;
     std::map<std::string, Before> before;  // by path in the library: what the index still has
 
-    // Revisions (docs/FILE_REVISIONS.md §3): POST /revisions/<file> copies the file to
+    // Revisions (docs/done/FILE_REVISIONS.md §3): POST /revisions/<file> copies the file to
     // `<file>@<n>` unless it's what its last revision was, and a label's `<file>@<label>` is a
     // copy of the revision it's on, so a pinned path reads through /files as any other. Files
     // with a pin in their name aren't listed. POST /revisions/<folder> publishes each file in it.
@@ -156,8 +156,8 @@ struct AssetServerFake {
         std::string by, note;
     };
     std::map<std::string, std::vector<Published>> published;  // by file, the oldest first
-    // Labels (docs/REVISION_LABELS.md §3): only those of the library's list go on a revision, a
-    // unique one on one revision of a file at a time, and `<file>@<label>` is a copy of the
+    // Labels (docs/done/REVISION_LABELS.md §3): only those of the library's list go on a revision,
+    // a unique one on one revision of a file at a time, and `<file>@<label>` is a copy of the
     // newest revision with it. GET and PUT /labels are the list, /tree gives each file's labels
     // and takes ?label=.
     struct Kind {

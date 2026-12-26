@@ -1,5 +1,5 @@
 # debugpy (https://github.com/microsoft/debugpy), which lets VS Code's debugger attach to the
-# Python in usdcc (docs/VSCODE.md §5), bundled at a pinned version so debugging works with
+# Python in usdcc (docs/done/VSCODE.md §5), bundled at a pinned version so debugging works with
 # nothing installed. Downloaded once at configure time from PyPI's wheel for this platform,
 # checked against its SHA-256, and unpacked into build/debugpy (the debugpy package, and its
 # MIT LICENSE and ThirdPartyNotices.txt); tools/deploy.py copies that into the deploy's
@@ -15,6 +15,8 @@
 #
 # Sets:
 #   USDCC_DEBUGPY_DIR   build/debugpy, or empty when it isn't there
+
+include(UsdccDownload)
 
 option(USDCC_BUNDLE_DEBUGPY "Download the pinned debugpy, for debugging Python in usdcc" ON)
 
@@ -47,15 +49,13 @@ if(USDCC_BUNDLE_DEBUGPY)
         string(STRIP "${_usdcc_debugpy_have}" _usdcc_debugpy_have)
     endif()
     if(NOT _usdcc_debugpy_have STREQUAL _usdcc_debugpy_want OR NOT EXISTS "${_usdcc_debugpy_dir}/debugpy/__init__.py")
-        message(STATUS "Downloading debugpy ${USDCC_DEBUGPY_VERSION}")
         file(REMOVE_RECURSE "${_usdcc_debugpy_dir}")
         # A wheel is a zip; the .zip name makes that plain to the extractor.
         set(_usdcc_debugpy_archive "${CMAKE_BINARY_DIR}/debugpy-${USDCC_DEBUGPY_VERSION}.zip")
-        file(DOWNLOAD "${USDCC_DEBUGPY_URL}" "${_usdcc_debugpy_archive}"
-             EXPECTED_HASH SHA256=${USDCC_DEBUGPY_SHA256}
-             STATUS _usdcc_debugpy_status TLS_VERIFY ON)
-        list(GET _usdcc_debugpy_status 0 _usdcc_debugpy_code)
-        if(_usdcc_debugpy_code EQUAL 0)
+        usdcc_download(_usdcc_debugpy_downloaded NAME "debugpy ${USDCC_DEBUGPY_VERSION}"
+            URL "${USDCC_DEBUGPY_URL}" FILE "${_usdcc_debugpy_archive}" SHA256 ${USDCC_DEBUGPY_SHA256}
+            WITHOUT "debugging Python in usdcc will need one among the Python packages.")
+        if(_usdcc_debugpy_downloaded)
             file(ARCHIVE_EXTRACT INPUT "${_usdcc_debugpy_archive}" DESTINATION "${_usdcc_debugpy_dir}")
             # What's only for building it, and for attaching to a process from outside (other
             # programs' processes): 20 of its 28 MB. The attach library of this platform stays,
@@ -81,10 +81,6 @@ if(USDCC_BUNDLE_DEBUGPY)
             file(COPY "${_usdcc_debugpy_dir}/debugpy/ThirdPartyNotices.txt" DESTINATION "${_usdcc_debugpy_dir}")
             file(REMOVE_RECURSE "${_usdcc_debugpy_info}")
             file(WRITE "${_usdcc_debugpy_stamp}" "${_usdcc_debugpy_want}\n")
-        else()
-            list(GET _usdcc_debugpy_status 1 _usdcc_debugpy_error)
-            message(WARNING "Couldn't download debugpy ${USDCC_DEBUGPY_VERSION} (${_usdcc_debugpy_error}); "
-                            "debugging Python in usdcc will need one among the Python packages.")
         endif()
         file(REMOVE "${_usdcc_debugpy_archive}")
     endif()

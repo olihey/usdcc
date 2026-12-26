@@ -1,5 +1,5 @@
-# FBX as a USD file format, through ufbx (docs/MESH_IMPORT.md §8.1): a usdcc plugin with only
-# a usd/ part, as the remote asset protocols are. ufbx (external/ufbx, v0.23.1, MIT or public
+# FBX as a USD file format, through ufbx (docs/in-progress/MESH_IMPORT.md §8.1): a usdcc plugin with
+# only a usd/ part, as the remote asset protocols are. ufbx (external/ufbx, v0.23.1, MIT or public
 # domain) is compiled into it, so it needs no SDK and ships in the standard package, where
 # Adobe's usdfbx can't (it links Autodesk's FBX SDK).
 set(_ufbx "${PROJECT_SOURCE_DIR}/external/ufbx")
@@ -19,7 +19,7 @@ usdcc_add_file_format(usdccFbx
     FORMAT_ID fbx
     EXTENSIONS fbx
     PACKAGE_RESOLVER UsdccFbxPackageResolver
-    SOURCES fbx_file_format.cpp fbx_reader.cpp fbx_reader.h $<TARGET_OBJECTS:usdcc_ufbx>
+    SOURCES src/fbx_file_format.cpp src/fbx_reader.cpp src/fbx_reader.h $<TARGET_OBJECTS:usdcc_ufbx>
     OUTPUT_DIR "${CMAKE_BINARY_DIR}/plugins/fbx")
 target_include_directories(usdccFbx SYSTEM PRIVATE "${_ufbx}")
 # Its licence in the plugin's folder, as Jolt's is in physics_jolt's.

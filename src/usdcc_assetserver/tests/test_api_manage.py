@@ -1,4 +1,4 @@
-"""Users and libraries over the API (docs/ASSET_SERVER_WEB.md §5.4, §5.5): who may, and what's refused."""
+"""Users and libraries over the API (docs/done/ASSET_SERVER_WEB.md §5.4, §5.5): who may, and what's refused."""
 
 from __future__ import annotations
 

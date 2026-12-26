@@ -18,7 +18,7 @@ namespace usdcc::usd {
 
 class StageManager;
 
-// Save Stage As (docs/LAYER_EDITOR.md §5): writes `stage`'s root layer to the
+// Save Stage As (docs/done/LAYER_EDITOR.md §5): writes `stage`'s root layer to the
 // file `path` (layer_actions::saveStageAs()) and goes on in that file, which opens as a
 // stage in `stage`'s place; `stage` closes. Along come:
 //   - what a session keeps of a stage (session_stages): the selection, the edit target
@@ -58,7 +58,7 @@ USDCC_USD_UI_API StageRefPtr saveStageAsInteractively(StageManager& stageManager
 // failed, which a message box says).
 USDCC_USD_UI_API StageRefPtr createStageAsFileInteractively(StageManager& stageManager, QWidget* parent);
 
-// The Save Stage key (docs/LAYER_EDITOR.md §5): a Shortcut setting, Ctrl+S by default.
+// The Save Stage key (docs/done/LAYER_EDITOR.md §5): a Shortcut setting, Ctrl+S by default.
 USDCC_USD_UI_API extern const char* const kSaveStageShortcutKey;
 // Defines that setting and gives `action` its key, application-wide, so it works in
 // floating panels too. Except while the focus widget, or a widget it sits in, has its own

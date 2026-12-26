@@ -74,7 +74,7 @@ USDCC_TEST(orbit_camera_starts_above_the_ground) {
     CHECK(axes.up[1] > 0.0 && !orbitIsUpsideDown(kDefaultOrbitPitch), "the right way up");
 }
 
-// A Z-up stage (docs/WORKSPACES.md §3.5.2): the same camera, turned onto its ground.
+// A Z-up stage (docs/done/WORKSPACES.md §3.5.2): the same camera, turned onto its ground.
 USDCC_TEST(orbit_camera_follows_a_z_up_stage) {
     const GfVec3d target(1, 2, 3);
     for (double pitch = -720.0; pitch <= 720.0; pitch += 7.5) {
@@ -320,7 +320,7 @@ USDCC_TEST(orbit_camera_clipping_follows_the_distance) {
     CHECK(closeTo(closer.nearClip, 0.001) && closeTo(closer.farClip, 10000.0), "closer in, only the near plane");
 }
 
-// The named views (docs/WORKSPACES.md §3.5.2): the eye on the side the table says, for
+// The named views (docs/done/WORKSPACES.md §3.5.2): the eye on the side the table says, for
 // both up axes, and their names both ways.
 USDCC_TEST(orbit_camera_named_views) {
     for (bool zUp : {false, true}) {

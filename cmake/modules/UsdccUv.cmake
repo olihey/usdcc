@@ -1,5 +1,5 @@
 # uv (https://docs.astral.sh/uv/), which installs the Python packages plugins and
-# scripts ask for (docs/PYTHON_PACKAGES.md), bundled at a pinned version.
+# scripts ask for (docs/done/PYTHON_PACKAGES.md), bundled at a pinned version.
 # Downloaded once at configure time from PyPI's wheel for this platform (Windows
 # x64 or arm64, Linux x86_64 or aarch64, macOS arm64), checked against its SHA-256, and unpacked into
 # build/uv (uv[.exe] and its licenses); tools/deploy.py copies that into the
@@ -12,6 +12,8 @@
 #
 # Sets:
 #   USDCC_UV_EXE   build/uv/uv[.exe], or empty when it isn't there
+
+include(UsdccDownload)
 
 option(USDCC_BUNDLE_UV "Download the pinned uv, which installs Python packages" ON)
 
@@ -51,15 +53,13 @@ if(USDCC_UV_URL AND USDCC_BUNDLE_UV)
         string(STRIP "${_usdcc_uv_have}" _usdcc_uv_have)
     endif()
     if(NOT _usdcc_uv_have STREQUAL USDCC_UV_VERSION OR NOT EXISTS "${_usdcc_uv_dir}/${_usdcc_uv_name}")
-        message(STATUS "Downloading uv ${USDCC_UV_VERSION}")
         file(REMOVE_RECURSE "${_usdcc_uv_dir}")
         # A wheel is a zip; the .zip name makes that plain to the extractor.
         set(_usdcc_uv_archive "${CMAKE_BINARY_DIR}/uv-${USDCC_UV_VERSION}.zip")
-        file(DOWNLOAD "${USDCC_UV_URL}" "${_usdcc_uv_archive}"
-             EXPECTED_HASH SHA256=${USDCC_UV_SHA256}
-             STATUS _usdcc_uv_status TLS_VERIFY ON)
-        list(GET _usdcc_uv_status 0 _usdcc_uv_code)
-        if(_usdcc_uv_code EQUAL 0)
+        usdcc_download(_usdcc_uv_downloaded NAME "uv ${USDCC_UV_VERSION}"
+            URL "${USDCC_UV_URL}" FILE "${_usdcc_uv_archive}" SHA256 ${USDCC_UV_SHA256}
+            WITHOUT "installing Python packages will use a uv on PATH, if there is one.")
+        if(_usdcc_uv_downloaded)
             set(_usdcc_uv_unpacked "${CMAKE_BINARY_DIR}/uv-unpacked")
             file(REMOVE_RECURSE "${_usdcc_uv_unpacked}")
             file(ARCHIVE_EXTRACT INPUT "${_usdcc_uv_archive}" DESTINATION "${_usdcc_uv_unpacked}"
@@ -71,10 +71,6 @@ if(USDCC_UV_URL AND USDCC_BUNDLE_UV)
             file(COPY ${_usdcc_uv_licenses} DESTINATION "${_usdcc_uv_dir}")
             file(WRITE "${_usdcc_uv_stamp}" "${USDCC_UV_VERSION}\n")
             file(REMOVE_RECURSE "${_usdcc_uv_unpacked}")
-        else()
-            list(GET _usdcc_uv_status 1 _usdcc_uv_error)
-            message(WARNING "Couldn't download uv ${USDCC_UV_VERSION} (${_usdcc_uv_error}); "
-                            "installing Python packages will use a uv on PATH, if there is one.")
         endif()
         file(REMOVE "${_usdcc_uv_archive}")
     endif()

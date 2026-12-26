@@ -1,5 +1,5 @@
 // src/python/stubs/_usdcc_app.pyi, the types of the module compiled into the app, is what
-// tools/app_stub.py makes of the bindings now (docs/VSCODE.md §4). And setting up a folder
+// tools/app_stub.py makes of the bindings now (docs/done/VSCODE.md §4). And setting up a folder
 // for VS Code.
 #include "python_test_app.h"
 #include "test_harness.h"

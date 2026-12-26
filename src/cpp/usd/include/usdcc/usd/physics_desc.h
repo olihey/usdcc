@@ -1,7 +1,7 @@
 #pragma once
 
 // A stage's UsdPhysics content as plain, owned data in metres, kilograms and seconds
-// (docs/PHYSICS.md §5.1): what a physics backend is handed. OpenUSD's parser
+// (docs/done/PHYSICS.md §5.1): what a physics backend is handed. OpenUSD's parser
 // (UsdPhysicsLoadStageFromPrimRange) decides which collider belongs to which body; this
 // reads every pose again at the simulation's start frame, in double, since the parser
 // reads at Default() and keeps floats (§4.3, §7 item 7).
@@ -101,7 +101,7 @@ struct BodyDesc {
     std::vector<ShapeDesc> shapes;
 };
 
-// Joints (docs/PHYSICS.md §5.3). Angles in radians, distances in metres, forces in N,
+// Joints (docs/done/PHYSICS.md §5.3). Angles in radians, distances in metres, forces in N,
 // torques in N m: converted from the stage's units.
 enum class JointKind {
     Fixed,
@@ -161,7 +161,7 @@ struct JointDesc {
     bool collisionEnabled = false;  // between the two bodies
 };
 
-// Which colliders may touch (docs/PHYSICS.md §5.3). An "owner" is a body (0 to bodies - 1)
+// Which colliders may touch (docs/done/PHYSICS.md §5.3). An "owner" is a body (0 to bodies - 1)
 // or a static collider (bodies + its index in statics): what a solver filters by.
 struct CollisionFilterDesc {
     std::vector<std::vector<int>> ownerGroups;    // per owner, its collision groups

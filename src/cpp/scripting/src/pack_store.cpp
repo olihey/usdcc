@@ -108,7 +108,7 @@ std::string makeLoadable(const std::filesystem::path& pack, const std::filesyste
     // A pack's DLLs are in its bin, as OpenUSD's are in the app's. Windows looks for
     // what a library needs in the program's folder, the system's and PATH, not in
     // the folder of the library that needs it; so the pack's bin goes on this
-    // process's PATH (docs/USD_PLUGINS.md §10.6 has what else was tried). In front
+    // process's PATH (docs/in-progress/USD_PLUGINS.md §10.6 has what else was tried). In front
     // of what the machine has there: a DLL of the same name somewhere on the user's
     // PATH must not take a pack's place. The app's own are found before PATH.
     const std::filesystem::path bin = pack / "bin";

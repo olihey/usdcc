@@ -1,4 +1,4 @@
-// Dragging prims in the Outliner (docs/OUTLINER_REPARENT.md §3.9): what can be dropped
+// Dragging prims in the Outliner (docs/done/OUTLINER_REPARENT.md §3.9): what can be dropped
 // where and why not, the request a drop makes, the question before changing other layers,
 // and the selection and expanded rows following. Runs in usdcc_ui_tests (offscreen). A
 // real mouse drag can't run here: Qt's drag has its own blocking loop, so these go in
@@ -351,7 +351,7 @@ USDCC_TEST(outliner_shift_ctrl_click_expands_subtree) {
     CHECK(tree->isExpanded(view("/A")) && !tree->isExpanded(view("/A/Kid")), "a plain click opens one level, as before");
 }
 
-// With Alt held the drop opens the menu (docs/FILE_DROP.md §5), and the entry chosen does
+// With Alt held the drop opens the menu (docs/done/FILE_DROP.md §5), and the entry chosen does
 // what the plain drop wouldn't: an arc on the row itself.
 USDCC_TEST(outliner_alt_drop_opens_the_menu) {
     Scene s;
@@ -418,7 +418,7 @@ USDCC_TEST(outliner_alt_drop_opens_the_menu) {
     CHECK(s.undo->stack(s.stage)->undoText() == QStringLiteral("Add Reference to A"), "%s", qPrintable(s.undo->stack(s.stage)->undoText()));
 }
 
-// Files from the file manager (docs/FILE_DROP.md §2, §6): the tree takes them beside its
+// Files from the file manager (docs/done/FILE_DROP.md §2, §6): the tree takes them beside its
 // own rows, as a copy whatever the drag offers, and says what the drop will do.
 USDCC_TEST(outliner_takes_dropped_files) {
     Scene s;
@@ -516,8 +516,8 @@ USDCC_TEST(outliner_takes_dropped_files) {
     CHECK(!s.has("/B/chair"), "nothing else came along");
 }
 
-// A drag says which stage its rows are of (docs/CROSS_STAGE.md §3). Another stage's tree,
-// which takes drops from outside now, must not move its own prims of the same paths.
+// A drag says which stage its rows are of (docs/in-progress/CROSS_STAGE.md §3). Another stage's
+// tree, which takes drops from outside now, must not move its own prims of the same paths.
 USDCC_TEST(outliner_drag_is_of_its_own_stage) {
     Scene s;
     for (const char* path : {"/A", "/A/Kid", "/B"}) s.define(path);

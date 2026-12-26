@@ -1,4 +1,4 @@
-"""Runs V-Ray for usdcc's V-Ray Render panel, in a process of its own (docs/VRAY_RENDER.md).
+"""Runs V-Ray for usdcc's V-Ray Render panel, in a process of its own (docs/done/VRAY_RENDER.md).
 
     python -I -u vray_helper.py [--fake]
 
@@ -11,7 +11,7 @@ events to stdout (protocol.py); stdin closing means usdcc is gone, and it quits.
 needs no App SDK or license.
 
 Besides the panel's interactive rendering, "final" renders a file once, in production mode,
-for usdcc's final renders (docs/FINAL_RENDER.md section 3.2): the file's own camera and render
+for usdcc's final renders (docs/done/FINAL_RENDER.md section 3.2): the file's own camera and render
 settings, a region for a tile, and the settings usdcc applies (final_settings()). The image
 comes back as one "result" event.
 """
@@ -298,7 +298,7 @@ class VRayBackend:
         if render_pass != self.vray.RENDER_PASS_FINAL:
             return  # light cache passes are a preview of the lighting, not the image
         # Linear float RGBA, top row first, with no sRGB or gamma: usdcc applies the
-        # view transform (docs/COLOR_MANAGEMENT.md section 6).
+        # view transform (docs/done/COLOR_MANAGEMENT.md section 6).
         pixels = bytes(memoryview(image.toIntList("rgba32")))
         self.writer.image(image.width, image.height, pixels, change)
 

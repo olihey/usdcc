@@ -1,5 +1,5 @@
 // What a script sees of the viewports' renderers and their own settings
-// (docs/VIEWPORT_DISPLAY.md §7): usdcc.app.viewports(), active_viewport(), renderers(),
+// (docs/done/VIEWPORT_DISPLAY.md §7): usdcc.app.viewports(), active_viewport(), renderers(),
 // renderer_settings_info(), and a Viewport's renderer, settings, overrides and commands.
 // The viewports are never shown, so there's no engine: Embree is set as the renderer a
 // viewport starts with.

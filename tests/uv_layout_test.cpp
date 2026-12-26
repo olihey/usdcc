@@ -1,5 +1,5 @@
-// The UV View plugin's layout (docs/PRIMVAR_VIEWER.md §18): a UV set's faces from a mesh and its
-// primvar, flipped and degenerate faces, seams, UDIM tiles, finding a face, what can't be laid
+// The UV View plugin's layout (docs/done/PRIMVAR_VIEWER.md §18): a UV set's faces from a mesh and
+// its primvar, flipped and degenerate faces, seams, UDIM tiles, finding a face, what can't be laid
 // out, and the textures a bound material reads with a set. Runs in usdcc_tests.
 #include "test_harness.h"
 

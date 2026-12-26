@@ -1,7 +1,8 @@
 #pragma once
 
 // What a prim's primvars are, whether they're valid, where they come from and what they depend
-// on (docs/PRIMVAR_VIEWER.md §4). Everything that shows or checks primvars reads this. Qt-free.
+// on (docs/done/PRIMVAR_VIEWER.md §4). Everything that shows or checks primvars reads this.
+// Qt-free.
 
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/types.h>
@@ -130,7 +131,7 @@ struct PrimvarInfoOptions {
 PrimvarSet primvarInfo(const PXR_NS::UsdPrim& prim, PXR_NS::UsdTimeCode time = PXR_NS::UsdTimeCode::EarliestTime(),
                        const PrimvarInfoOptions& options = {});
 
-// What a primvar's values are like (docs/PRIMVAR_VIEWER.md §8, Info): over its elements, so
+// What a primvar's values are like (docs/done/PRIMVAR_VIEWER.md §8, Info): over its elements, so
 // for an indexed one over the flattened values. Any thread: it only reads `values`.
 struct PrimvarStatistics {
     std::size_t count = 0;   // values (an array's elements, 1 for a scalar)
@@ -187,8 +188,9 @@ private:
     std::vector<PrimvarRelation> m_relations;
 };
 
-// The rules for primvars in validation (docs/VALIDATION.md): "usdccValidators:Primvars" and
-// "usdccValidators:PrimvarGroups". Registers them once with OpenUSD's registry; rules() calls it.
+// The rules for primvars in validation (docs/in-progress/VALIDATION.md): "usdccValidators:Primvars"
+// and "usdccValidators:PrimvarGroups". Registers them once with OpenUSD's registry; rules() calls
+// it.
 namespace validation {
 void registerPrimvarRules();
 }

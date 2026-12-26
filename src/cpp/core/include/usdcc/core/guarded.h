@@ -9,7 +9,7 @@ namespace usdcc::core {
 
 // Runs `work` where an exception has nowhere to go: on a worker thread, out of which one
 // ends the app (std::terminate), unlike one in a slot on the UI thread, which the app's
-// event guard catches (docs/STABILITY.md §2.3). One that escapes `work` is logged as an
+// event guard catches (docs/in-progress/STABILITY.md §2.3). One that escapes `work` is logged as an
 // Error under `category`, saying it was `what`, and guarded() returns false; true when
 // `work` returned. The caller still has to say it's done (a queued call back, a flag), so
 // put that after the guarded() call, not inside `work`.

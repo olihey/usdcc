@@ -1,4 +1,4 @@
-"""An example plugin (docs/PRIMVAR_VISUALIZERS.md section 9): a primvar visualizer, in Python.
+"""An example plugin (docs/done/PRIMVAR_VISUALIZERS.md section 9): a primvar visualizer, in Python.
 
 It draws a number on each point of a mesh, such as a mask, a weight or a displacement, as a
 spike out of the surface: a line along the point's normal, as long as its value. The longest

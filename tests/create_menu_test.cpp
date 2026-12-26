@@ -1,4 +1,4 @@
-// The Create menu (docs/CREATE_MENU.md): its entries and their icons, where a prim
+// The Create menu (docs/done/CREATE_MENU.md): its entries and their icons, where a prim
 // goes, selecting it, and the Outliner showing it. Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
 

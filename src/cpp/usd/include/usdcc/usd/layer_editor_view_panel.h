@@ -34,7 +34,7 @@ class PropertyEditor;
 class PropertyRow;
 }  // namespace properties
 
-// The stage's layer stack (layerTree(), docs/LAYER_EDITOR.md §2): the session
+// The stage's layer stack (layerTree(), docs/done/LAYER_EDITOR.md §2): the session
 // layer, then the root layer, each with its sublayers, strongest first. A
 // layer's name carries "*" for unsaved changes, "(in memory)" for an
 // anonymous one, red "(not found)" for a missing one, and is dimmed when
@@ -72,7 +72,7 @@ public:
     // The right-click menu of the layer `identifier`.
     void populateLayerMenu(QMenu* menu, const std::string& identifier);
 
-    // Adds a layer under `parent` (docs/LAYER_EDITOR.md §4): a new in-memory
+    // Adds a layer under `parent` (docs/done/LAYER_EDITOR.md §4): a new in-memory
     // one, a new file or an existing one. Without `file` it asks for one
     // with a file dialog; an error is shown in a message box only then. With
     // "Edit the New Layer" (the + menu, saved) a new layer becomes the edit
@@ -83,7 +83,7 @@ public:
         Existing
     };
     std::string addLayer(AddKind kind, const std::string& parent, const QString& file = QString());
-    // Files dropped on the tree (docs/FILE_DROP.md §2): each a sublayer of `parent`, the
+    // Files dropped on the tree (docs/done/FILE_DROP.md §2): each a sublayer of `parent`, the
     // root layer when empty, from `index` on among its sublayers in the files' order, or
     // after them for -1. One undo step each. Returns how many were added; the others are
     // named in a notification with why.

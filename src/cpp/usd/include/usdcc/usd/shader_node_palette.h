@@ -15,7 +15,7 @@ class QLineEdit;
 namespace usdcc::usd {
 
 // The shader nodes to choose from, by shading system, context and group, with a search over
-// label, function and identifier (docs/MATERIAL_EDITOR.md §3.2). Choosing one, or dragging it
+// label, function and identifier (docs/done/MATERIAL_EDITOR.md §3.2). Choosing one, or dragging it
 // onto the graph, adds it.
 class USDCC_USD_UI_API ShaderNodePalette : public QWidget {
     Q_OBJECT

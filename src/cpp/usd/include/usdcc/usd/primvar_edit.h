@@ -1,7 +1,7 @@
 #pragma once
 
-// Editing a primvar as one thing (docs/PRIMVAR_VIEWER.md §4.6 point 4, §7 level 1, §19): each call
-// takes a whole primvar, checks everything first, then writes all its parts (values, indices,
+// Editing a primvar as one thing (docs/done/PRIMVAR_VIEWER.md §4.6 point 4, §7 level 1, §19): each
+// call takes a whole primvar, checks everything first, then writes all its parts (values, indices,
 // interpolation, element size, type) to the stage's edit target in one change, blocking what a
 // weaker layer would otherwise let through. A call that refuses writes nothing and says why.
 //
@@ -126,9 +126,9 @@ struct PrimvarRowNumbers {
 std::optional<PrimvarRowNumbers> primvarRowNumbers(const PXR_NS::UsdPrim& prim, const std::string& name, std::string* why = nullptr);
 // Sets each of `rows` to its own numbers (`perRow` each, in the order of `rows`) and writes the
 // whole primvar, after the same checks as the rest: what a brush stroke does
-// (docs/PRIMVAR_VIEWER.md §22). An indexed primvar's value changes in place when every row that
-// picks it is set to the same numbers; otherwise the rows get copies, one for each different set of
-// numbers.
+// (docs/done/PRIMVAR_VIEWER.md §22). An indexed primvar's value changes in place when every row
+// that picks it is set to the same numbers; otherwise the rows get copies, one for each different
+// set of numbers.
 PrimvarEdit setPrimvarRows(const PXR_NS::UsdPrim& prim, const std::string& name, const std::vector<std::size_t>& rows,
                            const std::vector<double>& numbers);
 // The numbers in a cell's text, separated by anything that isn't part of one: "(0.5, 1)", "[1 2 3]",

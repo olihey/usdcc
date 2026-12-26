@@ -13,7 +13,7 @@
 namespace usdcc::usd {
 
 // One external file a stage uses, with everything that uses it
-// (docs/COMPOSITION_ARCS.md §7).
+// (docs/done/COMPOSITION_ARCS.md §7).
 struct Dependency {
     enum Kind : unsigned {
         Sublayer = 1,
@@ -51,15 +51,15 @@ struct Dependency {
 // once per prototype, under its first instance's paths.
 std::vector<Dependency> stageDependencies(const PXR_NS::UsdStageRefPtr& stage, bool assetAttributes = false);
 
-// The context of the commands on `file`'s row (docs/ASSET_PATH_ACTIONS.md §5.4): every place in
-// its layers that writes it, of a kind the row counts, in whichever spelling ("./a.usd",
+// The context of the commands on `file`'s row (docs/done/ASSET_PATH_ACTIONS.md §5.4): every place
+// in its layers that writes it, of a kind the row counts, in whichever spelling ("./a.usd",
 // "../x/a.usd"), told apart as stageDependencies() tells them. A row of asset attributes only
 // shows with "Show Asset Attributes", so a value is a site only when the row has Asset.
 AssetPathContext dependencyPathContext(const PXR_NS::UsdStageRefPtr& stage, const Dependency& file);
 
 // The references (or, for `type`, the payloads) of `file`'s prims that name it, each with its
 // prim, editable or not: what the row's Convert entries change
-// (docs/COMPOSITION_ARCS.md §9). Told apart as stageDependencies() tells files apart.
+// (docs/done/COMPOSITION_ARCS.md §9). Told apart as stageDependencies() tells files apart.
 std::vector<std::pair<PXR_NS::SdfPath, ArcInfo>> dependencyArcs(const PXR_NS::UsdStageRefPtr& stage, const Dependency& file,
                                                                 ArcInfo::Type type);
 

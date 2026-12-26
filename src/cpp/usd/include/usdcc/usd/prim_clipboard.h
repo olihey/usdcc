@@ -1,8 +1,8 @@
 #pragma once
 
-// Copy, Cut, Paste and Duplicate for prims (docs/COPY_AND_FLATTEN.md §4): the selection as
-// a snapshot on the system clipboard, and that snapshot copied into a stage, which may be
-// another one (docs/CROSS_STAGE.md §6.1). The copying itself is prim_copy.h's.
+// Copy, Cut, Paste and Duplicate for prims (docs/in-progress/COPY_AND_FLATTEN.md §4): the selection
+// as a snapshot on the system clipboard, and that snapshot copied into a stage, which may be
+// another one (docs/in-progress/CROSS_STAGE.md §6.1). The copying itself is prim_copy.h's.
 
 #include "usdcc/core/export.h"
 #include "usdcc/usd/prim_actions.h"
@@ -44,7 +44,7 @@ enum class Command {
     Duplicate,
 };
 
-// Where prims on the clipboard are from (docs/CROSS_STAGE.md §3).
+// Where prims on the clipboard are from (docs/in-progress/CROSS_STAGE.md §3).
 struct Origin {
     qint64 process = 0;                  // the usdcc that copied them, 0 when nothing says
     long stage = -1;                     // Stage::cacheId() of the source, in that process
@@ -92,8 +92,8 @@ USDCC_USD_UI_API prim_actions::CreateTarget pasteTarget(const StageRefPtr& stage
                                                         const std::vector<PXR_NS::SdfPath>& selection);
 
 // What a paste did. Cut prims pasted into another stage are a move in two undo steps, one
-// on each stage's stack (docs/CROSS_STAGE.md §9), and `moved` then says so for the user:
-// "Moved Chair to shot_020.usda". Only the first paste of a cut is a move.
+// on each stage's stack (docs/in-progress/CROSS_STAGE.md §9), and `moved` then says so for the
+// user: "Moved Chair to shot_020.usda". Only the first paste of a cut is a move.
 struct Pasted : prim_copy::Copied {
     QString moved;
     QString movedFrom;  // the name of the stage they were cut from

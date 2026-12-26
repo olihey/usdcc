@@ -9,7 +9,7 @@
 
 namespace usdcc::core {
 
-// Writes every record to a plain-text log file (docs/LOGGING.md §5): one line
+// Writes every record to a plain-text log file (docs/done/LOGGING.md §5): one line
 // per record, with continuation lines and details indented beneath it.
 // onRecord() only queues the line; a writer thread of its own writes it,
 // flushing at least once a second and at once after an Error or Fatal, so the

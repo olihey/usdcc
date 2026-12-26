@@ -1,5 +1,5 @@
 // UsdShade connections as the Attribute Editor makes them (shade_connections.h,
-// docs/ATTRIBUTE_EDITOR.md §4.3): which attributes connect, what a receiver may take
+// docs/done/ATTRIBUTE_EDITOR.md §4.3): which attributes connect, what a receiver may take
 // its value from, the connection scope, the labels, and connecting and disconnecting
 // with undo. Runs in usdcc_tests.
 #include "test_harness.h"
@@ -118,7 +118,7 @@ USDCC_TEST(shade_connections_sources) {
 }
 
 // Cycles converts between value types itself, so its nodes connect a float to a color
-// (docs/CYCLES_NODES.md §4.3); other systems' don't.
+// (docs/done/CYCLES_NODES.md §4.3); other systems' don't.
 USDCC_TEST(shade_connections_cycles_converts) {
     using usdcc::usd::shaderTypesConnect;
     CHECK(usdcc::usd::enableCyclesNodes(std::string(USDCC_TEST_DATA_DIR) + "/cycles/cycles_shaders.usda") >= 0, "Cycles' nodes");
@@ -203,7 +203,7 @@ USDCC_TEST(shade_connections_connect_and_disconnect) {
 }
 
 // MDL's structs are all token in USD, so MDL's own types decide between two MDL nodes
-// (docs/MATERIAL_EDITOR.md §3.5).
+// (docs/done/MATERIAL_EDITOR.md §3.5).
 USDCC_TEST(shade_connections_mdl_types) {
     MdlCatalog& mdl = MdlCatalog::instance();
     mdl.setSearchPaths({std::string(USDCC_TEST_DATA_DIR) + "/mdl"});

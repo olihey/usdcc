@@ -1,7 +1,7 @@
 #pragma once
 
-// File > Package Stage... (docs/STAGE_PACKAGE.md §6): the scan, shown before anything is
-// written; the options, each of which scans again; then the writing, with progress and
+// File > Package Stage... (docs/done/STAGE_PACKAGE.md §6): the scan, shown before anything
+// is written; the options, each of which scans again; then the writing, with progress and
 // Cancel; and at the end what was written, with Reveal and Open Package. The package is a
 // folder or a .usdz, which has the stage on top whatever the layout chosen for folders.
 //
@@ -61,7 +61,7 @@ private:
     void browsePackageRoot();
     void containerChanged();
     bool isUsdz() const;
-    // A .usdz, and a flattened stage: the layout isn't a choice (docs/STAGE_PACKAGE.md §4).
+    // A .usdz, and a flattened stage: the layout isn't a choice (docs/done/STAGE_PACKAGE.md §4).
     bool stageOnTopOnly() const;
     // What the package's name ends in when it is one file; empty for a folder.
     QString archiveSuffix() const;

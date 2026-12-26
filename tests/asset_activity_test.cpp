@@ -1,6 +1,6 @@
 // What the status bar shows of downloads and of files opened from the cache
-// (docs/REMOTE_ASSETS.md §9): one summary, not a message per file. Runs in usdcc_ui_tests
-// (Qt's offscreen platform).
+// (docs/in-progress/REMOTE_ASSETS.md §9): one summary, not a message per file. Runs in
+// usdcc_ui_tests (Qt's offscreen platform).
 #include "test_harness.h"
 
 #include "usdcc/assets/activity.h"

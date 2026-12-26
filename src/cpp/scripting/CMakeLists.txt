@@ -1,5 +1,5 @@
 # usdcc.scripting — the embedded Python interpreter (milestone M7,
-# docs/SCRIPTING.md). Uses OpenUSD's own Python (USDCC_PYTHON_*,
+# docs/done/SCRIPTING.md). Uses OpenUSD's own Python (USDCC_PYTHON_*,
 # cmake/modules/UsdccPython.cmake); without it both libraries still build and
 # scripting reports itself unavailable.
 #
@@ -44,7 +44,8 @@ add_library(usdcc_scripting_app STATIC
 )
 target_include_directories(usdcc_scripting_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(usdcc_scripting_app PUBLIC usdcc_scripting usdcc_usd_ui usdcc_tools Qt6::Core PRIVATE usdcc_plugin_sdk)
-# The pipe editors run scripts through (docs/VSCODE.md), unless left out (docs/BUILD_OPTIONS.md).
+# The pipe editors run scripts through (docs/done/VSCODE.md), unless left out
+# (docs/in-progress/BUILD_OPTIONS.md).
 if(USDCC_BUILD_EDITOR_LINK)
     target_sources(usdcc_scripting_app PRIVATE include/usdcc/scripting/editor_link.h src/editor_link.cpp)
     target_link_libraries(usdcc_scripting_app PRIVATE Qt6::Network Qt6::Widgets)

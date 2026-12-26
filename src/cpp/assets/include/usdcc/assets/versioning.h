@@ -1,7 +1,7 @@
 #pragma once
 
 // Revisions of a protocol's files, which usdcc builds its revision UI from
-// (docs/ASSET_PATH_ACTIONS.md §4). Optional, beside the transport: a protocol without one has
+// (docs/done/ASSET_PATH_ACTIONS.md §4). Optional, beside the transport: a protocol without one has
 // no revision UI, and its commands still work.
 
 #include "usdcc/assets/context.h"
@@ -28,7 +28,7 @@ struct Revision {
     std::string by, note;
 };
 
-// One of the labels a server has for revisions (docs/REVISION_LABELS.md §3.1). Only those of
+// One of the labels a server has for revisions (docs/done/REVISION_LABELS.md §3.1). Only those of
 // its list are put on a revision.
 struct LabelKind {
     std::string name;         // "approved"
@@ -88,7 +88,7 @@ LabelKinds askLabels(const std::string& uri, const Context& context, const std::
 // Every list gone (forgetLookups() calls it): after one was changed.
 void forgetLabels();
 
-// Pins written after the file's name, as the asset server's are (docs/FILE_REVISIONS.md §1):
+// Pins written after the file's name, as the asset server's are (docs/done/FILE_REVISIONS.md §1):
 // `chars/hero.usda@12` is `chars/hero.usda` pinned to 12, `chars/hero.usda@approved` to the
 // label. Only a name with an extension takes one, so `me@studio.txt` and `v@2` are plain
 // names, and a folder's `@` is part of its name. Text only, for a Versioning to use.

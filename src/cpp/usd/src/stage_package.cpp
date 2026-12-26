@@ -1203,7 +1203,7 @@ PackageResult writeToArchive(const PackagePlan& plan, const QString& destination
 }
 
 // `file` written to `url`, through the bound context: to the first server of its stack that
-// isn't read-only (docs/REMOTE_ASSETS.md §6).
+// isn't read-only (docs/in-progress/REMOTE_ASSETS.md §6).
 bool upload(const QString& file, const std::string& url, QString* error) {
     TfErrorMark mark;
     const auto why = [&mark](const QString& fallback) {

@@ -1,7 +1,7 @@
 #pragma once
 
 // The mapping between time and pixels that the timeline's ruler, and later the dope sheet
-// and the curve editor, share (docs/ANIMATION.md §5.5): where a time is drawn, which time
+// and the curve editor, share (docs/done/ANIMATION.md §5.5): where a time is drawn, which time
 // is under the cursor, zooming, panning, snapping to frames, and how far apart the ticks
 // are. Plain data, no Qt: it is tested without a window.
 

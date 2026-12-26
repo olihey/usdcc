@@ -1,6 +1,6 @@
 // What a script sees of the viewports and of edits: usdcc.app.active_viewport_camera(),
-// and the "viewport_camera_changed" and "stage_edited" events (docs/SCRIPTING.md,
-// used by the V-Ray render plugin, docs/VRAY_RENDER.md). And Fit to View (F).
+// and the "viewport_camera_changed" and "stage_edited" events (docs/done/SCRIPTING.md,
+// used by the V-Ray render plugin, docs/done/VRAY_RENDER.md). And Fit to View (F).
 #include "python_test_app.h"
 #include "test_harness.h"
 
@@ -303,7 +303,7 @@ USDCC_TEST(fit_to_view_skips_closed_viewports) {
 
 namespace {
 // A camera 10 units back on +Z looking at the origin, turned 15 degrees about its view,
-// and a box to look at (docs/VIEWPORT_CAMERA.md).
+// and a box to look at (docs/done/VIEWPORT_CAMERA.md).
 const char* kCameraScene = R"(#usda 1.0
 def Cube "Box"
 {
@@ -522,7 +522,7 @@ USDCC_TEST(viewport_camera_in_sessions_and_workspaces) {
     viewport.reset();
 }
 
-// The resolution gate (docs/VIEWPORT_CAMERA.md §4): the viewport sees the gate's shape, and
+// The resolution gate (docs/done/VIEWPORT_CAMERA.md §4): the viewport sees the gate's shape, and
 // the window around it more; the camera's field of view goes to the gate.
 USDCC_TEST(viewport_resolution_gate) {
     OpenStage open("gate");
@@ -548,7 +548,7 @@ USDCC_TEST(viewport_resolution_gate) {
     viewport.reset();
 }
 
-// Navigating from elsewhere (docs/VIEWPORT_BROADCAST.md §6): the moves a watcher sends do
+// Navigating from elsewhere (docs/done/VIEWPORT_BROADCAST.md §6): the moves a watcher sends do
 // what the mouse does.
 USDCC_TEST(viewport_navigates_by_moves) {
     pythonTestApp();
@@ -578,7 +578,7 @@ USDCC_TEST(viewport_navigates_by_moves) {
     CHECK(changes >= 3, "each move says the camera changed (%d)", changes);
 }
 
-// The mouse's navigation (docs/NAVIGATION.md): the drags of Settings > Navigation's scheme,
+// The mouse's navigation (docs/done/NAVIGATION.md): the drags of Settings > Navigation's scheme,
 // the right button's menu unless it was dragged, and the wheel towards the cursor.
 USDCC_TEST(viewport_navigates_by_the_scheme) {
     pythonTestApp();
@@ -701,7 +701,7 @@ USDCC_TEST(viewport_navigates_by_the_scheme) {
     viewport.reset();
 }
 
-// Drive and Locked (docs/VIEWPORT_CAMERA.md §2.2, phase 4): a wheel step through the camera
+// Drive and Locked (docs/done/VIEWPORT_CAMERA.md §2.2, phase 4): a wheel step through the camera
 // moves it (under its moved parent), one undo step; Locked leaves it; an animated camera
 // can't be driven, so the viewport detaches, saying why.
 USDCC_TEST(viewport_drives_and_locks_a_stage_camera) {

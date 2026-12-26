@@ -1,4 +1,4 @@
-"""usdcc_peers, the Python package of docs/PEERS.md §9, against itself: hosting and
+"""usdcc_peers, the Python package of docs/done/PEERS.md §9, against itself: hosting and
 joining, notifications and who may send them, shared state, reconnecting, and the hub
 with its HTTP side. The C++ side against it is tests/peers_python_test.cpp.
 

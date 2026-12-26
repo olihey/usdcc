@@ -1,4 +1,4 @@
-"""usdcc.peers: the rooms this usdcc is in, for scripts and plugins (docs/PEERS.md §8.2).
+"""usdcc.peers: the rooms this usdcc is in, for scripts and plugins (docs/done/PEERS.md §8.2).
 
 A plugin that keeps notes on prims, shared by everyone in a room:
 

@@ -1,4 +1,4 @@
-"""The S3 store, and the one module that knows S3 (docs/ASSET_SERVER.md §4.1).
+"""The S3 store, and the one module that knows S3 (docs/in-progress/ASSET_SERVER.md §4.1).
 
 What the server needs of a store and nothing else: URLs signed for reading and for writing one
 file, a handful of calls of its own for small files and listings, a library's bucket made, and
@@ -26,15 +26,15 @@ import httpx
 from . import sigv4
 from .sigv4 import Keys
 
-# What a write is based on (docs/ASSET_SERVER.md §5.2): whichever version is there or none,
-# no file at all, or else the ETag the file must still have.
+# What a write is based on (docs/in-progress/ASSET_SERVER.md §5.2): whichever version is there or
+# none, no file at all, or else the ETag the file must still have.
 ANY = "any"
 NEW = "none"
 
 # How long a signed URL is good for, in seconds, unless a call says.
 URL_SECONDS = 300
 # The most S3 takes in one upload, and in one copy: 5 GiB. More is an upload in parts, which
-# this server doesn't sign (docs/ASSET_SERVER.md §5.2).
+# this server doesn't sign (docs/in-progress/ASSET_SERVER.md §5.2).
 MAX_UPLOAD_BYTES = 5 * 1024**3
 # The most of a file get_small() reads: what the server reads itself is small.
 SMALL_BYTES = 16 * 1024 * 1024
@@ -72,7 +72,7 @@ class Stored:
     version: str = ""  # empty in a bucket that keeps no versions
     sha256: str = ""  # 64 hex digits, or empty when the store wasn't given one
     metadata: Mapping[str, str] = field(default_factory=dict)
-    # A delete that left the versions under it (docs/ASSET_SERVER.md §6).
+    # A delete that left the versions under it (docs/in-progress/ASSET_SERVER.md §6).
     delete_marker: bool = False
     latest: bool = True
 
@@ -100,7 +100,8 @@ class Removed:
 
 @dataclass(frozen=True)
 class StoreEvent:
-    """One write or delete in a bucket, as the store reports it (docs/ASSET_SERVER.md §8.1)."""
+    """One write or delete in a bucket, as the store reports it
+    (docs/in-progress/ASSET_SERVER.md §8.1)."""
 
     bucket: str
     key: str
@@ -277,7 +278,7 @@ class Store:
         """A URL that writes `key`, if the content has that hash and the key is still at `base`.
 
         All of it is signed: a request that leaves a header out or changes one is refused by
-        the store, as is one with other content (docs/ASSET_SERVER.md §5.2).
+        the store, as is one with other content (docs/in-progress/ASSET_SERVER.md §5.2).
         """
         headers = self._write_headers(sha256, base, {"by": by} if by else {})
         url = sigv4.presign(
@@ -495,7 +496,7 @@ class Store:
         """Whether a browser may send a file to the bucket from a page of `origin`.
 
         Asked as a browser asks, with no login, so it's true however the store was told: by
-        allow_uploads(), or by a setting of its own (docs/ASSET_SERVER_WEB.md §5.2).
+        allow_uploads(), or by a setting of its own (docs/done/ASSET_SERVER_WEB.md §5.2).
         """
         try:
             response = await self._client.request(

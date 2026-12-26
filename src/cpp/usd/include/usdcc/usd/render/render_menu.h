@@ -1,8 +1,8 @@
 #pragma once
 
-// The Render menu (docs/FINAL_RENDER.md §5): Render Frame, Render Animation, Render All Passes,
-// Render Settings, Render Queue, Swarm; and submitRender(), which the menu, the Render Settings
-// panel and Python share.
+// The Render menu (docs/done/FINAL_RENDER.md §5): Render Frame, Render Animation, Render All
+// Passes, Render Settings, Render Queue, Swarm; and submitRender(), which the menu, the Render
+// Settings panel and Python share.
 
 #include "usdcc/core/export.h"
 #include "usdcc/usd/render/render_job.h"
@@ -41,7 +41,7 @@ USDCC_USD_UI_API RenderJobPtr submitRender(const usdcc::usd::StageRefPtr& stage,
 // message which passes couldn't be queued. Returns the jobs.
 USDCC_USD_UI_API std::vector<RenderJobPtr> submitAllPasses(const usdcc::usd::StageRefPtr& stage, bool animation, QWidget* parent);
 
-// How the viewport draws `stage`, as a job's display (docs/FINAL_RENDER.md §2.4): the active
+// How the viewport draws `stage`, as a job's display (docs/done/FINAL_RENDER.md §2.4): the active
 // viewport's, when it shows the stage, else Settings > Viewport's defaults.
 USDCC_USD_UI_API RenderDisplay viewportRenderDisplay(const usdcc::usd::StageRefPtr& stage);
 

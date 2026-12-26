@@ -113,7 +113,7 @@ USDCC_TEST(scene_bounds_of_the_whole_stage) {
     CHECK(bounds && closeTo(*bounds, GfRange3d(GfVec3d(9, -1, -1), GfVec3d(11, 6, 1))),
           "nothing selected: everything drawn: %s", text(bounds).c_str());
 
-    // With guides shown (docs/VIEWPORT_DISPLAY.md): the guide cube counts too.
+    // With guides shown (docs/done/VIEWPORT_DISPLAY.md): the guide cube counts too.
     const auto withGuides = sceneBounds(stage, {}, UsdTimeCode::Default(),
                                         {UsdGeomTokens->default_, UsdGeomTokens->guide, UsdGeomTokens->proxy});
     CHECK(withGuides && closeTo(*withGuides, GfRange3d(GfVec3d(9, -101, -1), GfVec3d(11, 6, 1))),

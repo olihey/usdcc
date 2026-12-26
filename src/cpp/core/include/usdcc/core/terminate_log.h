@@ -11,7 +11,8 @@ namespace usdcc::core {
 // Empty for a null pointer (nothing was thrown).
 USDCC_CORE_API std::string describeException(const std::exception_ptr& exception);
 
-// Makes std::terminate say why in the log before the process ends (docs/STABILITY.md §2.3).
+// Makes std::terminate say why in the log before the process ends
+// (docs/in-progress/STABILITY.md §2.3).
 //
 // std::terminate is where an exception nobody caught ends up: thrown on a thread of its
 // own, out of a noexcept function or a destructor, or past main(). By default the process

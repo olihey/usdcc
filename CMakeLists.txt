@@ -108,7 +108,7 @@ endif()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake/modules")
 
-# Sanitizers, when asked for (USDCC_SANITIZE, docs/STABILITY.md): before any target.
+# Sanitizers, when asked for (USDCC_SANITIZE, docs/in-progress/STABILITY.md): before any target.
 include(UsdccSanitizers)
 
 # The Qt found below has cmake/ports-macos' patches, or the configure stops here: a build
@@ -122,25 +122,25 @@ endif()
 # immediate-mode drawing), used by HydraViewportWindow to render M5's gizmo
 # overlays directly into the same Compatibility-profile GL context Storm
 # already requires (see docs/PLAN.md milestone M5/M3). Svg: the Outliner's
-# prim icons, rendered with QSvgRenderer (docs/PRIM_ICONS.md); no SVG
+# prim icons, rendered with QSvgRenderer (docs/done/PRIM_ICONS.md); no SVG
 # plugins are needed for that. Test: only for the tests (key presses that go
 # through the shortcut map, QTest::keyClick). Network and WebSockets: rooms of
-# usdcc_peers and the page they serve to guests (docs/PEERS.md §13). Not Qt HTTP
+# usdcc_peers and the page they serve to guests (docs/done/PEERS.md §13). Not Qt HTTP
 # Server, Charts or any other module that is GPL-3.0 only: the release is
 # BSD-3-Clause (docs/RELEASE.md §6), and tools/deploy.py fails a deploy that has one.
 find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGL Svg Test Network WebSockets)
 find_package(qtadvanceddocking-qt6 CONFIG REQUIRED)
 find_package(QtNodes CONFIG REQUIRED)
-# Jolt Physics, the first physics backend (docs/PHYSICS.md). Its Debug build
+# Jolt Physics, the first physics backend (docs/done/PHYSICS.md). Its Debug build
 # has the debug CRT, as vcpkg's Qt does, so it is mapped to Release below too.
 find_package(Jolt CONFIG REQUIRED)
-# HTTP and XML for remote assets (docs/REMOTE_ASSETS.md §12). Mapped to Release
+# HTTP and XML for remote assets (docs/in-progress/REMOTE_ASSETS.md §12). Mapped to Release
 # below too: pugixml passes std::string across its DLL's boundary.
 find_package(CURL REQUIRED)
-# zlib, which curl brings: the .zip of a stage package (docs/STAGE_PACKAGE.md §3).
+# zlib, which curl brings: the .zip of a stage package (docs/done/STAGE_PACKAGE.md §3).
 find_package(ZLIB REQUIRED)
 find_package(pugixml CONFIG REQUIRED)
-# Peers' keys and encryption (docs/PEERS.md §6).
+# Peers' keys and encryption (docs/done/PEERS.md §6).
 find_package(unofficial-sodium CONFIG REQUIRED)
 
 if(USDCC_LINK_RELEASE_QT)
@@ -152,7 +152,7 @@ if(USDCC_LINK_RELEASE_QT)
             set_property(TARGET ${_target} PROPERTY MAP_IMPORTED_CONFIG_DEBUG "RELEASE;RELWITHDEBINFO;MINSIZEREL")
         endif()
     endforeach()
-    # Jolt in a Debug build (docs/PHYSICS.md §7 item 3), two fixes:
+    # Jolt in a Debug build (docs/done/PHYSICS.md §7 item 3), two fixes:
     # - Its target adds NDEBUG for $<CONFIG:Release,...>, and with Debug mapped
     #   to Release that matches our Debug build too: assert() would be off in
     #   everything that links Jolt. So that definition is dropped.
@@ -213,7 +213,7 @@ if(USDCC_LINK_RELEASE_QT)
     endforeach()
 endif()
 # Autodesk's Hydra Viewport Toolbox, against the OpenUSD just found: the `hvt` target
-# (docs/HYDRA_VIEWPORT_TOOLBOX.md). Through a directory of ours, which keeps its CMake
+# (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md). Through a directory of ours, which keeps its CMake
 # defaults from applying to usdcc (cmake/hvt/CMakeLists.txt).
 add_subdirectory(cmake/hvt)
 include(UsdccPython)
@@ -232,7 +232,7 @@ if(USDCC_PYTHON_FOUND)
     file(TO_CMAKE_PATH "${USDCC_PYTHON_EXECUTABLE}" Python_EXECUTABLE)
 endif()
 # PySide6 and shiboken6 as tools/build_pyside.py builds them, against vcpkg's
-# Qt for OpenUSD's Python (docs/SCRIPTING.md §8). Without them the usdcc.ui
+# Qt for OpenUSD's Python (docs/done/SCRIPTING.md §8). Without them the usdcc.ui
 # module isn't built and scripts can't make panels; everything else works.
 set(USDCC_PYSIDE_DIR "${CMAKE_SOURCE_DIR}/external/pyside-install"
     CACHE PATH "PySide6/shiboken6 built against vcpkg's Qt (tools/build_pyside.py)")
@@ -248,24 +248,24 @@ include(UsdccRuff)
 include(UsdccUv)
 include(UsdccDebugpy)
 include(UsdccStubs)
-# The installer on Windows, and updates (docs/UPDATES.md).
+# The installer on Windows, and updates (docs/done/UPDATES.md).
 include(UsdccVelopack)
 
 # The usdcc Python package lives in build/python/usdcc: the compiled modules
 # (usd.pyd, ...) are built there, and this copies the pure-Python files from
 # src/python/usdcc next to them. The embedded interpreter puts build/python on
-# sys.path (docs/SCRIPTING.md §3.1).
+# sys.path (docs/done/SCRIPTING.md §3.1).
 set(USDCC_PYTHON_PACKAGE_ROOT "${CMAKE_BINARY_DIR}/python")
 file(GLOB _usdcc_python_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/python/usdcc/*.py")
 add_custom_target(
     usdcc_python_package ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory "${USDCC_PYTHON_PACKAGE_ROOT}/usdcc"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_usdcc_python_sources} "${USDCC_PYTHON_PACKAGE_ROOT}/usdcc"
-    # `packaging`, for the plugins' requirements (docs/PLUGINS.md §3.10), and `jinja2`
-    # with `markupsafe`, for usdGenSchema (docs/SCHEMAS.md §12).
+    # `packaging`, for the plugins' requirements (docs/done/PLUGINS.md §3.10), and `jinja2`
+    # with `markupsafe`, for usdGenSchema (docs/done/SCHEMAS.md §12).
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/src/python/usdcc/_vendor"
             "${USDCC_PYTHON_PACKAGE_ROOT}/usdcc/_vendor"
-    # What a new plugin starts from (docs/VSCODE.md §6.2).
+    # What a new plugin starts from (docs/done/VSCODE.md §6.2).
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/src/python/usdcc/_templates"
             "${USDCC_PYTHON_PACKAGE_ROOT}/usdcc/_templates"
     SOURCES ${_usdcc_python_sources}
@@ -278,7 +278,7 @@ add_custom_target(
 # so only usdcc's own targets get it.
 add_compile_definitions(QT_NO_KEYWORDS)
 
-# What a C++ plugin has to have been built with (docs/PLUGINS.md §3.2).
+# What a C++ plugin has to have been built with (docs/done/PLUGINS.md §3.2).
 if(WIN32 AND CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "ARM64")
     set(USDCC_BUILT_FOR_PLATFORM "windows-arm64")
 elseif(WIN32)
@@ -304,59 +304,59 @@ function(usdcc_precompile_headers target header)
     endif()
 endfunction()
 
-# Features a build may leave out (docs/BUILD_OPTIONS.md): USDCC_BUILD_<NAME> each. Off,
+# Features a build may leave out (docs/in-progress/BUILD_OPTIONS.md): USDCC_BUILD_<NAME> each. Off,
 # the feature isn't compiled or deployed, and the app refuses its plugin ids from any folder.
 include(UsdccFeatures)
 # USDCC_BUILD_RTX_PLUGIN was RTX Render's option: a value given for it, or changed since the
 # last configure, still sets USDCC_BUILD_RTX_RENDER, with a note to use the new name.
 if(DEFINED USDCC_BUILD_RTX_PLUGIN AND NOT "${USDCC_BUILD_RTX_PLUGIN}" STREQUAL "${_USDCC_RTX_PLUGIN_SEEN}")
-    message(DEPRECATION "USDCC_BUILD_RTX_PLUGIN is now USDCC_BUILD_RTX_RENDER (docs/BUILD_OPTIONS.md)")
+    message(DEPRECATION "USDCC_BUILD_RTX_PLUGIN is now USDCC_BUILD_RTX_RENDER (docs/in-progress/BUILD_OPTIONS.md)")
     set(USDCC_BUILD_RTX_RENDER ${USDCC_BUILD_RTX_PLUGIN} CACHE BOOL "" FORCE)
     set(_USDCC_RTX_PLUGIN_SEEN "${USDCC_BUILD_RTX_PLUGIN}" CACHE INTERNAL "")
 endif()
 usdcc_feature(VIEWPORT_BROADCAST LABEL "Viewport Broadcast" DEFAULT ON
-    DOC "Viewport Broadcast: a viewport on a web page (docs/VIEWPORT_BROADCAST.md)"
+    DOC "Viewport Broadcast: a viewport on a web page (docs/done/VIEWPORT_BROADCAST.md)"
     PLUGINS org.usdcc.viewport-broadcast FOLDERS viewport_broadcast)
 usdcc_feature(UV_VIEW LABEL "UV View" DEFAULT ON
-    DOC "UV View: a mesh's UVs laid out flat in the Primvars panel (docs/PRIMVAR_VIEWER.md)"
+    DOC "UV View: a mesh's UVs laid out flat in the Primvars panel (docs/done/PRIMVAR_VIEWER.md)"
     PLUGINS org.usdcc.uv-view FOLDERS uv_view)
 usdcc_feature(HTTP LABEL "HTTP assets" DEFAULT ON
-    DOC "Stages and assets from http:// and https:// (docs/HTTP_RESOLVER.md)"
+    DOC "Stages and assets from http:// and https:// (docs/done/HTTP_RESOLVER.md)"
     PLUGINS org.usdcc.http-assets FOLDERS http)
 usdcc_feature(WEBDAV LABEL "WebDAV assets" DEFAULT ON
-    DOC "Stages and assets from WebDAV servers (docs/WEBDAV_RESOLVER.md)"
+    DOC "Stages and assets from WebDAV servers (docs/done/WEBDAV_RESOLVER.md)"
     PLUGINS org.usdcc.webdav-assets FOLDERS webdav)
 usdcc_feature(S3 LABEL "S3 assets" DEFAULT ON
-    DOC "Stages and assets from S3 buckets (docs/S3_RESOLVER.md)"
+    DOC "Stages and assets from S3 buckets (docs/done/S3_RESOLVER.md)"
     PLUGINS org.usdcc.s3-assets FOLDERS s3)
 usdcc_feature(ASSETSERVER LABEL "Asset server" DEFAULT ON
-    DOC "Stages and assets from the libraries of a usdcc asset server (docs/ASSET_SERVER.md)"
+    DOC "Stages and assets from the libraries of a usdcc asset server (docs/in-progress/ASSET_SERVER.md)"
     PLUGINS org.usdcc.assetserver FOLDERS assetserver)
 usdcc_feature(FBX LABEL "FBX files" DEFAULT ON
-    DOC "Reading .fbx files with ufbx, for File > Import (docs/MESH_IMPORT.md)"
+    DOC "Reading .fbx files with ufbx, for File > Import (docs/in-progress/MESH_IMPORT.md)"
     PLUGINS org.usdcc.fbx FOLDERS fbx)
 usdcc_feature(PHYSICS_JOLT LABEL "Jolt Physics" DEFAULT ON
-    DOC "Rigid body simulation with Jolt (docs/PHYSICS.md)"
+    DOC "Rigid body simulation with Jolt (docs/done/PHYSICS.md)"
     PLUGINS org.usdcc.physics-jolt FOLDERS physics_jolt)
 usdcc_feature(VRAY_RENDER LABEL "V-Ray Render" DEFAULT ON
-    DOC "The V-Ray render view, a Python plugin: deployed or not (docs/VRAY_RENDER.md)"
+    DOC "The V-Ray render view, a Python plugin: deployed or not (docs/done/VRAY_RENDER.md)"
     PLUGINS org.usdcc.vray-render FOLDERS vray_render)
 usdcc_feature(BLENDER_MESH_TOOLS LABEL "Blender mesh tools" DEFAULT ON
-    DOC "Mesh operations on Blender's BMesh, GPL-linked (docs/BLENDER_MESH_TOOLS.md)"
+    DOC "Mesh operations on Blender's BMesh, GPL-linked (docs/done/BLENDER_MESH_TOOLS.md)"
     PLUGINS org.usdcc.blender-mesh-tools FOLDERS blender_mesh_tools)
 # In the app, not a plugin: off, usdcc has no update check, no Help > Check for Updates and no
 # Settings > Updates, and doesn't link Velopack (the launcher and installer still do).
 usdcc_feature(UPDATES LABEL "Updates" DEFAULT ON
-    DOC "Checking for, downloading and installing new releases (docs/UPDATES.md)")
+    DOC "Checking for, downloading and installing new releases (docs/done/UPDATES.md)")
 # In the app too: off, usdcc downloads no packs, and has no Packs in View > Plugins and no
 # --install-packs. A pack that is in its folder all the same is still loaded.
 usdcc_feature(PACKS LABEL "Packs" DEFAULT ON
-    DOC "Optional packs downloaded in the app, such as renderers (docs/USD_PLUGINS.md)")
+    DOC "Optional packs downloaded in the app, such as renderers (docs/in-progress/USD_PLUGINS.md)")
 # In the app too: off, usdcc makes no pipe, and has no Settings > Python > Editors.
 usdcc_feature(EDITOR_LINK LABEL "Editor link" DEFAULT ON
-    DOC "Editors, such as VS Code, running scripts in usdcc through a local pipe (docs/VSCODE.md)")
+    DOC "Editors, such as VS Code, running scripts in usdcc through a local pipe (docs/done/VSCODE.md)")
 usdcc_feature(RTX_RENDER LABEL "RTX Render" DEFAULT OFF
-    DOC "The native RTX Render view, Windows with NVIDIA's SDKs (docs/RTX_RENDER.md)"
+    DOC "The native RTX Render view, Windows with NVIDIA's SDKs (docs/done/RTX_RENDER.md)"
     PLUGINS org.usdcc.rtx-render FOLDERS rtx_render)
 usdcc_write_features()
 
@@ -374,7 +374,7 @@ endif()
 
 add_subdirectory(src/cpp/core)
 add_subdirectory(src/cpp/assets)
-# Rooms and channels between usdcc instances, programs and browsers (docs/PEERS.md).
+# Rooms and channels between usdcc instances, programs and browsers (docs/done/PEERS.md).
 add_subdirectory(src/cpp/peers)
 add_subdirectory(src/cpp/tools)
 add_subdirectory(src/cpp/usd)
@@ -382,17 +382,18 @@ add_subdirectory(src/cpp/ui)
 add_subdirectory(src/cpp/plugin_sdk)
 add_subdirectory(src/cpp/scripting)
 add_subdirectory(src/cpp/app)
-# usdcc_node.exe beside usdcc.exe: renders with nobody at the machine (docs/RENDER_NODE.md).
+# usdcc_node.exe beside usdcc.exe: renders with nobody at the machine
+# (docs/in-progress/RENDER_NODE.md).
 add_subdirectory(src/cpp/node)
 # usdcc.exe at the top of a deploy, which starts bin\usdcc.exe; what the installer's
-# shortcuts start and Velopack runs (docs/UPDATES.md §3).
+# shortcuts start and Velopack runs (docs/done/UPDATES.md §3).
 if(WIN32 AND USDCC_VELOPACK_FOUND)
     add_subdirectory(src/cpp/launcher)
 endif()
 add_subdirectory(src/plugins/cpp_example)
-# A primvar visualizer as a plugin (docs/PRIMVAR_VISUALIZERS.md §8).
+# A primvar visualizer as a plugin (docs/done/PRIMVAR_VISUALIZERS.md §8).
 add_subdirectory(src/plugins/curve_normals_example)
-# The protocols of remote assets (docs/REMOTE_ASSETS.md §11): usdcc plugins with only
+# The protocols of remote assets (docs/in-progress/REMOTE_ASSETS.md §11): usdcc plugins with only
 # a usd/ part, each a resolver library on usdcc_assets. After the app, which they are
 # copied beside, as shipped plugins are.
 if(USDCC_BUILD_HTTP)
@@ -407,21 +408,21 @@ endif()
 if(USDCC_BUILD_ASSETSERVER)
     add_subdirectory(src/plugins/assetserver)
 endif()
-# FBX files (docs/MESH_IMPORT.md §8.1): a usdcc plugin with only a usd/ part, a file format
-# with ufbx compiled in.
+# FBX files (docs/in-progress/MESH_IMPORT.md §8.1): a usdcc plugin with only a usd/ part, a file
+# format with ufbx compiled in.
 if(USDCC_BUILD_FBX)
     add_subdirectory(src/plugins/fbx)
 endif()
 # Viewport Broadcast: a viewport on a web page, through a room of usdcc_peers
-# (docs/VIEWPORT_BROADCAST.md). Bundled and enabled, like Jolt Physics.
+# (docs/done/VIEWPORT_BROADCAST.md). Bundled and enabled, like Jolt Physics.
 if(USDCC_BUILD_VIEWPORT_BROADCAST)
     add_subdirectory(src/plugins/viewport_broadcast)
 endif()
-# UV View: the Primvars panel's UV tab (docs/PRIMVAR_VIEWER.md §18). Bundled and enabled.
+# UV View: the Primvars panel's UV tab (docs/done/PRIMVAR_VIEWER.md §18). Bundled and enabled.
 if(USDCC_BUILD_UV_VIEW)
     add_subdirectory(src/plugins/uv_view)
 endif()
-# Jolt Physics, the physics backend, bundled and enabled (docs/PHYSICS.md §4.1).
+# Jolt Physics, the physics backend, bundled and enabled (docs/done/PHYSICS.md §4.1).
 if(USDCC_BUILD_PHYSICS_JOLT)
     add_subdirectory(src/plugins/physics_jolt)
 endif()
@@ -455,6 +456,6 @@ usdcc_archive_symbols()
 # And run AUTOMOC again when Python or an option changes which headers a target has.
 include(UsdccAutogenState)
 usdcc_autogen_state()
-# And the compiler warnings, for each target of usdcc's own (docs/BUILD_OPTIONS.md).
+# And the compiler warnings, for each target of usdcc's own (docs/in-progress/BUILD_OPTIONS.md).
 include(UsdccWarnings)
 usdcc_apply_warnings()

@@ -1,4 +1,4 @@
-// The Dope Sheet and the Curve Editor paint from the keys they read (docs/ANIMATION.md
+// The Dope Sheet and the Curve Editor paint from the keys they read (docs/done/ANIMATION.md
 // phase 3), and read them again only when a change reaches what they show: a change USD
 // doesn't announce leaves the picture as it was, one elsewhere on the stage reads nothing,
 // one to a shown attribute reads its keys, and one that animates another prim adds it.

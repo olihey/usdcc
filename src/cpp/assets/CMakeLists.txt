@@ -1,4 +1,4 @@
-# usdcc.assets — loading USD assets from servers (docs/REMOTE_ASSETS.md): the
+# usdcc.assets — loading USD assets from servers (docs/in-progress/REMOTE_ASSETS.md): the
 # configuration and environments, stacks, the resolver context, the disk cache,
 # credentials, and CachingResolver, the ArResolver base class a protocol plugin
 # derives from.

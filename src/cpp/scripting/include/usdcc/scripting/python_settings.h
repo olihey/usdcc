@@ -5,7 +5,7 @@
 
 namespace usdcc::scripting {
 
-// The Python page of Edit > Settings (docs/PYTHON_PACKAGES.md §3a). The keys.
+// The Python page of Edit > Settings (docs/done/PYTHON_PACKAGES.md §3a). The keys.
 // kPythonUserSiteKey, in python_runtime.h, is one of them too.
 inline constexpr auto kPackagesFolderKey = "Python/packagesFolder";
 inline constexpr auto kExtraPackageFoldersKey = "Python/extraPackageFolders";

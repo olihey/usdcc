@@ -1,4 +1,4 @@
-// The file formats the USD plugin packs add (docs/USD_PLUGINS.md): each sample in
+// The file formats the USD plugin packs add (docs/in-progress/USD_PLUGINS.md): each sample in
 // test_data/formats opens as a stage holding its one triangle. A format this
 // OpenUSD install has no plugin for is skipped with a line saying so, so the
 // tests pass against a plain OpenUSD; CI's has the packs (tools/fetch_usd.py),

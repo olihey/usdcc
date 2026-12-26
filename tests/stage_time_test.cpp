@@ -1,4 +1,4 @@
-// Time without a window (docs/ANIMATION.md phase 1): the time and playback range a Stage
+// Time without a window (docs/done/ANIMATION.md phase 1): the time and playback range a Stage
 // keeps, a stage's own range and frame rate, where playback goes next, and the time axis
 // the timeline's ruler draws with.
 #include "test_harness.h"

@@ -1,4 +1,4 @@
-// LogModel, LogFilterModel and LogPanel — docs/LOGGING.md phase 3.
+// LogModel, LogFilterModel and LogPanel (docs/done/LOGGING.md phase 3).
 #include "test_harness.h"
 
 #include "usdcc/core/log.h"
@@ -571,7 +571,7 @@ USDCC_TEST(log_side_panel_pinned_filters) {
     }
 }
 
-// Share (docs/PEERS.md §10.1): the selected messages, oldest first, go to whatever fills
+// Share (docs/done/PEERS.md §10.1): the selected messages, oldest first, go to whatever fills
 // the Share submenu; without a filler, there's no Share.
 USDCC_TEST(log_side_panel_share) {
     ScratchSettings settings;

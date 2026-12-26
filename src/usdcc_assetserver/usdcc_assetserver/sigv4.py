@@ -1,10 +1,10 @@
-"""AWS Signature Version 4, as S3 wants it (docs/ASSET_SERVER_IMPLEMENTATION.md §3.4).
+"""AWS Signature Version 4, as S3 wants it (docs/in-progress/ASSET_SERVER_IMPLEMENTATION.md §3.4).
 
 Two things are signed here, and nothing is sent:
 
 - a URL (`presign`), which whoever has it can use for one request until it runs out. Headers
   named in it must be sent exactly as they were signed: that's what holds a client to the
-  condition and the hash of an upload (docs/ASSET_SERVER.md §5.2).
+  condition and the hash of an upload (docs/in-progress/ASSET_SERVER.md §5.2).
 - a request of the server's own (`sign`), by its headers.
 
 Only what S3 defines: no session tokens, no chunked payloads, one region and one service.

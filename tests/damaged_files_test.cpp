@@ -1,5 +1,5 @@
-// Files that are cut off or damaged (docs/STABILITY.md §4): each either opens or fails with
-// an error, and what opened can be read and closed. Never a crash, a hang or an exception.
+// Files that are cut off or damaged (docs/in-progress/STABILITY.md §4): each either opens or fails
+// with an error, and what opened can be read and closed. Never a crash, a hang or an exception.
 //
 // The damage is made here, from test_data's stages as .usda, .usdc and .usdz: the same bytes
 // every run and on every platform (a small generator of its own, not <random>, whose
@@ -10,7 +10,7 @@
 // that has a few bytes flipped (materials.usda as .usdz, the second and third sets below),
 // OpenUSD 26.8 fills memory at several GB a second until the system ends the program. That
 // is OpenUSD's to fix, and no test should be able to do it to the machine it runs on
-// (docs/STABILITY.md §4.3).
+// (docs/in-progress/STABILITY.md §4.3).
 #include "test_harness.h"
 
 #include "usdcc/usd/stage.h"
@@ -236,12 +236,12 @@ USDCC_TEST(damaged_layers_under_a_good_stage) {
     CHECK(stages == 12, "four kinds of damage in three formats (%d)", stages);
 }
 
-// The formats the USD plugin packs add (docs/USD_PLUGINS.md), whose readers aren't OpenUSD's.
-// One this install has no plugin for is skipped with a line saying so.
+// The formats the USD plugin packs add (docs/in-progress/USD_PLUGINS.md), whose readers aren't
+// OpenUSD's. One this install has no plugin for is skipped with a line saying so.
 //
 // Not .ply: the pack's reader (Adobe's usdPly) crashes on triangle.ply cut off at a quarter
-// of its length, and never returns from it cut off at nine tenths (docs/STABILITY.md §4.3).
-// Until that reader is fixed, a test of it could only fail.
+// of its length, and never returns from it cut off at nine tenths
+// (docs/in-progress/STABILITY.md §4.3). Until that reader is fixed, a test of it could only fail.
 USDCC_TEST(damaged_plugin_format_files_open_or_fail_without_a_crash) {
     Scratch scratch("formats");
     for (const std::string extension : {"gltf", "obj", "stl"}) {

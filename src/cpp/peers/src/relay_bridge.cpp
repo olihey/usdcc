@@ -123,7 +123,7 @@ void RelayBridge::connectToRelay() {
     connect(m_socket, &QWebSocket::connected, this, [this] { m_opened = true; });
     connect(m_socket, &QWebSocket::sslErrors, this, [this](const QList<QSslError>& errors) {
         // Say why, instead of only "lost the relay", so whoever set it up can tell
-        // (docs/PEERS.md §14.6).
+        // (docs/done/PEERS.md §14.6).
         m_socketError = certificateText(errors, m_relay);
     });
     connect(m_socket, &QWebSocket::errorOccurred, this, [this](QAbstractSocket::SocketError) {

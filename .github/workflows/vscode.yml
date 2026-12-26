@@ -1,4 +1,4 @@
-# The VS Code extension (docs/VSCODE.md): its tests, against a server that plays usdcc, and
+# The VS Code extension (docs/done/VSCODE.md): its tests, against a server that plays usdcc, and
 # the .vsix as an artifact. Not a required check, as it only runs when the extension changes.
 name: VS Code extension
 

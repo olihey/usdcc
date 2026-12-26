@@ -121,7 +121,7 @@ RenderCamera viewportRenderCamera(const ViewportViewPanel& viewport) {
     const PXR_NS::GfRange2d window = frustum.GetWindow();
     camera.aspect = window.GetSize()[1] > 0.0 ? window.GetSize()[0] / window.GetSize()[1] : 1.0;
     // Its own field of view: a stage camera's lens, or one the orbit camera took from it
-    // (docs/VIEWPORT_CAMERA.md §2.3). The window is one unit in front of the eye.
+    // (docs/done/VIEWPORT_CAMERA.md §2.3). The window is one unit in front of the eye.
     const HydraViewportWindow* hydra = viewport.hydraWindow();
     camera.fovY = hydra->isLookingThroughStageCamera() && frustum.GetProjectionType() == PXR_NS::GfFrustum::Perspective
                       ? PXR_NS::GfRadiansToDegrees(2.0 * std::atan(window.GetSize()[1] / 2.0))
@@ -721,7 +721,7 @@ bool RenderViewPanel::saveSettingsToStage() {
         for (const auto& [field, value] : values) {
             if (!usdcc::render::setFieldValue(prim, *field, value)) return false;
             // A setting other renderers have too: for them, as its role
-            // (docs/FINAL_RENDER.md §2.2).
+            // (docs/done/FINAL_RENDER.md §2.2).
             if (!usdcc::render::setRoleValue(prim, *field, value)) return false;
         }
         return true;
@@ -793,7 +793,7 @@ void RenderViewPanel::populateOptionsMenu(QMenu* menu) {
     choices(tr("Camera"), m_cameraCombo);
     choices(tr("Resolution"), m_resolutionCombo);
 
-    // The view transform (docs/COLOR_MANAGEMENT.md §3.3), as the viewport's options have it.
+    // The view transform (docs/done/COLOR_MANAGEMENT.md §3.3), as the viewport's options have it.
     QMenu* viewMenu = menu->addMenu(tr("View Transform"));
     viewMenu->setObjectName(QStringLiteral("colorViewMenu"));
     auto* viewGroup = new QActionGroup(viewMenu);
@@ -1026,7 +1026,7 @@ void RenderViewPanel::fillCameras() {
 void RenderViewPanel::saveImage() {
     if (m_view->image().isNull() && !m_presentedSize.isValid()) return;
     QString filters = tr("PNG (*.png);;JPEG (*.jpg);;TIFF (*.tif)");
-    // The renderer's linear values, without the view transform (docs/COLOR_MANAGEMENT.md §6).
+    // The renderer's linear values, without the view transform (docs/done/COLOR_MANAGEMENT.md §6).
     if (linearExrAvailable()) filters += tr(";;OpenEXR, linear (*.exr)");
     const QString path = QFileDialog::getSaveFileName(this, tr("Save Image"), QStringLiteral("render.png"), filters);
     if (!path.isEmpty()) saveRenderedImage(path);

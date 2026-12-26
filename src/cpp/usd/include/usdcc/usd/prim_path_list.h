@@ -21,9 +21,9 @@ class FlowLayout;
 namespace usdcc::usd {
 
 // A list of prims that belongs to something, a render pass's collection say
-// (docs/RENDER_PASSES.md §5.2): a row for each path, prims dropped from the Outliner added, and
-// the selected rows removed with Delete or the button. It only asks: whoever owns it edits the
-// stage and sets the rows again.
+// (docs/in-progress/RENDER_PASSES.md §5.2): a row for each path, prims dropped from the Outliner
+// added, and the selected rows removed with Delete or the button. It only asks: whoever owns it
+// edits the stage and sets the rows again.
 class USDCC_USD_UI_API PrimPathList : public QWidget {
     Q_OBJECT
 

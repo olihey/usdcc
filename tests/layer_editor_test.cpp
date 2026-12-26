@@ -1,4 +1,4 @@
-// The Layers panel (docs/LAYER_EDITOR.md §2, §3): its rows, setting the edit
+// The Layers panel (docs/done/LAYER_EDITOR.md §2, §3): its rows, setting the edit
 // target from the Target column, muting and unmuting as undo steps, muting
 // the target moving it to the root layer (and undo moving it back), and a
 // muted in-memory layer keeping its edits; adding, removing and reordering
@@ -154,7 +154,7 @@ USDCC_TEST(layer_editor_panel) {
     QStandardPaths::setTestModeEnabled(false);
 }
 
-// Adding, removing and reordering layers (docs/LAYER_EDITOR.md §4).
+// Adding, removing and reordering layers (docs/done/LAYER_EDITOR.md §4).
 USDCC_TEST(layer_editor_add_remove_move) {
     QStandardPaths::setTestModeEnabled(true);
     QTemporaryDir settings;
@@ -421,7 +421,7 @@ USDCC_TEST(layer_editor_reload_external) {
     QStandardPaths::setTestModeEnabled(false);
 }
 
-// Saving (docs/LAYER_EDITOR.md §5) and the layer properties (§6).
+// Saving (docs/done/LAYER_EDITOR.md §5) and the layer properties (§6).
 USDCC_TEST(layer_editor_save_and_properties) {
     QStandardPaths::setTestModeEnabled(true);
     QTemporaryDir settings;

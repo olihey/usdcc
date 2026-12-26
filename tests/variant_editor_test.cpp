@@ -1,4 +1,4 @@
-// The Variant Editor (docs/VARIANT_EDITOR.md): the Attribute Editor's set rows, the
+// The Variant Editor (docs/done/VARIANT_EDITOR.md): the Attribute Editor's set rows, the
 // dialog, its opinion tree, and variant edit mode as the panels show it. Runs in
 // usdcc_ui_tests (offscreen).
 #include "test_harness.h"

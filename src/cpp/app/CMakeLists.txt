@@ -1,17 +1,17 @@
-# What usdcc and usdcc_node both do to start (docs/RENDER_NODE.md §3.1): logging, the
+# What usdcc and usdcc_node both do to start (docs/in-progress/RENDER_NODE.md §3.1): logging, the
 # profile, settings, USD's environment, the plugins' manifests, the renderers, the peers.
-add_library(usdcc_app_core STATIC startup.cpp startup.h)
-target_include_directories(usdcc_app_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+add_library(usdcc_app_core STATIC src/startup.cpp include/usdcc/app/startup.h)
+target_include_directories(usdcc_app_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(usdcc_app_core PUBLIC usdcc_core usdcc_usd usdcc_render usdcc_ui usdcc_usd_ui usdcc_peers
                                             usdcc_scripting_app Qt6::Gui)
 if(Python3_LIBRARY AND EXISTS "${Python3_LIBRARY}")
     target_link_libraries(usdcc_app_core PUBLIC "${Python3_LIBRARY}")
 endif()
 
-# Send to… (docs/PEERS.md §10.3): File > Send To and what each kind received does. A library of
+# Send to… (docs/done/PEERS.md §10.3): File > Send To and what each kind received does. A library of
 # its own so that usdcc_python_tests runs the app's own receivers.
-add_library(usdcc_send_to STATIC peers_send.cpp peers_send.h)
-target_include_directories(usdcc_send_to PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+add_library(usdcc_send_to STATIC src/peers_send.cpp include/usdcc/app/peers_send.h)
+target_include_directories(usdcc_send_to PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(usdcc_send_to PUBLIC usdcc_ui usdcc_usd_ui usdcc_render usdcc_peers usdcc_scripting_app
                                            usdcc_scripting_ui)
 
@@ -19,39 +19,41 @@ target_link_libraries(usdcc_send_to PUBLIC usdcc_ui usdcc_usd_ui usdcc_render us
 # main() runs the steps in app_setup.h, one file each, sharing an AppContext (app_context.h).
 add_executable(
     usdcc
-    main.cpp
-    app_context.cpp
-    app_context.h
-    app_setup.h
-    command_line.cpp
-    command_line.h
-    dev_tools.cpp
-    file_menu.cpp
-    file_open_events.h
-    menus.cpp
-    panel_types.cpp
-    peers_setup.cpp
-    render_network_setup.cpp
-    restore.cpp
-    scripts_setup.cpp
-    setup_core.cpp
-    setup_window.cpp
-    shutdown.cpp
-    stage_viewports.cpp
-    status_bar.cpp
-    unattended.cpp)
+    src/main.cpp
+    src/app_context.cpp
+    src/app_context.h
+    src/app_setup.h
+    src/command_line.cpp
+    src/command_line.h
+    src/dev_tools.cpp
+    src/file_menu.cpp
+    src/file_open_events.h
+    src/menus.cpp
+    src/panel_types.cpp
+    src/peers_setup.cpp
+    src/render_network_setup.cpp
+    src/restore.cpp
+    src/scripts_setup.cpp
+    src/setup_core.cpp
+    src/setup_window.cpp
+    src/shutdown.cpp
+    src/stage_viewports.cpp
+    src/status_bar.cpp
+    src/unattended.cpp)
 usdcc_sanitizer_options(usdcc)
-# Updates (docs/UPDATES.md): GitHub's releases with Qt Network (its DLL and TLS plugin are
+# Updates (docs/done/UPDATES.md): GitHub's releases with Qt Network (its DLL and TLS plugin are
 # deployed below), and for an installed usdcc Velopack: on Windows its DLL, beside the exe. A build
-# without the Updates feature (docs/BUILD_OPTIONS.md) has none of it.
+# without the Updates feature (docs/in-progress/BUILD_OPTIONS.md) has none of it.
 if(USDCC_BUILD_UPDATES)
-    target_sources(usdcc PRIVATE app_updates.cpp app_updates.h release_check.cpp release_check.h running_programs.h)
+    target_sources(usdcc PRIVATE src/app_updates.cpp src/app_updates.h src/release_check.cpp include/usdcc/app/release_check.h
+                                 include/usdcc/app/running_programs.h)
     target_link_libraries(usdcc PRIVATE Qt6::Network)
 endif()
-# Packs (docs/USD_PLUGINS.md section 10): downloaded with Qt Network too, from the releases.
+# Packs (docs/in-progress/USD_PLUGINS.md section 10): downloaded with Qt Network too, from the
+# releases.
 if(USDCC_BUILD_PACKS)
-    target_sources(usdcc PRIVATE app_packs.cpp app_packs.h pack_index.cpp pack_index.h pack_installer.cpp pack_installer.h
-                                 system_proxy.h)
+    target_sources(usdcc PRIVATE src/app_packs.cpp include/usdcc/app/app_packs.h src/pack_index.cpp include/usdcc/app/pack_index.h
+                                 src/pack_installer.cpp include/usdcc/app/pack_installer.h src/system_proxy.h)
     target_link_libraries(usdcc PRIVATE Qt6::Network)
 endif()
 if(USDCC_BUILD_UPDATES AND USDCC_VELOPACK_FOUND)
@@ -116,7 +118,7 @@ target_compile_definitions(usdcc PRIVATE USDCC_COMPILER="${USDCC_BUILT_FOR_COMPI
 # usdcc_scripting and usdcc_scripting_app come with usdcc_scripting_ui: named here before
 # it, they would be on the link line twice, which Apple's linker warns about.
 target_link_libraries(usdcc PRIVATE usdcc_send_to usdcc_app_core usdcc_ui usdcc_usd usdcc_tools usdcc_render usdcc_usd_ui usdcc_scripting_ui)
-# usdcc_peers for the plugins that use it (docs/PEERS.md); the app itself doesn't link it yet.
+# usdcc_peers for the plugins that use it (docs/done/PEERS.md); the app itself doesn't link it yet.
 usdcc_deploy_core_library(usdcc usdcc_usd usdcc_tools usdcc_ui usdcc_render usdcc_usd_ui usdcc_peers)
 
 # USD's own headers wrap their Python.h include the same way pybind11 does
@@ -192,16 +194,16 @@ if(WIN32)
             "$<TARGET_FILE_DIR:Qt6::Core>/../Qt6/plugins/platforms/qoffscreen.dll"
             "$<TARGET_FILE_DIR:usdcc>/platforms/"
         COMMENT "Deploying Qt platform plugins")
-    # What plugins built on usdcc_peers (docs/PEERS.md §13) load, which usdcc itself
+    # What plugins built on usdcc_peers (docs/done/PEERS.md §13) load, which usdcc itself
     # doesn't link, so vcpkg's step above doesn't know of it. Beside usdcc.exe, not a
     # plugin's folder: plugins are loaded with LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, which
-    # doesn't search there for what they link, nor PATH (docs/VIEWPORT_BROADCAST.md §8):
+    # doesn't search there for what they link, nor PATH (docs/done/VIEWPORT_BROADCAST.md §8):
     # - Qt Network and WebSockets;
     # - OpenSSL's libcrypto, which Qt Network as built here links at load time;
     # - Qt's JPEG plugin and libjpeg, without which QImageWriter writes no JPEG;
     # - Qt's TLS plugin, Schannel (Windows' own, so no second OpenSSL beside PySide6's):
     #   without one Qt Network warns "No functional TLS backend was found", and wss://
-    #   to a relay (docs/PEERS.md §13) can't work.
+    #   to a relay (docs/done/PEERS.md §13) can't work.
     set(_usdcc_qt_bin "$<TARGET_FILE_DIR:Qt6::Core>")
     # OpenSSL's DLL names the architecture: libcrypto-3-x64.dll, libcrypto-3-arm64.dll.
     if(CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "ARM64")
@@ -227,6 +229,6 @@ if(WIN32)
 endif()
 
 # OpenUSD's Python DLL next to the exe, replacing the one vcpkg's deploy step
-# copies there (docs/SCRIPTING.md §3.1). Added last, so it runs after vcpkg's
+# copies there (docs/done/SCRIPTING.md §3.1). Added last, so it runs after vcpkg's
 # own POST_BUILD step.
 usdcc_deploy_python(usdcc)

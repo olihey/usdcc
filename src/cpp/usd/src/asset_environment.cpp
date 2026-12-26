@@ -79,7 +79,7 @@ void installAssetEnvironmentOffer(usdcc::ui::MainWindow* window, StageManager* s
             qApp,
             [target, stageManager, scheme, name, environment]() {
                 // With nothing configured there's nothing to offer; the Log says what didn't resolve.
-                // Servers alone are a configuration (docs/REMOTE_ASSETS.md §4.1).
+                // Servers alone are a configuration (docs/in-progress/REMOTE_ASSETS.md §4.1).
                 const usdcc::assets::Config config = *usdcc::assets::defaultConfig();
                 if (!target || (config.environments.empty() && config.endpoints.empty())) return;
                 std::vector<std::string> offered = usdcc::assets::offeredEnvironments(config, scheme, name);
@@ -125,7 +125,8 @@ void installAssetEnvironmentOffer(usdcc::ui::MainWindow* window, StageManager* s
                                                 *stageManager, alive, chosen, target,
                                                 [target, alive, chosen](const StageRefPtr& reopened, const QString& error) {
                                                     if (reopened) {
-                                                        // One question per project (docs/ASSET_SOURCES.md §4).
+                                                        // One question per project
+                                                        // (docs/in-progress/ASSET_SOURCES.md §4).
                                                         rememberFolderEnvironment(folderOf(rootOf(alive)), chosen);
                                                         assetConfigChanged()();  // the status bar says so
                                                     } else if (!error.isEmpty()) {
@@ -291,7 +292,8 @@ void AssetEnvironmentButton::fillMenu() {
         list->addAction(why)->setEnabled(false);
         list->addSeparator();
     }
-    // Grouped by source (docs/ASSET_SOURCES.md §9): yours first, then each source's under its alias.
+    // Grouped by source (docs/in-progress/ASSET_SOURCES.md §9): yours first, then each source's
+    // under its alias.
     std::vector<std::string> environments = assetEnvironments();
     std::stable_sort(environments.begin(), environments.end(), [](const std::string& a, const std::string& b) {
         return usdcc::assets::aliasOf(a) < usdcc::assets::aliasOf(b);
@@ -346,7 +348,7 @@ void AssetEnvironmentButton::fillMenu() {
         }
         list->addSeparator();
     }
-    // The protocols' commands on the environment's servers (docs/ASSET_PATH_ACTIONS.md §5.5).
+    // The protocols' commands on the environment's servers (docs/done/ASSET_PATH_ACTIONS.md §5.5).
     if (const std::shared_ptr<const usdcc::assets::Config> config = usdcc::assets::defaultConfig();
         config && !wanted.empty() && addServerActions(list, environmentServerContext(*config, wanted)) > 0) {
         list->addSeparator();

@@ -8,11 +8,11 @@
 
 namespace usdcc::scripting {
 
-// A setting (docs/PYTHON_PACKAGES.md): whether the user's own Python packages,
+// A setting (docs/done/PYTHON_PACKAGES.md): whether the user's own Python packages,
 // %APPDATA%\Python\PythonXY\site-packages, are on sys.path.
 inline constexpr auto kPythonUserSiteKey = "Python/userSite";
 
-// What a script raised, for showing where it stopped (docs/VSCODE.md §3.2).
+// What a script raised, for showing where it stopped (docs/done/VSCODE.md §3.2).
 struct ScriptError {
     std::string type;     // "ValueError"; empty when nothing was raised
     std::string message;  // str() of the exception
@@ -28,7 +28,7 @@ struct ScriptError {
 // Where the embedded interpreter finds Python and the usdcc/pxr packages.
 struct PythonSettings {
     // The Python's prefix (holds Lib/ and python3XY.dll): the one OpenUSD was
-    // built with (docs/SCRIPTING.md §3.1).
+    // built with (docs/done/SCRIPTING.md §3.1).
     std::filesystem::path home;
     // Put at the front of sys.path, in this order.
     std::vector<std::filesystem::path> paths;
@@ -48,11 +48,11 @@ struct PythonSettings {
     static PythonSettings defaults();
 };
 
-// The application's embedded Python interpreter (docs/SCRIPTING.md §3).
+// The application's embedded Python interpreter (docs/done/SCRIPTING.md §3).
 //
 // Starting it initializes Python with `settings`, routes Python's output into
 // the usdcc log (usdcc.log.install(): print, logging, warnings, uncaught
-// exceptions; docs/LOGGING.md §3.4), checks that OpenUSD's pxr modules import,
+// exceptions; docs/done/LOGGING.md §3.4), checks that OpenUSD's pxr modules import,
 // and then releases the GIL: the main thread holds it only while it runs
 // Python, so OpenUSD's own threads can take it (TfPyLock). Every call below
 // takes the GIL itself and works from any thread.
