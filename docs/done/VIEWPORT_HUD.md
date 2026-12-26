@@ -37,6 +37,8 @@ Persp ▾   Storm ▾   Smooth Shaded ▾
 - **Camera**: "Persp" (the orbit camera). Once the viewport can look through a stage's
   `UsdGeomCamera`, its name; clicking lists Persp and the stage's cameras.
 - **Renderer**: the display name. Clicking opens the Renderer menu.
+- **Layers**, only while some are on ([VIEWPORT_LAYERS.md](../in-progress/VIEWPORT_LAYERS.md) §6): the names of the
+  renderers drawn over it, `+ Lines, Embree`, beside the renderer. Clicking opens the Layers menu.
 - **Shading**: clicking opens the Shading menu. Greyed with "(Storm only)" when the renderer
   can't draw it, as the menu does.
 - **AOV**, only while it isn't color ([VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §8): clicking opens
@@ -108,7 +110,8 @@ Converging 43%
 - **Convergence** for progressive renderers (Embree, path tracers): `IsConverged()`, and the
   delegate's own progress text where it gives one (`GetRenderStats()`, `progressText`, a string
   shown as it is: `Converging 95/256` for usdcc Render's samples), else a percentage where it
-  reports one (`percentDone`, delegate dependent). Final renders show the same text after
+  reports one (`percentDone`, delegate dependent). Each layer that still converges has a line of its
+  own, with its name: `Embree: converging 12%`. Final renders show the same text after
   "Rendering".
 - **GPU memory** (`GetResourceAllocation()`): off by default, behind its own toggle.
 - **Time code / frame**: `Frame 24`, the stage's time ([ANIMATION.md](ANIMATION.md) §6.1), the
@@ -136,6 +139,7 @@ Yes, but little, and only where the HUD shows state the user wants to change on 
 |---|---|---|
 | Camera label | Camera menu | highlight |
 | Renderer label | Renderer menu | highlight |
+| Layers label | Layers menu | highlight |
 | Shading label | Shading menu | highlight |
 | AOV label | AOV menu | highlight |
 | Render pass label | Render Pass menu | highlight |

@@ -365,6 +365,9 @@ void HydraViewportWindow::setStage(const PXR_NS::UsdStageRefPtr& stage) {
     // Its cameras and passes were the other stage's.
     forgetStageCamera();
     m_renderPass = {};
+    std::vector<ViewportLayer> layers = m_layers;
+    for (ViewportLayer& layer : layers) layer.renderPass = {};
+    setLayers(layers);
     // Color By keeps its primvar, with the new stage's range and categories.
     if (m_colorBy->coloring.active()) {
         const PrimvarColoring& coloring = m_colorBy->coloring;
@@ -639,6 +642,68 @@ void HydraViewportWindow::setLayers(const std::vector<ViewportLayer>& layers) {
     Q_EMIT layersChanged();
 }
 
+const ViewportLayer* HydraViewportWindow::layer(const std::string& id) const {
+    const auto found = std::find_if(m_layers.begin(), m_layers.end(), [&](const ViewportLayer& l) { return l.id == id; });
+    return found == m_layers.end() ? nullptr : &*found;
+}
+
+std::string HydraViewportWindow::addLayer(const PXR_NS::TfToken& renderer, const std::string& name, LayerBlend blend) {
+    int number = 1;
+    while (layer(std::to_string(number))) ++number;
+    ViewportLayer added;
+    added.id = std::to_string(number);
+    added.name = name;
+    added.renderer = renderer;
+    added.blend = blend;
+    if (rendererDrawsShadingModes(renderer)) added.shading = ShadingMode::HiddenLine;
+    std::vector<ViewportLayer> layers = m_layers;
+    layers.push_back(added);
+    setLayers(layers);
+    return added.id;
+}
+
+bool HydraViewportWindow::editLayer(const std::string& id, const std::function<void(ViewportLayer&)>& change) {
+    std::vector<ViewportLayer> layers = m_layers;
+    const auto found = std::find_if(layers.begin(), layers.end(), [&](const ViewportLayer& l) { return l.id == id; });
+    if (found == layers.end()) return false;
+    change(*found);
+    setLayers(layers);
+    return true;
+}
+
+bool HydraViewportWindow::removeLayer(const std::string& id) {
+    std::vector<ViewportLayer> layers = m_layers;
+    if (std::erase_if(layers, [&](const ViewportLayer& l) { return l.id == id; }) == 0) return false;
+    setLayers(layers);
+    return true;
+}
+
+bool HydraViewportWindow::moveLayer(const std::string& id, int index) {
+    std::vector<ViewportLayer> layers = m_layers;
+    const auto found = std::find_if(layers.begin(), layers.end(), [&](const ViewportLayer& l) { return l.id == id; });
+    if (found == layers.end()) return false;
+    const ViewportLayer moved = *found;
+    layers.erase(found);
+    layers.insert(layers.begin() + std::clamp(index, 0, static_cast<int>(layers.size())), moved);
+    setLayers(layers);
+    return true;
+}
+
+bool HydraViewportWindow::setLayerRenderer(const std::string& id, const PXR_NS::TfToken& renderer) {
+    return editLayer(id, [&renderer](ViewportLayer& l) {
+        if (l.renderer == renderer) return;
+        if (rendererDrawsShadingModes(renderer) && !rendererDrawsShadingModes(l.renderer)) l.shading = ShadingMode::HiddenLine;
+        l.renderer = renderer;
+        l.settings.clear();
+    });
+}
+
+QString HydraViewportWindow::layerTitle(const ViewportLayer& layer) const {
+    if (!layer.name.empty()) return QString::fromStdString(layer.name);
+    const QString renderer = rendererDisplayName(layer.renderer);  // empty for one that isn't installed
+    return renderer.isEmpty() ? QString::fromStdString(layer.renderer.GetString()) : renderer;
+}
+
 void HydraViewportWindow::layerSettingsChanged() {
     if (!m_layerRenderers) return;
     m_layerRenderers->settingsChanged();
@@ -669,7 +734,6 @@ void HydraViewportWindow::drawLayers(const usdcc::tools::ToolContext& ctx, const
     frame.lights = lights;
     frame.material = material;
     frame.ambient = ambient;
-    frame.renderPass = shownRenderPass();
     frame.selected = m_caches->engineCover;
     frame.size = renderSize;
     frame.target = m_framebuffer->handle();
@@ -682,9 +746,7 @@ void HydraViewportWindow::drawLayers(const usdcc::tools::ToolContext& ctx, const
             layer.enabled = false;
             const usdcc::core::ToastRequest toast{.kind = usdcc::core::ToastKind::Warning, .title = "Viewport layer switched off"};
             USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Warning, "usdcc.viewport", toast, "{}: {}.",
-                               viewportRendererDisplayName(layer.renderer).empty() ? layer.renderer.GetString()
-                                                                                   : viewportRendererDisplayName(layer.renderer),
-                               failure.reason);
+                               layerTitle(layer).toStdString(), failure.reason);
         }
     }
     scheduleFrame();  // without them, and with what an enabled layer changes in the frame
@@ -887,6 +949,11 @@ HudInput HydraViewportWindow::hudInput() const {
 
     const PXR_NS::TfToken renderer = currentRendererPlugin();
     input.renderer = rendererDisplayName(renderer);
+    if (layersShown()) {
+        for (const ViewportLayer& layer : m_layers) {
+            if (layer.enabled) input.layers << layerTitle(layer);
+        }
+    }
     input.shading = shadingModeLabel(shownShading());
     if (const PXR_NS::TfToken aov = shownAov(); aov != PXR_NS::HdAovTokens->color) input.aov = aovLabel(aov.GetString());
     if (const PXR_NS::SdfPath pass = shownRenderPass(); !pass.IsEmpty()) input.renderPass = QStringLiteral("Pass: %1").arg(QString::fromStdString(pass.GetName()));
@@ -919,7 +986,8 @@ HudInput HydraViewportWindow::hudInput() const {
     input.showPerformance = m_display.hudPerformance;
     input.frameMs = m_shownFrameMs;
     input.fps = m_shownFps;
-    input.converging = m_converging;
+    input.converging = m_engineConverging;
+    input.layerProgress = m_layerProgress;
     input.percentDone = m_percentDone;
     input.progressText = m_progressText;
 
@@ -1717,6 +1785,14 @@ std::optional<HydraViewportWindow::SurfaceHit> HydraViewportWindow::pickSurface(
         recoverFromEngineError("picking", error);  // nothing picked: the next click works
         return std::nullopt;
     }
+    // Then the layers: a pass can have prims that the viewport's leaves out, in front of what it
+    // has (docs/in-progress/VIEWPORT_LAYERS.md §5).
+    if (layersShown()) {
+        params = renderParams(ShadingMode::SmoothShaded);
+        params.frame = m_time;
+        hit = m_layerRenderers->pick(m_layers, {hit, shownRenderPass()}, pickFrustum.ComputeViewMatrix(), pickFrustum.ComputeProjectionMatrix(), m_stage,
+                                     params);
+    }
     QOpenGLFramebufferObject::bindDefault();
     if (picked) *picked = true;
     if (!hit) return std::nullopt;
@@ -2055,10 +2131,12 @@ void HydraViewportWindow::setRenderPass(const PXR_NS::SdfPath& pass) {
     scheduleFrame();
 }
 
-PXR_NS::SdfPath HydraViewportWindow::shownRenderPass() const {
-    if (!m_stage || m_renderPass.IsEmpty()) return {};
-    const PXR_NS::UsdPrim prim = m_stage->GetPrimAtPath(m_renderPass);
-    return prim && prim.IsActive() && prim.IsA<PXR_NS::UsdRenderPass>() ? m_renderPass : PXR_NS::SdfPath();
+PXR_NS::SdfPath HydraViewportWindow::shownRenderPass() const { return renderPassIn(m_stage, m_renderPass); }
+
+PXR_NS::SdfPath HydraViewportWindow::renderPassIn(const PXR_NS::UsdStageRefPtr& stage, const PXR_NS::SdfPath& pass) {
+    if (!stage || pass.IsEmpty()) return {};
+    const PXR_NS::UsdPrim prim = stage->GetPrimAtPath(pass);
+    return prim && prim.IsActive() && prim.IsA<PXR_NS::UsdRenderPass>() ? pass : PXR_NS::SdfPath();
 }
 
 // --- Color By (docs/done/PRIMVAR_VIEWER.md §17) ----------------------------------------
@@ -2515,24 +2593,25 @@ void HydraViewportWindow::renderNow() {
     }
 
     // How far a progressive renderer has got, for the HUD's performance line.
-    const bool converged = m_engine->isConverged() && m_layerRenderers->isConverged();
+    const bool engineConverged = m_engine->isConverged();
+    const bool converged = engineConverged && m_layerRenderers->isConverged();
     m_converging = m_stage && !converged;
+    m_engineConverging = m_stage && !engineConverged;
     if (m_stage) m_renderedTime = m_time;
     m_percentDone.reset();
     m_progressText.clear();
+    m_layerProgress.clear();
     if (m_converging && m_display.hudPerformance) {
-        const PXR_NS::VtDictionary stats = m_engine->renderStats();
-        // The renderer's own progress text ("95/256"), shown as it is.
-        if (const auto it = stats.find("progressText"); it != stats.end() && it->second.IsHolding<std::string>())
-            m_progressText = QString::fromStdString(it->second.UncheckedGet<std::string>());
-        if (const auto it = stats.find("percentDone"); it != stats.end()) {
-            const PXR_NS::VtValue& value = it->second;
-            if (value.IsHolding<double>())
-                m_percentDone = value.UncheckedGet<double>();
-            else if (value.IsHolding<float>())
-                m_percentDone = value.UncheckedGet<float>();
-            else if (value.IsHolding<int>())
-                m_percentDone = value.UncheckedGet<int>();
+        if (m_engineConverging) {
+            const HudProgress progress = rendererProgress(*m_engine);
+            m_percentDone = progress.percentDone;
+            m_progressText = progress.text;
+        }
+        for (const ViewportLayer& layer : m_layers) {
+            std::optional<HudProgress> progress = m_layerRenderers->progress(layer.id);
+            if (!progress) continue;
+            progress->name = layerTitle(layer);
+            m_layerProgress.push_back(std::move(*progress));
         }
     }
     const double frameMs = static_cast<double>(frameTimer.nsecsElapsed()) / 1e6;

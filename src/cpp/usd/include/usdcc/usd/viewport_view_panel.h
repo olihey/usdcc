@@ -250,6 +250,14 @@ public:
     // one at a time, raised if it's already open.
     QDialog* showRendererSettingsDialog();
 
+    // The layers over the renderer (docs/in-progress/VIEWPORT_LAYERS.md §6) are
+    // hydraWindow()'s. These open Edit Layers... and the Renderer Settings of one of them:
+    // null for an id none has.
+    QDialog* showLayersDialog();
+    QDialog* showLayerSettingsDialog(const std::string& id);
+    // Overrides one of a layer's settings, or drops the override.
+    void setLayerSetting(const std::string& id, const PXR_NS::TfToken& key, const std::optional<PXR_NS::VtValue>& value);
+
     // Copies the currently-viewed stage, the current render delegate, the layers, the
     // camera position, and the display and renderer settings overrides onto the
     // duplicate — see ViewPanel::duplicate().
@@ -310,8 +318,6 @@ private:
     void addAovEntries(QMenu* menu);
     // The layers over the renderer (docs/in-progress/VIEWPORT_LAYERS.md §6): Renderer > Layers.
     void addLayerEntries(QMenu* menu);
-    void addLayer(const PXR_NS::TfToken& renderer);
-    void editLayer(const std::string& id, const std::function<void(ViewportLayer&)>& change);
     void addShadingEntries(QMenu* menu);
     void addCameraEntries(QMenu* menu);
     // The workspace camera's "path" (docs/done/WORKSPACES.md §3.5.5): looks through it, once the
@@ -342,6 +348,9 @@ private:
     QPointer<QDialog> m_displayDialog;
     RendererOverrides m_rendererOverrides;
     QPointer<QDialog> m_rendererSettingsDialog;
+    QPointer<QDialog> m_layersDialog;
+    QPointer<QDialog> m_layerSettingsDialog;
+    std::string m_layerSettingsDialogOf;  // the layer it edits
     // What anyRendererSettingsChanged() last told, to tell only a real change.
     struct RendererState {
         PXR_NS::TfToken pluginId;

@@ -275,6 +275,19 @@ USDCC_TEST(viewport_hud_layout) {
     CHECK(perf && perf->text.contains("61 fps") && perf->rect.right() > 1580, "frame time and fps, bottom right");
     CHECK(findText(layout, "Converging 43%") != nullptr, "convergence");
     {
+        HudInput layered = input;
+        layered.layers = {"Lines", "Embree"};
+        layered.layerProgress = {{"Lines", std::nullopt, {}}, {"Embree", 12.0, {}}, {"Cycles", 12.0, "3/8"}};
+        const HudLayout layers = buildViewportHud(layered, font);
+        const HudText* label = findText(layers, "+ Lines, Embree");
+        CHECK(label && label->item == HudItem::Layers, "the layers beside the renderer, a menu too");
+        CHECK(findText(layers, "Converging 43%") && findText(layers, "Lines: converging…") && findText(layers, "Embree: converging 12%") &&
+                  findText(layers, "Cycles: converging 3/8"),
+              "a line for the viewport's own renderer and for each layer");
+        layered.converging = false;
+        CHECK(!findText(buildViewportHud(layered, font), "Converging 43%"), "none for the viewport's own once it is done");
+    }
+    {
         HudInput withText = input;
         withText.progressText = QStringLiteral("95/256");
         const HudLayout textLayout = buildViewportHud(withText, font);

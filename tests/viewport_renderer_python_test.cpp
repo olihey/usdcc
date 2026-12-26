@@ -129,6 +129,62 @@ USDCC_TEST(python_viewport_renderer_settings) {
     usdcc::core::Settings::instance().reset("Renderers/HdEmbreeRendererPlugin/ambientOcclusionSamples");
 }
 
+USDCC_TEST(python_viewport_layers) {
+    TestSettings testSettings;
+    auto& app = pythonTestApp();
+    const AppContextScope scope({&app.stages, &app.undo, &app.tools});
+    auto viewport = makeViewport();
+    const usdcc::usd::HydraViewportWindow* window = viewport->hydraWindow();
+    CHECK(run("import builtins, usdcc.app\nbuiltins.v = usdcc.app.active_viewport()\n") && evaluated("v.layers()") == "[]", "none at first");
+
+    CHECK(run("import builtins\n"
+              "builtins.lines = v.add_layer('HdStormRendererPlugin', name='Lines')\n"
+              "builtins.look = v.add_layer('HdEmbreeRendererPlugin', blend='depthTested')\n"),
+          "two");
+    CHECK(evaluated("v.layers() == [lines, look]") == "True" && window->layers().size() == 2, "the one at the bottom first");
+    CHECK(evaluated("(lines.name, lines.renderer, lines.shading, lines.enabled, lines.render_pass, lines.blend, lines.opacity)") ==
+              "('Lines', 'HdStormRendererPlugin', 'hiddenLine', True, None, 'over', 1.0)",
+          "as it starts: %s", evaluated("(lines.name, lines.renderer, lines.shading, lines.enabled, lines.render_pass, lines.blend, lines.opacity)").c_str());
+    CHECK(evaluated("(look.name, look.shading, look.blend, look.index)") == "('', 'smooth', 'depthTested', 1)", "and the other");
+    CHECK(raises("v.add_layer('HdNoSuchRendererPlugin')", "ValueError"), "an unknown renderer");
+    CHECK(raises("v.add_layer('HdStormRendererPlugin', blend='sideways')", "ValueError") && window->layers().size() == 2, "or blend");
+
+    CHECK(run("from pxr import Sdf\n"
+              "lines.name = 'Edges'\nlines.enabled = False\nlines.shading = 'wireframe'\n"
+              "lines.render_pass = Sdf.Path('/Render/Characters')\nlines.blend = 'depthTested'\nlines.opacity = 0.25\n"),
+          "every property");
+    const usdcc::usd::ViewportLayer& edited = window->layers()[0];
+    CHECK(edited.name == "Edges" && !edited.enabled && edited.shading == usdcc::usd::ShadingMode::Wireframe &&
+              edited.renderPass == PXR_NS::SdfPath("/Render/Characters") && edited.blend == usdcc::usd::LayerBlend::DepthTested &&
+              edited.opacity == 0.25,
+          "reaches the viewport");
+    CHECK(evaluated("lines.render_pass") == "/Render/Characters" && run("lines.render_pass = None\n") && edited.renderPass.IsEmpty(),
+          "a pass, and none");
+    CHECK(raises("lines.opacity = 2", "ValueError") && raises("lines.shading = 'sparkly'", "ValueError") &&
+              raises("lines.blend = 'sideways'", "ValueError") && raises("lines.render_pass = 'not a path'", "ValueError") &&
+              raises("lines.renderer = 'HdNoSuchRendererPlugin'", "ValueError") && edited.opacity == 0.25,
+          "what doesn't fit changes nothing");
+    CHECK(run("look.index = 0\n") && evaluated("[l.id for l in v.layers()]") == "['2', '1']", "to the bottom");
+
+    // Its settings.
+    CHECK(run("look.set_renderer_setting('ambientOcclusionSamples', 3)\n") && evaluated("look.renderer_setting_overrides()") == "{'ambientOcclusionSamples': 3}" &&
+              evaluated("look.renderer_setting('ambientOcclusionSamples')") == "3",
+          "an override of the layer's");
+    CHECK(evaluated("v.renderer_setting_overrides('HdEmbreeRendererPlugin')") == "{}", "not of the viewport's");
+    CHECK(raises("look.set_renderer_setting('ambientOcclusionSamples', 'many')", "TypeError") &&
+              raises("look.set_renderer_setting('noSuchSetting', 1)", "KeyError") && raises("look.renderer_setting('noSuchSetting')", "KeyError"),
+          "refused as the viewport's are");
+    CHECK(run("look.reset_renderer_setting('ambientOcclusionSamples')\n") && evaluated("look.renderer_setting_overrides()") == "{}", "reset");
+    CHECK(run("look.set_renderer_setting('ambientOcclusionSamples', 3)\nlook.renderer = 'HdStormRendererPlugin'\n") &&
+              evaluated("(look.renderer, look.renderer_setting_overrides())") == "('HdStormRendererPlugin', {})",
+          "another renderer has none of them");
+
+    CHECK(run("v.remove_layer(lines)\n") && evaluated("lines.exists()") == "False" && evaluated("look.exists()") == "True", "removed");
+    CHECK(raises("lines.name", "ValueError") && raises("lines.index", "ValueError") && raises("v.remove_layer('1')", "ValueError"), "and gone");
+    viewport.reset();
+    CHECK(evaluated("look.exists()") == "False" && raises("look.opacity", "ValueError"), "with the viewport too");
+}
+
 USDCC_TEST(python_viewport_renderer_settings_event) {
     TestSettings testSettings;
     auto& app = pythonTestApp();

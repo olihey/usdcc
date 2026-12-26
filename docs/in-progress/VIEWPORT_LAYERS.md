@@ -5,10 +5,11 @@ Cycles, say, or a delegate of a studio's own that draws lines, annotations or si
 whatever renderer the artist works with. The viewport's own renderer is the **base**, and this plan adds
 a list of **layers** on top, each with a delegate, settings and a way to blend of its own.
 
-**Status:** phase 1 is built (§9): layers are added, shown and removed in the Renderer menu, drawn over
-the viewport's renderer with an opacity, and kept by sessions. It ran on macOS only (§9.3). Windows and
-Linux are still to run, with the shared arena of §10 item 1. A pass per layer, Depth Tested, reordering,
-picking through layers, the HUD and Python are phase 2. "Checked" means read in this repository, in HVT's
+**Status:** phases 1 and 2 are built (§9): layers are added and edited in the Renderer menu, its Edit
+Layers dialog and Python, each with a pass, a blend and settings of its own, drawn over the viewport's
+renderer, picked, named in the HUD and kept by sessions. They ran on macOS only (§9.3, §9.5). Windows and
+Linux are still to run, with the shared arena of §10 item 1. Phase 3, drawing only what changed, isn't
+started. "Checked" means read in this repository, in HVT's
 source or in OpenUSD's (26.11) on 2026-12-26; "spike" means `tools/hvt_spike` ran it
 ([HYDRA_VIEWPORT_TOOLBOX.md](HYDRA_VIEWPORT_TOOLBOX.md) §6). Everything else is an assumption
 until it has been tried.
@@ -16,7 +17,7 @@ until it has been tried.
 ## 1. Decisions
 
 - **A base and layers on top.** The base is the viewport's renderer as it is now, and stays what
-  picking, the gizmos and the Renderer menu are about. It is always at the bottom. A viewport without
+  the gizmos and the Renderer menu are about. It is always at the bottom. A viewport without
   layers draws exactly as today.
 - **Each layer draws into a framebuffer of its own,** and usdcc blends it over the base (§3). Delegates
   never draw into each other's buffers.
@@ -63,8 +64,8 @@ renderNow()
 - **Opacity** multiplies the layer's picture, 0 to 100 %.
 - **Why Over is the default:** depth isn't dependable across renderers. Arnold and Cycles write a distance
   where Hydra's depth belongs (§9.1), so Depth Tested can't work with either, as the base or as the layer.
-  Between the others, lines on a surface come out dotted where the depths nearly tie. Depth Tested needs a
-  small tolerance, as the selection overlay's 0.3 % of the distance.
+  Between the others, lines on a surface come out dotted where the depths nearly tie. So a layer counts as
+  on what is there up to 0.3 % of the distance behind it, as the selection overlay's lines do.
 - **A layer that hides its own back side** needs no depth from the base: Storm in Hidden Line mode, or a
   line delegate that works out what is visible.
 - **Color:** each picture goes through the viewport's view transform in its own frame pass, then they are
@@ -89,8 +90,7 @@ renderNow()
 
 ## 4. What a layer is
 
-Phase 1 has `id`, `enabled`, `renderer`, `shading` and `opacity` (`hydra_viewport_window.h`). The rest is
-phase 2's: until then a layer draws the viewport's render pass, with Settings > Renderers' values.
+In `hydra_viewport_window.h`:
 
 ```cpp
 struct ViewportLayer {
@@ -114,7 +114,8 @@ lights and materials). Different geometry in two layers would look like a bug.
 
 **Which prims it draws** is a RenderPass prim. `SceneOptions` already has one per scene, and OpenUSD applies
 its `prune` for every Hydra renderer, so "only the characters, in this renderer" needs no filter of
-ours. The base has the viewport's pass as now. What a renderer doesn't support of a pass is as in
+ours. The base has the viewport's pass as now, and a layer without a pass draws the full scene whatever that
+is. Another stage in the viewport takes the layers' passes away, as it does the viewport's. What a renderer doesn't support of a pass is as in
 [RENDER_PASSES.md](RENDER_PASSES.md) §3.2.
 
 **A layer never shows its dome light behind the scene** (decided by phase 0, §9.1). The dome still lights the
@@ -140,7 +141,7 @@ keeps the viewport's choice.
 
 ## 5. What changes in the viewport
 
-Built, except for the HUD's progress and what the list below the table says. Layers are not drawn over an
+Built, except for what the list below the table says is phase 3. Layers are not drawn over an
 AOV other than color, which shows the base's data.
 
 | Now | With layers |
@@ -159,25 +160,33 @@ AOV other than color, which shows the base's data.
   framebuffer is kept until something it shows changes, by the same kind of key the selection overlay
   uses (stage, camera, time, size, options). The base's picture then needs a copy of its own, as the blend
   draws over it. Phase 3; until then every engine draws every frame.
-- **Picking asks the base,** in the frame it drew. If it hits nothing, the layers, from the top. All
-  show the same stage, so any answer is a stage path. A layer's pass can hold prims the base's doesn't:
-  this is how they're picked.
+- **Picking gives the nearest prim,** the base's or a layer's. Where they are as near it's the base's, then
+  that of the layer on top. All show the same stage, so any answer is a stage path. A layer's pass can hold
+  prims the base's doesn't, and in front of what the base has: this is how they're picked. A layer with the
+  base's pass has the same prims, so it's asked only where the base has none, and costs a click nothing. (The
+  plan was to ask the layers only where the base hits nothing. A character in a pass of its own was then
+  never picked, but the ground behind it.)
 - **Pictures of the viewport** (`grabFrame()`, Viewport Broadcast) read the viewport's framebuffer, so the
   layers are in them.
 - **The Material Editor's preview** has no layers.
 
 ## 6. Using it
 
-- **Renderer menu > Layers** (built): the layers top to bottom, each a submenu with **Show**, **Shading**
-  (Storm only), **Opacity** (100, 75, 50 or 25 %) and **Remove**, then **Add Layer** with the renderers. A
+- **Renderer menu > Layers:** the layers top to bottom, each a submenu with **Show**, **Shading**
+  (Storm only), **Opacity** (100, 75, 50 or 25 %) and **Remove**, then **Add Layer** with the renderers and **Edit Layers...**. A
   Storm layer starts in Hidden Line, as its surfaces would cover the base; another one in Smooth Shaded.
-- **Edit Layers...** (phase 2) is a small dialog: the list, which can be reordered, and the
-  picked layer's name, renderer, blend, opacity, shading mode, pass, and Renderer Settings.
-- **The HUD** names the layers that are on beside the renderer, so a strange picture isn't a mystery.
-- **Sessions and Duplicate** (built) keep them, as `"layers"` in the viewport's state. A session with a renderer
+- **Edit Layers...** is a small dialog that stays open beside the viewport: the list, which is put in order by
+  dragging or with buttons, and the picked layer's name, renderer, shading mode, pass, blend and opacity. Its
+  **Renderer Settings...** is the viewport's dialog for the layer's own values. Edits apply at once.
+- **The HUD** names the layers that are on beside the renderer (`+ Lines, Embree`), so a strange picture isn't
+  a mystery. A click on them opens the Layers menu. Each that hasn't converged has a line of its own at the
+  bottom right (`Embree: converging 12%`).
+- **Sessions and Duplicate** keep them, as `"layers"` in the viewport's state. A session with a renderer
   that isn't installed keeps the layer, switched off.
 - **Python,** on `usdcc.app.Viewport`: `layers()`, `add_layer(renderer, name="", blend="over")` and
-  `remove_layer(id)`; a layer's properties and settings read and written as the viewport's are.
+  `remove_layer(layer)`. A `ViewportLayer` has `name`, `enabled`, `index`, `renderer`, `shading`, `render_pass`,
+  `blend` (`"over"` or `"depthTested"`) and `opacity` to read and set, and the viewport's calls for its
+  renderer's settings.
 - **A plugin that brings a delegate** gets a layer from the menu with nothing more to register, as Hydra
   lists its renderer. `Host` gets nothing new at first.
 
@@ -219,7 +228,7 @@ AOV other than color, which shows the base's data.
 |---|---|---|
 | **0. Spike** | **Run on macOS (2026-12-26, §9.1).** In `tools/hvt_spike`, section `layers`: a second engine that isn't Storm on top, each of the packs in turn. A framebuffer each, and the blend pass | Known for each renderer: is its background transparent, is its depth right. The picture under a transparent layer is unchanged, byte for byte. Two engines in one GL context survive switches, resizes and being freed in any order, on all three platforms |
 | **1. One layer** | **Built, run on macOS (2026-12-26, §9.3).** `ViewportLayers` with Over, opacity and the state of §5's table; the menu's Add Layer and check marks; sessions | Storm's Hidden Line over Cycles, and Embree over Storm, stay right through a camera move, an edit, a resize, a stage change, a pause and a renderer switch, also on Windows and Linux with a shared arena. How long `render()` blocks and how playback runs are measured in the app and written here. A viewport without layers is byte-identical to before (`tools/hvt_frames`) |
-| **2. Several, and editing them** | The Edit Layers dialog, order, Depth Tested, a pass per layer, picking through layers, the HUD, Python | Three layers with a pass each; a prim only a layer shows can be picked; the Python tests pass |
+| **2. Several, and editing them** | **Built, run on macOS (2026-12-26, §9.5).** The Edit Layers dialog, order, Depth Tested, a pass per layer, picking through layers, the HUD, Python | Three layers with a pass each; a prim only a layer shows can be picked; the Python tests pass |
 | **3. Only what changed** | Pictures kept between frames, sharing an index on Storm, a render scale per layer | A converged Storm layer isn't drawn while the base refines. The frame times with and without layers are written here |
 
 **Tests:** the window's tests run offscreen, without GL, so they cover the list, sessions, Python and what
@@ -374,6 +383,34 @@ was thrown away.
 its render targets. Storm frees unused textures only after a texture handle went, which render targets don't have,
 and the registry they are in stays as long as the viewport draws with Storm. `collectStormGarbage()` in
 `viewport_hydra.cpp` makes it look. After it the memory stays the same over six cycles.
+
+### 9.5 Phase 2's results
+
+Run on 2026-12-26 on macOS (Apple M5 Pro, OpenUSD 26.11) in the app, with
+`tests/viewport_layers_edit_check.py`: a ground with a wall, a sphere half in the wall, a cube behind it and a
+cone in front, in four passes. The base draws the first, and three layers one each.
+
+**Depth Tested puts a scene together from its passes.** How many pixels differ from the same scene drawn whole
+by the base's renderer, the grid included:
+
+| Base and layers | Over | Depth Tested | Depth Tested, another order |
+|---|---|---|---|
+| Storm | 7.5 % | 0.1 % | 0.1 % |
+| Storm, with Embree layers | 17.9 % | 10.6 % | 10.6 % |
+| Embree | 19.5 % | 12.3 % | 12.3 % |
+
+With Storm it's 0.05 % in an orthographic view and 0.2 % at a render scale of 50 %.
+
+What is left with Embree isn't the depth. The outlines are the same, but its colors aren't Storm's, and its
+ambient occlusion doesn't reach from one layer to another (§7).
+
+**Picking:** a click on the cone, the sphere and the cube, which only layers have, picks each of them, over the
+base's ground and beside it, with Storm and with Embree. With the layers off it picks the ground, or nothing.
+
+**Not run:**
+- Windows and Linux, as for phase 1.
+- Depth Tested with the packs' renderers. Cycles and Arnold are known not to have the depth for it (§3).
+- The HUD's names and progress lines on screen. Its test has them.
 
 ## 10. Risks and open questions
 

@@ -44,6 +44,91 @@ void main() {
 }
 )";
 
+// Depth Tested: the same where the layer isn't behind what is already there. Both depths are
+// compared as distances from the camera, as a line on a surface is a little behind or in front
+// of it. The nearer one stays, for what is drawn after the layers.
+constexpr const char* kDepthTestedFragment = R"(#version 330 core
+uniform sampler2D picture;
+uniform sampler2D pictureDepth;
+uniform sampler2D targetDepth;
+uniform float opacity;
+uniform vec4 depthRows;  // of the projection: (z to z, 1 to z, z to w, 1 to w)
+uniform float tolerance;
+in vec2 uv;
+layout(location = 0) out vec4 fragColor;
+
+float distanceOf(float depth) {
+    float z = depth * 2.0 - 1.0;
+    return (depthRows.y - z * depthRows.w) / (depthRows.x - z * depthRows.z);
+}
+
+void main() {
+    vec4 color = texture(picture, uv);
+    if (color.a <= 0.0) discard;
+    float mine = texture(pictureDepth, uv).r;
+    float there = texture(targetDepth, uv).r;
+    float distanceThere = distanceOf(there);
+    if (mine > there && distanceOf(mine) > distanceThere + abs(distanceThere) * tolerance) discard;
+    fragColor = color * opacity;
+    gl_FragDepth = min(mine, there);
+}
+)";
+
+// How far behind what is there a pixel may be and still count as on it, as a fraction of the
+// distance: the selection overlay's.
+constexpr float kDepthTolerance = 0.003f;
+
+// A framebuffer's depth as a texture, which a shader can read.
+class DepthCopy {
+public:
+    DepthCopy() = default;
+    ~DepthCopy() { release(); }
+    DepthCopy(const DepthCopy&) = delete;
+    DepthCopy& operator=(const DepthCopy&) = delete;
+
+    // Leaves another framebuffer bound.
+    void take(unsigned int framebuffer, const QSize& size) {
+        auto* gl = QOpenGLContext::currentContext()->extraFunctions();
+        if (size != m_size) {
+            release();
+            m_size = size;
+            gl->glGenTextures(1, &m_texture);
+            gl->glBindTexture(GL_TEXTURE_2D, m_texture);
+            // The format of the framebuffers it's copied from, which a depth blit asks for.
+            gl->glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, size.width(), size.height(), 0, GL_DEPTH_STENCIL,
+                             GL_UNSIGNED_INT_24_8, nullptr);
+            gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            gl->glGenFramebuffers(1, &m_framebuffer);
+            gl->glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
+            gl->glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, m_texture, 0);
+            const GLenum none = GL_NONE;
+            gl->glDrawBuffers(1, &none);
+            gl->glReadBuffer(GL_NONE);
+        }
+        gl->glDisable(GL_SCISSOR_TEST);
+        gl->glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
+        gl->glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_framebuffer);
+        gl->glBlitFramebuffer(0, 0, size.width(), size.height(), 0, 0, size.width(), size.height(), GL_DEPTH_BUFFER_BIT,
+                              GL_NEAREST);
+    }
+    unsigned int texture() const { return m_texture; }
+    void release() {
+        QOpenGLContext* context = QOpenGLContext::currentContext();
+        if (context && m_framebuffer) context->extraFunctions()->glDeleteFramebuffers(1, &m_framebuffer);
+        if (context && m_texture) context->functions()->glDeleteTextures(1, &m_texture);
+        m_framebuffer = m_texture = 0;
+        m_size = {};
+    }
+
+private:
+    unsigned int m_framebuffer = 0;
+    unsigned int m_texture = 0;
+    QSize m_size;
+};
+
 // Clears the framebuffer bound now to nothing: transparent, and the depth far unless it's to
 // stay.
 void clearToNothing(const QSize& size, bool depthToo) {
@@ -64,6 +149,7 @@ struct ViewportLayers::Engine {
     std::unique_ptr<QOpenGLFramebufferObject> framebuffer;
     RendererHalt halt = RendererHalt::None;
     bool settingsDue = true;
+    RendererSettingValues settings;  // the layer's, as last handed over
     bool displayReferred = false;  // its color is 8-bit: no view transform
     bool redrawDue = false;        // the last frame found that out, after drawing with the other
     bool drawn = false;            // in the last frame
@@ -71,19 +157,64 @@ struct ViewportLayers::Engine {
 };
 
 struct ViewportLayers::Blender {
-    QOpenGLShaderProgram program;
+    QOpenGLShaderProgram over, depthTested;
     QOpenGLVertexArrayObject vao;
+    DepthCopy layerDepth, targetDepth;  // for depthTested only
     bool ready = false;
 
     Blender() {
-        ready = program.addShaderFromSourceCode(QOpenGLShader::Vertex, kFullScreenVertex) &&
-                program.addShaderFromSourceCode(QOpenGLShader::Fragment, kBlendFragment) && program.link() && vao.create();
-        if (!ready) {
-            USDCC_LOG_WARNING("usdcc.viewport", "The shader that blends a viewport's layers didn't build: {}",
-                              program.log().toStdString());
+        ready = build(over, kBlendFragment) && build(depthTested, kDepthTestedFragment) && vao.create();
+    }
+    static bool build(QOpenGLShaderProgram& program, const char* fragment) {
+        if (program.addShaderFromSourceCode(QOpenGLShader::Vertex, kFullScreenVertex) &&
+            program.addShaderFromSourceCode(QOpenGLShader::Fragment, fragment) && program.link()) {
+            return true;
         }
+        USDCC_LOG_WARNING("usdcc.viewport", "A shader that blends a viewport's layers didn't build: {}",
+                          program.log().toStdString());
+        return false;
     }
 };
+
+const char* layerBlendName(LayerBlend blend) {
+    switch (blend) {
+        case LayerBlend::DepthTested: return "depthTested";
+        case LayerBlend::Over: break;
+    }
+    return "over";
+}
+
+std::optional<LayerBlend> layerBlendFromName(const QString& name) {
+    for (const LayerBlend blend : kLayerBlends) {
+        if (name == QLatin1String(layerBlendName(blend))) return blend;
+    }
+    return std::nullopt;
+}
+
+QString layerBlendLabel(LayerBlend blend) {
+    switch (blend) {
+        case LayerBlend::DepthTested: return QStringLiteral("Depth Tested");
+        case LayerBlend::Over: break;
+    }
+    return QStringLiteral("Over");
+}
+
+HudProgress rendererProgress(const ViewportHydra& hydra) {
+    HudProgress progress;
+    const PXR_NS::VtDictionary stats = hydra.renderStats();
+    if (const auto it = stats.find("progressText"); it != stats.end() && it->second.IsHolding<std::string>())
+        progress.text = QString::fromStdString(it->second.UncheckedGet<std::string>());
+    if (const auto it = stats.find("percentDone"); it != stats.end()) {
+        const PXR_NS::VtValue& value = it->second;
+        if (value.IsHolding<double>())
+            progress.percentDone = value.UncheckedGet<double>();
+        else if (value.IsHolding<float>())
+            progress.percentDone = value.UncheckedGet<float>();
+        else if (value.IsHolding<int>())
+            progress.percentDone = value.UncheckedGet<int>();
+    }
+    return progress;
+}
 
 ViewportLayers::ViewportLayers(MakeEngine makeEngine) : m_makeEngine(std::move(makeEngine)) {
     if (!m_makeEngine) {
@@ -120,12 +251,13 @@ ViewportLayers::Engine* ViewportLayers::engineFor(const ViewportLayer& layer, st
 
 void ViewportLayers::render(Engine& engine, const ViewportLayer& layer, const Frame& frame) {
     ViewportHydra& hydra = *engine.hydra;
-    if (engine.settingsDue) {
+    if (engine.settingsDue || engine.settings != layer.settings) {
         engine.settingsDue = false;
+        engine.settings = layer.settings;
         // The dome light lights the layer, and its map stays out of the picture: it would cover
         // what is under it (docs/in-progress/VIEWPORT_LAYERS.md §4).
         hydra.setRendererSetting(PXR_NS::HdRenderSettingsTokens->domeLightCameraVisibility, PXR_NS::VtValue(false));
-        for (const auto& [key, value] : rendererSettingDefaults(layer.renderer)) {
+        for (const auto& [key, value] : rendererSettingValuesWith(layer.renderer, layer.settings)) {
             if (key != PXR_NS::HdRenderSettingsTokens->domeLightCameraVisibility && hydra.rendererSetting(key) != value) {
                 hydra.setRendererSetting(key, value);
             }
@@ -139,7 +271,7 @@ void ViewportLayers::render(Engine& engine, const ViewportLayer& layer, const Fr
     hydra.setCameraState(frame.view, frame.projection);
     hydra.setCameraLens(frame.lens);
     hydra.setLightingState(frame.lights, frame.material, frame.ambient);
-    hydra.setRenderPass(frame.renderPass);
+    hydra.setRenderPass(HydraViewportWindow::renderPassIn(frame.stage, layer.renderPass));
 
     const bool drawsModes = HydraViewportWindow::rendererDrawsShadingModes(layer.renderer);
     const ShadingMode shading = drawsModes ? layer.shading : ShadingMode::SmoothShaded;
@@ -173,15 +305,35 @@ void ViewportLayers::render(Engine& engine, const ViewportLayer& layer, const Fr
     engine.redrawDue = true;
 }
 
-void ViewportLayers::blend(const Engine& engine, double opacity, const Frame& frame) {
+void ViewportLayers::blend(Engine& engine, const ViewportLayer& layer, const Frame& frame) {
     if (!engine.framebuffer) return;
     if (!m_blender) m_blender = std::make_unique<Blender>();
     if (!m_blender->ready) return;
     auto* gl = QOpenGLContext::currentContext()->extraFunctions();
+    const bool depthTested = layer.blend == LayerBlend::DepthTested;
+    QOpenGLShaderProgram& program = depthTested ? m_blender->depthTested : m_blender->over;
+    if (depthTested) {
+        // The target's again for each layer: the last one may have left its own there.
+        m_blender->layerDepth.take(engine.framebuffer->handle(), frame.size);
+        m_blender->targetDepth.take(frame.target, frame.targetSize);
+        gl->glActiveTexture(GL_TEXTURE1);
+        gl->glBindTexture(GL_TEXTURE_2D, m_blender->layerDepth.texture());
+        gl->glActiveTexture(GL_TEXTURE2);
+        gl->glBindTexture(GL_TEXTURE_2D, m_blender->targetDepth.texture());
+    }
     gl->glBindFramebuffer(GL_FRAMEBUFFER, frame.target);
     gl->glViewport(0, 0, frame.targetSize.width(), frame.targetSize.height());
-    gl->glDisable(GL_DEPTH_TEST);
-    gl->glDepthMask(GL_FALSE);
+    GLint depthFunction = GL_LESS;
+    gl->glGetIntegerv(GL_DEPTH_FUNC, &depthFunction);
+    if (depthTested) {
+        // The shader tests, and writes the depth: GL writes none with its own test off.
+        gl->glEnable(GL_DEPTH_TEST);
+        gl->glDepthFunc(GL_ALWAYS);
+        gl->glDepthMask(GL_TRUE);
+    } else {
+        gl->glDisable(GL_DEPTH_TEST);
+        gl->glDepthMask(GL_FALSE);
+    }
     gl->glDisable(GL_CULL_FACE);
     gl->glDisable(GL_SCISSOR_TEST);
     gl->glEnable(GL_BLEND);
@@ -192,15 +344,31 @@ void ViewportLayers::blend(const Engine& engine, double opacity, const Frame& fr
     const GLint filter = frame.size == frame.targetSize ? GL_NEAREST : GL_LINEAR;
     gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
     gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
-    m_blender->program.bind();
-    m_blender->program.setUniformValue("picture", 0);
-    m_blender->program.setUniformValue("opacity", static_cast<float>(std::clamp(opacity, 0.0, 1.0)));
+    program.bind();
+    program.setUniformValue("picture", 0);
+    program.setUniformValue("opacity", static_cast<float>(std::clamp(layer.opacity, 0.0, 1.0)));
+    if (depthTested) {
+        const PXR_NS::GfMatrix4d& p = frame.projection;
+        program.setUniformValue("pictureDepth", 1);
+        program.setUniformValue("targetDepth", 2);
+        program.setUniformValue("depthRows", static_cast<float>(p[2][2]), static_cast<float>(p[3][2]),
+                                static_cast<float>(p[2][3]), static_cast<float>(p[3][3]));
+        program.setUniformValue("tolerance", kDepthTolerance);
+    }
     m_blender->vao.bind();
     gl->glDrawArrays(GL_TRIANGLES, 0, 3);
     // Back to what the drawing after this (the grid) expects.
     m_blender->vao.release();
-    m_blender->program.release();
+    program.release();
+    if (depthTested) {
+        for (const GLenum unit : {GL_TEXTURE2, GL_TEXTURE1}) {
+            gl->glActiveTexture(unit);
+            gl->glBindTexture(GL_TEXTURE_2D, 0);
+        }
+        gl->glActiveTexture(GL_TEXTURE0);
+    }
     gl->glBindTexture(GL_TEXTURE_2D, 0);
+    gl->glDepthFunc(static_cast<GLenum>(depthFunction));
     gl->glDisable(GL_BLEND);
     gl->glDepthMask(GL_TRUE);
     gl->glEnable(GL_DEPTH_TEST);
@@ -213,6 +381,13 @@ void ViewportLayers::keepOnly(const std::vector<ViewportLayer>& layers) {
         });
     });
     if (m_engines.empty()) m_blender.reset();
+    const bool depths = std::any_of(layers.begin(), layers.end(), [](const ViewportLayer& layer) {
+        return layer.enabled && layer.blend == LayerBlend::DepthTested;
+    });
+    if (m_blender && !depths) {
+        m_blender->layerDepth.release();
+        m_blender->targetDepth.release();
+    }
 }
 
 std::vector<ViewportLayers::Failure> ViewportLayers::draw(const std::vector<ViewportLayer>& layers, const Frame& frame) {
@@ -236,7 +411,7 @@ std::vector<ViewportLayers::Failure> ViewportLayers::draw(const std::vector<View
             render(*engine, layer, frame);
             engine->failures = 0;
             engine->drawn = true;
-            blend(*engine, layer.opacity, frame);
+            blend(*engine, layer, frame);
         } catch (const std::exception& error) {
             // As the viewport's own engine: a stale material cache is gone with a fresh start.
             // One that fails right after it too is given up.
@@ -254,6 +429,46 @@ std::vector<ViewportLayers::Failure> ViewportLayers::draw(const std::vector<View
         context->functions()->glViewport(0, 0, frame.targetSize.width(), frame.targetSize.height());
     }
     return failures;
+}
+
+std::optional<ViewportHydra::Hit> ViewportLayers::pick(const std::vector<ViewportLayer>& layers, const Under& under,
+                                                       const PXR_NS::GfMatrix4d& view, const PXR_NS::GfMatrix4d& projection,
+                                                       const PXR_NS::UsdStageRefPtr& stage,
+                                                       const PXR_NS::UsdImagingGLRenderParams& params) {
+    if (!stage) return under.hit;
+    std::optional<ViewportHydra::Hit> nearest = under.hit;
+    const auto distance = [&view](const ViewportHydra::Hit& hit) { return -view.Transform(hit.point)[2]; };
+    for (auto layer = layers.rbegin(); layer != layers.rend(); ++layer) {
+        const auto found = std::find_if(m_engines.begin(), m_engines.end(),
+                                        [&](const std::unique_ptr<Engine>& engine) { return engine->id == layer->id; });
+        if (!layer->enabled || found == m_engines.end() || !(*found)->drawn || !(*found)->hydra) continue;
+        if (under.hit && HydraViewportWindow::renderPassIn(stage, layer->renderPass) == under.renderPass) continue;
+        const ShadingMode shading =
+            HydraViewportWindow::rendererDrawsShadingModes(layer->renderer) ? layer->shading : ShadingMode::SmoothShaded;
+        PXR_NS::UsdImagingGLRenderParams picked = params;
+        picked.drawMode = drawModeFor(shading);
+        // Its surfaces, which hide what is behind them.
+        if (shading == ShadingMode::HiddenLine) picked.drawMode = PXR_NS::UsdImagingGLDrawMode::DRAW_GEOM_ONLY;
+        try {
+            const std::optional<ViewportHydra::Hit> hit = (*found)->hydra->pick(view, projection, stage->GetPseudoRoot(), picked);
+            if (!hit) continue;
+            // As near by the depth's own rounding: two layers with the same surface.
+            if (!nearest || distance(*hit) < distance(*nearest) * (1.0 - 1e-4)) nearest = hit;
+        } catch (const std::exception& error) {
+            (*found)->hydra.reset();
+            USDCC_LOG_WARNING("usdcc.viewport", "Hydra failed while picking in the layer {}: {}. Starting it afresh.",
+                              viewportRendererDisplayName(layer->renderer), error.what());
+        }
+    }
+    return nearest;
+}
+
+std::optional<HudProgress> ViewportLayers::progress(const std::string& id) const {
+    for (const std::unique_ptr<Engine>& engine : m_engines) {
+        if (engine->id != id || !engine->hydra || !engine->drawn || engine->hydra->isConverged()) continue;
+        return rendererProgress(*engine->hydra);
+    }
+    return std::nullopt;
 }
 
 bool ViewportLayers::isConverged() const {
