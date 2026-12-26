@@ -9,6 +9,7 @@
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/composition_arcs.h"
 #include "usdcc/usd/create_menu.h"
+#include "usdcc/usd/flatten_actions.h"
 #include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/prim_tree_dialog.h"
 #include "usdcc/usd/stage_manager.h"
@@ -122,6 +123,12 @@ void populateArcMenu(QMenu* menu, const ArcInfo& arc, const PrimMenuContext& con
         AssetPathContext pathContext = arcPathContext(context.stage->usdStage(), arc);
         pathContext.environment = stageAssetEnvironment(context.stage->usdStage());
         if (context.undo) bindAssetPathUndo(pathContext, *context.undo, context.stage);
+        // Make Local (docs/in-progress/COPY_AND_FLATTEN.md §5.1) asks in a dialog once the menu has
+        // closed, so it belongs to what outlives the menu.
+        QObject* owner = context.dialogParent ? static_cast<QObject*>(context.dialogParent) : menu;
+        if (flatten_actions::addMakeLocalEntry(menu, owner, context.undo, context.stage, prim, arc, context.dialogParent)) {
+            menu->addSeparator();
+        }
         addAssetPathActions(menu, pathContext, context.dialogParent);
     } else if (arc.type != ArcInfo::Type::Variant) {
         // An internal reference names no file: its prim, as an inherit's.
@@ -271,6 +278,8 @@ void populatePrimMenu(QMenu* menu, const PrimMenuContext& context) {
                 showVariantEditor(stageManager, stage, &undo, path, setName, parent);
             });
             readOnlyIf(edit, !prim_actions::isEditable(clicked));
+            // The set baked at its selection (docs/in-progress/COPY_AND_FLATTEN.md §6.4).
+            flatten_actions::addFlattenVariantSetEntry(set, menu, &undo, stage, path, setName);
         }
     }
 

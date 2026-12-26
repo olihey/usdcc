@@ -1484,6 +1484,15 @@ bool removeArc(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPat
                       [&]() { return editArcEntry(stage->usdStage(), path, arc, nullptr); });
 }
 
+bool pointArcInside(const PXR_NS::UsdStageRefPtr& usdStage, const PXR_NS::SdfPath& path, const ArcInfo& arc,
+                    const PXR_NS::SdfPath& target) {
+    if (arc.type != ArcInfo::Type::Reference && arc.type != ArcInfo::Type::Payload) return false;
+    ArcInfo inside = arc;
+    inside.assetPath.clear();
+    inside.primPath = target;
+    return editArcEntry(usdStage, path, arc, &inside);
+}
+
 QString whyNotConvertArc(const StageRefPtr& stage, const PXR_NS::SdfPath& path, const ArcInfo& arc) {
     if (arc.type != ArcInfo::Type::Reference && arc.type != ArcInfo::Type::Payload) {
         return tr("Only a reference or a payload can be converted");

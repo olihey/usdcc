@@ -13,18 +13,19 @@ USDCC_TEST(deferred_refresh_debounces) {
     QWidget view;
     view.show();
     int runs = 0;
-    DeferredRefresh refresh(&view, [&] { ++runs; }, nullptr, 50);
+    // Far longer than the changes are apart, so that a busy machine doesn't make a pause of one.
+    DeferredRefresh refresh(&view, [&] { ++runs; }, nullptr, 500);
     for (int i = 0; i < 5; ++i) {
         refresh.schedule();
         QTest::qWait(10);
     }
     CHECK(runs == 0 && refresh.isPending(), "not while the changes keep coming");
-    QTest::qWait(150);
-    CHECK(runs == 1 && !refresh.isPending(), "once they pause, one refresh for all of them");
+    CHECK(QTest::qWaitFor([&] { return runs > 0; }, 5000), "once they pause");
+    CHECK(runs == 1 && !refresh.isPending(), "one refresh for all of them");
 
     refresh.schedule();
     refresh.cancel();
-    QTest::qWait(100);
+    QTest::qWait(600);
     CHECK(runs == 1, "a cancelled one doesn't run");
 
     refresh.runNowOrWhenShown();

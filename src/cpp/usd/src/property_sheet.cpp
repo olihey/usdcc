@@ -13,6 +13,7 @@
 #include "usdcc/usd/anim_edit.h"
 #include "usdcc/usd/composition_arcs.h"
 #include "usdcc/usd/file_drop.h"
+#include "usdcc/usd/flatten_actions.h"
 #include "usdcc/usd/prim_drop.h"
 #include "usdcc/usd/applied_schemas.h"
 #include "usdcc/usd/apply_schema_ui.h"
@@ -1210,6 +1211,9 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
             // Reference and payload each become the other (docs/done/COMPOSITION_ARCS.md §9):
             // greyed out, with why, for an arc another layer writes.
             arc_convert::addEntry(menu, this, m_undoManager.get(), m_stage, path, arc, this);
+            // A file's reference or payload replaced by what it brings in
+            // (docs/in-progress/COPY_AND_FLATTEN.md §5.1).
+            flatten_actions::addMakeLocalEntry(menu, this, m_undoManager.get(), m_stage, path, arc, this);
             if (!file) return;
             if (!arc.missing && !arc.resolving) {
                 const mesh_import::Provenance from = mesh_import::provenanceOf(arc.resolvedPath);

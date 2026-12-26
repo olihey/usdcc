@@ -182,7 +182,7 @@ USDCC_TEST(composition_section_in_attribute_editor) {
             if (!action->isSeparator()) entries << action->text();
         }
     }
-    CHECK(entries == QStringList({"Remove", "Change to Payload", "Open as Stage", "Show USDA", "Show Prims",
+    CHECK(entries == QStringList({"Remove", "Change to Payload", "Make Local...", "Open as Stage", "Show USDA", "Show Prims",
                                   usdcc::ui::showInFileManagerText(), "Copy Path"}),
           "the arc's actions: [%s]",
           qPrintable(entries.join(", ")));
