@@ -53,7 +53,9 @@ namespace {
 void settle() {
     QElapsedTimer timer;
     timer.start();
-    while (timer.elapsed() < 60) QApplication::processEvents();
+    // Some rounds however slow they are: a refresh queues its next step, and on a busy machine one
+    // round alone can take the 60 ms.
+    for (int round = 0; round < 10 || timer.elapsed() < 60; ++round) QApplication::processEvents();
 }
 
 struct Scene {
