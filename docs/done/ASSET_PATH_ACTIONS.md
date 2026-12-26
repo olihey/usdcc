@@ -402,7 +402,7 @@ its elements together.
   or loads… Open Crate.usd as a stage to change it." So are a muted layer, one that can't be
   edited, and a site that no longer has the path.
 - **This differs from the Attribute Editor,** which edits only arcs written in the edit target
-  ([COMPOSITION_ARCS.md](../in-progress/COMPOSITION_ARCS.md) §4). Typing a path changes the user's opinion
+  ([COMPOSITION_ARCS.md](COMPOSITION_ARCS.md) §4). Typing a path changes the user's opinion
   there; a pin changes the reference itself, wherever it is.
 - **One file named in several places** (a Dependencies row) is several sites, each rewritten with
   its own spelling (`./a.usda` and `../x/a.usda` each get their pin), in one step. A refused

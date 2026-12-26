@@ -222,7 +222,7 @@ bool connectSource(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::Sd
                    const PXR_NS::SdfPath& source);
 bool disconnectSource(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& receiver);
 
-// Composition arcs (docs/in-progress/COMPOSITION_ARCS.md §4), in the stage's edit target.
+// Composition arcs (docs/done/COMPOSITION_ARCS.md §4), in the stage's edit target.
 // Add puts a reference or payload (`assetPath`, `target` empty = the default
 // prim; an empty `assetPath` with a `target` is an internal one), an inherit
 // or a specialize (`target`) at the front of the prepend list, as USD does.
@@ -235,6 +235,42 @@ bool addArc(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& 
 bool changeArc(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& path, const ArcInfo& arc,
                const ArcInfo& changed);
 bool removeArc(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& path, const ArcInfo& arc);
+
+// A reference made a payload, or a payload a reference (docs/done/COMPOSITION_ARCS.md §9): the
+// entry leaves its list op and the other kind enters its own in the same part (prepended,
+// appended, explicit) at the same index, with the file, the prim and the layer offset. An
+// explicit list left empty is cleared, unless a weaker layer has entries it blocks. A new
+// payload ends up loaded, whatever the stage's load rules say, and the step puts the rules
+// back when undone. One undo step, "Change Reference to Payload on Chair".
+//
+// Why `arc` of the prim at `path` can't be converted, empty when it can: what greys the
+// entry out, as its tooltip.
+QString whyNotConvertArc(const StageRefPtr& stage, const PXR_NS::SdfPath& path, const ArcInfo& arc);
+// The keys of the custom data a reference carries and a payload can't, sorted: what the
+// conversion would lose, to ask about first. Empty for a payload.
+std::vector<std::string> arcCustomDataKeys(const StageRefPtr& stage, const PXR_NS::SdfPath& path, const ArcInfo& arc);
+bool convertArc(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& path, const ArcInfo& arc);
+
+// One prim's arc for a conversion of many.
+struct PrimArc {
+    PXR_NS::SdfPath prim;
+    ArcInfo arc;
+};
+// What a conversion of many arcs did, and what it left alone.
+struct ArcConversion {
+    int converted = 0;    // arcs
+    int prims = 0;        // the prims they are on
+    int customData = 0;   // references kept: a payload can't carry their custom data
+    int otherLayers = 0;  // arcs of the kind that another layer or another arc brings
+    // "Converted 3 references on 2 prims", and a line for each kind left alone.
+    QString summary(ArcInfo::Type from) const;
+};
+// Every arc of kind `from` (a reference or a payload) of the prims at `paths`, editable or
+// not: what convertArcs() is given, and what says whether its entry has anything to do.
+std::vector<PrimArc> arcsOfKind(const StageRefPtr& stage, const std::vector<PXR_NS::SdfPath>& paths, ArcInfo::Type from);
+// Converts those of `arcs` that can be, as one undo step, "Convert References to Payloads".
+// References with custom data aren't converted: nothing is asked here.
+ArcConversion convertArcs(UndoManager& undo, const StageRefPtr& stage, const std::vector<PrimArc>& arcs);
 
 // Prim Info (§4): label and value rows, and the same as text to copy.
 std::vector<std::pair<QString, QString>> info(const PXR_NS::UsdPrim& prim);

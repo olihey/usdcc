@@ -1,4 +1,4 @@
-// Editing composition arcs (docs/in-progress/COMPOSITION_ARCS.md §4): prim_actions'
+// Editing composition arcs (docs/done/COMPOSITION_ARCS.md §4): prim_actions'
 // addArc/changeArc/removeArc on references, payloads and inherits, each one
 // undo step, keeping the entry's place and custom data; arcs from another
 // layer stay read-only; and the Attribute Editor's Composition section edits
@@ -169,7 +169,8 @@ USDCC_TEST(composition_section_in_attribute_editor) {
     CHECK(stack && stack->undoText() == "Change Reference on Chair", "as one undo step: [%s]",
           stack ? qPrintable(stack->undoText()) : "?");
 
-    // One actions button per arc, its menu Remove, then the file's block (made as it opens).
+    // One actions button per arc, its menu Remove and the conversion, then the file's block
+    // (made as it opens).
     QToolButton* actions = nullptr;
     for (QToolButton* button : panel.findChildren<QToolButton*>()) {
         if (button->toolTip() == "Reference actions") actions = button;
@@ -181,8 +182,8 @@ USDCC_TEST(composition_section_in_attribute_editor) {
             if (!action->isSeparator()) entries << action->text();
         }
     }
-    CHECK(entries == QStringList({"Remove", "Open as Stage", "Show USDA", "Show Prims", usdcc::ui::showInFileManagerText(),
-                                  "Copy Path"}),
+    CHECK(entries == QStringList({"Remove", "Change to Payload", "Open as Stage", "Show USDA", "Show Prims",
+                                  usdcc::ui::showInFileManagerText(), "Copy Path"}),
           "the arc's actions: [%s]",
           qPrintable(entries.join(", ")));
     // The file field's own ⋮ would be a second menu of the same block: hidden.

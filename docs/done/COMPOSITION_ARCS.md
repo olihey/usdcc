@@ -1,7 +1,7 @@
 # Composition Arcs — Plan
 
-Status: **phases 1–3 done** (§8), with the recommended choices in §6. Phase 4, switching an
-arc between reference and payload (§9), planned 2026-11-29.
+Status: **phases 1–4 done** (§8), with the recommended choices in §6. Phase 4, switching an
+arc between reference and payload, is §9, with what it built in §9.1.
 
 See and edit a prim's composition arcs (references, payloads, inherits, specializes, variant
 sets): read-only in the Outliner's context menu, editable in a new Attribute Editor section,
@@ -124,7 +124,7 @@ Later changes to the section:
   filter, Use Prim and Cancel.
 - A reference or payload to a file File > Import converted has **Re-import** in its ⋮ menu, and
   so has the Dependencies panel's menu, which also says **source changed** in its State column
-  ([MESH_IMPORT.md](MESH_IMPORT.md) §7).
+  ([MESH_IMPORT.md](../in-progress/MESH_IMPORT.md) §7).
 - Changing the file sets the prim back to the new file's default prim, as a prim in the old file
   means nothing in the new one, in the same undo step. Clearing the file keeps the prim: with no file
   the arc refers to this stage, and needs one.
@@ -203,11 +203,11 @@ As built (`dependencies.h` in usdcc_usd, `DependenciesViewPanel` in usdcc_usd_ui
 | **3. Dependencies panel** *(done)* | §7: `stageDependencies()` and `DependenciesViewPanel` | Grouping, prims per file, missing and unloaded files, the actions |
 | **4. Reference ⇄ payload** | §9: `prim_actions::convertArc()`; Change to Payload / Change to Reference in an arc's ⋮ menu; the Outliner's and the Dependencies panel's actions for many prims | A reference becomes a payload and back, keeping file, prim, offset, scale and position; custom data refused or warned; loaded state kept; an arc from another layer disabled; many prims as one undo step |
 
-## 9. Switching between reference and payload (planned)
+## 9. Switching between reference and payload
 
 A file brought in as a reference often turns out to be heavy, and one brought in as a payload
 sometimes needs to be loaded everywhere. Today that means removing the arc and adding the other
-kind by hand, retyping the file, prim and offset. Dropping a file ([FILE_DROP.md](FILE_DROP.md)
+kind by hand, retyping the file, prim and offset. Dropping a file ([FILE_DROP.md](../in-progress/FILE_DROP.md)
 §4) makes this common: a plain drop references, Shift payloads, and the user may change their
 mind later.
 
@@ -242,3 +242,32 @@ target:
 **Later:** Convert to Payload could unload the new payloads right away when the setting asks
 for it ("unload converted payloads"). It isn't the default, because an edit that makes things
 disappear is a surprise.
+
+### 9.1 As built
+
+`prim_actions::convertArc()` and `convertArcs()`, and `arc_convert.h` for the menu entries, the
+question and the notification. Tests in `tests/arc_convert_test.cpp`.
+
+- **The same position** is the same part of the list op and the same index in it, or the end
+  when the other list is shorter. The two kinds are separate lists, and USD composes every
+  reference ahead of every payload, so this keeps the entry's place among its own kind and
+  not its strength against the other.
+- **An explicit list.** The entry goes among the other list's explicit items. A list that has
+  prepended or appended entries isn't made explicit for it, which would drop them: it goes
+  to the front of the prepended ones.
+- **The list it leaves.** An explicit list that loses its last entry would say
+  `references = None`. That is cleared, unless a weaker layer of the stage has entries the
+  explicit list was blocking: then it stays, still blocking them.
+- **Loading** is in the stage's load rules and not in a layer. The step sets the rules for
+  the new payloads, and puts them back when undone, so it is one step in the history.
+- **Custom data.** One arc asks, naming the keys ("Change" or Cancel). Many don't ask: a
+  reference with custom data is left a reference and counted in the notification.
+- **Many arcs** are counted as converted, kept for their custom data, or left alone because
+  another layer or another arc brings them.
+- **The Outliner's Composition submenu** now shows when any selected prim has a reference or
+  a payload, not only the clicked one, and ends with the two entries. An entry with nothing
+  to convert is greyed out, with why.
+- **The Dependencies panel's pair** is on a single file's row, not on a selection of
+  several files.
+
+Not built: the "unload converted payloads" setting above.

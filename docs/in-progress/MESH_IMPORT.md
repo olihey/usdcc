@@ -51,7 +51,7 @@ tried on macOS arm64 with OpenUSD 26.08 and Adobe's 2026.07 pack.
 - **Textures in a `.glb`.** `usdGltf` registers a package resolver for `.gltf` and `.glb`, so a
   texture inside the file has an asset path into the package.
 - **Arcs.** `prim_actions::addArc()` adds a reference or payload as one undo step
-  ([COMPOSITION_ARCS.md](COMPOSITION_ARCS.md) §4), and `createPrim()` makes the prim that holds
+  ([COMPOSITION_ARCS.md](../done/COMPOSITION_ARCS.md) §4), and `createPrim()` makes the prim that holds
   it ([CREATE_MENU.md](../done/CREATE_MENU.md) §3).
 - **The gaps, before phase 1:** every file dialog hard-coded `*.usd *.usda *.usdc *.usdz`, and
   nothing converted, wrote textures out, or adjusted units.
@@ -258,7 +258,7 @@ The converted layer records where it came from (§4 step 5): `mesh_import::prove
 `sourceState()` compares the source's size and modification time (Unchanged, Changed, Missing).
 
 - **Re-import** is in a reference's or payload's ⋮ menu in the Attribute Editor's Composition
-  section and in the Dependencies panel's menu ([COMPOSITION_ARCS.md](COMPOSITION_ARCS.md) §4,
+  section and in the Dependencies panel's menu ([COMPOSITION_ARCS.md](../done/COMPOSITION_ARCS.md) §4,
   §7), for a file that is a conversion. `mesh_import::reimport()` converts the source again with
   the materials and emission it was converted with, over the same folder (Replace), off the UI
   thread; then the layer is reloaded (`reloadConverted()`) and a notification says what came in.

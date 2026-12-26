@@ -356,7 +356,7 @@ From a prim: **Make Schema from Attributes...** in the Attribute Editor's Custom
   schema in everything but the registry. *Checked:* the prim gets the attributes, their fallbacks,
   allowed tokens and display groups, with no plugin, and it travels with the file. It needs
   authoring help of its own (make a class from a prim, inherit it), and belongs with
-  [COMPOSITION_ARCS.md](../in-progress/COMPOSITION_ARCS.md).
+  [COMPOSITION_ARCS.md](COMPOSITION_ARCS.md).
 - **C++ schemas: scaffold only.** `usdInitSchema` and `usdGenSchema` write a library's sources and
   its CMake file. usdcc could run them from a codeless library ("Export as C++ Project"). Building
   it is the user's, with the plugin SDK ([PLUGIN_SDK.md](../PLUGIN_SDK.md)).
