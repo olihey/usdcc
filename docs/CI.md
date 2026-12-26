@@ -238,6 +238,11 @@ pull requests merged in the meantime together.
      out of the repository's 10 GB, and pull requests can restore `master`'s.
 6. Configure and build with `tools/build.py --usd-install C:\deps\usd`, in
    `RelWithDebInfo` like local builds.
+   The configure downloads ruff, uv, debugpy, types-usd and Velopack
+   (`cmake/modules/UsdccDownload.cmake`), and tries a failed download again, on CI
+   three more times within a minute. If it still fails, a local build goes on without the
+   part, with a warning. On CI and in a release it is an error (`USDCC_REQUIRE_DOWNLOADS`,
+   on where the environment has `CI`), as nothing later would notice what is missing.
    For a pull request, the `linux` job (x64) then runs clang-tidy on the C++ files it
    changes, with findings beside their lines; a finding fails the job
    ([CLANG_TIDY.md](CLANG_TIDY.md) §4).
