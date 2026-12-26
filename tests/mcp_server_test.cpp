@@ -932,8 +932,8 @@ USDCC_TEST(mcp_follows_the_settings) {
     locked.stop();
     settings.setManaged({}, {});
 
-    using Access = usdcc::mcp::CommandLineAccess;
-    CHECK(usdcc::mcp::accessFromText({}) == Access::None && usdcc::mcp::accessFromText("read") == Access::Read && usdcc::mcp::accessFromText("full") == Access::Full && usdcc::mcp::accessFromText("all") == Access::Unknown,
+    using Asked = usdcc::mcp::CommandLineAccess;
+    CHECK(usdcc::mcp::accessFromText({}) == Asked::None && usdcc::mcp::accessFromText("read") == Asked::Read && usdcc::mcp::accessFromText("full") == Asked::Full && usdcc::mcp::accessFromText("all") == Asked::Unknown,
           "what --mcp can say");
 }
 
