@@ -58,7 +58,7 @@ rows.
 - **Qt WebSockets in the app, not libcurl.** [REMOTE_ASSETS.md](../in-progress/REMOTE_ASSETS.md) §8 avoids Qt
   Network because resolvers run on any thread and in tools with no event loop. This is the opposite
   case: app code on the event loop, needing a server too, which libcurl doesn't have.
-  [MCP.md](../planned/MCP.md) and [VSCODE.md](VSCODE.md) link Qt Network for their endpoints as well.
+  [MCP.md](../in-progress/MCP.md) and [VSCODE.md](VSCODE.md) link Qt Network for their endpoints as well.
 - **Off until asked.** usdcc opens no port and sends nothing to the network until the user hosts a
   room, looks for one, or lists one to join at start.
 - **Always encrypted, end to end, between peers** (§6). The relay and the network see sizes and
@@ -567,7 +567,7 @@ Two implementations of one protocol, C++ in the app and Python outside, is a cos
 against each other (§15).
 
 **One machine, one usdcc:** a program that wants to drive a single running usdcc should use
-[MCP.md](../planned/MCP.md)'s endpoint instead. Peers is for many instances and for data, not for commands.
+[MCP.md](../in-progress/MCP.md)'s endpoint instead. Peers is for many instances and for data, not for commands.
 
 ## 10. Built on it
 
@@ -1262,7 +1262,7 @@ Built 2026-11-26.
 - **A mesh with no host.** It needs every peer to accept connections, and gives no single order.
 - **CRDTs.** With a host giving the order, last writer wins per key is enough to start.
 - **Accounts, a user directory, a cloud service.**
-- **Commands to a running usdcc.** That is [MCP.md](../planned/MCP.md).
+- **Commands to a running usdcc.** That is [MCP.md](../in-progress/MCP.md).
 - **Operating-system notifications.** Toasts appear inside usdcc only
   ([NOTIFICATIONS.md](NOTIFICATIONS.md)).
 - **Syncing the files on disk.** That is what a shared drive, version control and

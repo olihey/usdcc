@@ -285,9 +285,10 @@ std::string authoredPath(const PXR_NS::SdfLayerHandle& parent, const PXR_NS::Sdf
     return relative.toStdString();
 }
 
-// Inserts `layer` as `parent`'s strongest sublayer, one undo step.
+// Inserts `layer` among `parent`'s sublayers, as its strongest unless `index` says where,
+// one undo step.
 std::string insert(UndoManager& undo, const StageRefPtr& stage, const std::string& parentId,
-                   const PXR_NS::SdfLayerRefPtr& layer, const QString& description, QString* error) {
+                   const PXR_NS::SdfLayerRefPtr& layer, const QString& description, QString* error, int index = 0) {
     const std::vector<LayerEntry> tree = layerTree(stage->usdStage());
     const LayerEntry* parent = find(tree, parentId);
     if (!parent || !canAddTo(*parent)) {
@@ -303,7 +304,8 @@ std::string insert(UndoManager& undo, const StageRefPtr& stage, const std::strin
     const bool ok = undo.apply(
         stage, parentLayer, description,
         [&]() {
-            parentLayer->InsertSubLayerPath(path, 0);
+            const int count = static_cast<int>(parentLayer->GetNumSubLayerPaths());
+            parentLayer->InsertSubLayerPath(path, std::clamp(index, 0, count));
             return true;
         },
         {layer});
@@ -358,7 +360,7 @@ std::string addNewLayerFile(UndoManager& undo, const StageRefPtr& stage, const s
 }
 
 std::string addExistingLayer(UndoManager& undo, const StageRefPtr& stage, const std::string& parent,
-                             const std::string& path, QString* error) {
+                             const std::string& path, QString* error, int index) {
     if (!stage) return {};
     const QString file = QString::fromStdString(path);
     // One on a server is the one the stage's environment means.
@@ -368,7 +370,7 @@ std::string addExistingLayer(UndoManager& undo, const StageRefPtr& stage, const 
         if (error) *error = tr("Can't open %1 as a layer.").arg(QDir::toNativeSeparators(file));
         return {};
     }
-    return insert(undo, stage, parent, layer, tr("Add %1").arg(QFileInfo(file).fileName()), error);
+    return insert(undo, stage, parent, layer, tr("Add %1").arg(QFileInfo(file).fileName()), error, index);
 }
 
 bool canRemove(const LayerEntry& entry) { return !entry.root && !entry.session && !entry.simulationCache; }

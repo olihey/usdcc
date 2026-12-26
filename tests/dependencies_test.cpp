@@ -1,4 +1,4 @@
-// stageDependencies() (docs/in-progress/COMPOSITION_ARCS.md §7): files grouped by where
+// stageDependencies() (docs/done/COMPOSITION_ARCS.md §7): files grouped by where
 // they resolve, the prims and layers using each, nested references, an
 // instance's contents counted once, missing sublayers and references first,
 // an unloaded payload, and asset attributes only when asked for. And the context of a row's

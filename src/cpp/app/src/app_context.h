@@ -12,6 +12,9 @@
 #endif
 
 #include "usdcc/core/signal.h"
+#if USDCC_FEATURE_MCP
+#include "usdcc/mcp/mcp_service.h"
+#endif
 #include "usdcc/scripting/app_module.h"
 #if USDCC_FEATURE_EDITOR_LINK
 #include "usdcc/scripting/editor_link.h"
@@ -179,6 +182,9 @@ struct AppContext {
     core::Signal<usd::StageRefPtr>::Connection editingOnCurrentStage;
 #if USDCC_FEATURE_EDITOR_LINK
     std::unique_ptr<scripting::EditorLink> editorLink;
+#endif
+#if USDCC_FEATURE_MCP
+    std::unique_ptr<mcp::McpService> mcp;
 #endif
     // Last, so cleared first.
     StaticHooks hooks;

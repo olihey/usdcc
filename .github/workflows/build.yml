@@ -1,9 +1,9 @@
 # Builds usdcc on Windows and Linux, x64 and arm64, and macOS on Apple Silicon, against the prebuilt OpenUSD that
 # deps-usd.yml publishes, and runs the tests (docs/CI.md §4): for a pull
-# request, whose merge it gates, and for each push to master. Not when only files
-# of docs/ change: nothing of the build or the tests reads them. vcpkg's packages
-# (Qt above all) are kept between runs in vcpkg's files binary cache, saved with
-# actions/cache, one per platform.
+# request, whose merge it gates, and for each push to master. Not while the pull
+# request is a draft, nor when only files of docs/ change: nothing of the build or
+# the tests reads them. vcpkg's packages (Qt above all) are kept between runs in
+# vcpkg's files binary cache, saved with actions/cache, one per platform.
 name: Build
 
 on:
@@ -12,7 +12,10 @@ on:
     paths-ignore: [docs/**]
   # No paths-ignore here: a pull request whose workflow doesn't start never reports the
   # required checks, and waits for them for ever. The changes job decides instead.
+  # A draft builds nothing (the jobs' conditions): marking it ready starts its Build, an
+  # event that is not among the default types.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
     inputs:
       mesh_distribution_checks:
@@ -131,9 +134,10 @@ jobs:
     # Visual Studio 2022, as for the OpenUSD asset (see deps-usd.yml).
     name: ${{ matrix.name }}
     needs: changes
-    # Unless the pull request changes only docs/. Not skipped with the changes job, which
-    # a push doesn't run, nor when it failed: then the build runs as if it weren't there.
-    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    # Unless the pull request is a draft or changes only docs/. Not skipped with the changes
+    # job, which a push doesn't run, nor when it failed: then the build runs as if it weren't
+    # there.
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.outputs.docs_only != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -381,9 +385,10 @@ jobs:
   linux:
     name: ${{ matrix.name }}
     needs: changes
-    # Unless the pull request changes only docs/. Not skipped with the changes job, which
-    # a push doesn't run, nor when it failed: then the build runs as if it weren't there.
-    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    # Unless the pull request is a draft or changes only docs/. Not skipped with the changes
+    # job, which a push doesn't run, nor when it failed: then the build runs as if it weren't
+    # there.
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.outputs.docs_only != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -656,9 +661,10 @@ jobs:
   # platform where they have windows.
   macos:
     needs: changes
-    # Unless the pull request changes only docs/. Not skipped with the changes job, which
-    # a push doesn't run, nor when it failed: then the build runs as if it weren't there.
-    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    # Unless the pull request is a draft or changes only docs/. Not skipped with the changes
+    # job, which a push doesn't run, nor when it failed: then the build runs as if it weren't
+    # there.
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.outputs.docs_only != 'true' }}
     # The repository variable MACOS_RUNNER, while it's set, is the label of the runner to use,
     # such as a self-hosted Mac's. Never for a pull request from a fork (docs/CI.md §9).
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'macos-26' || vars.MACOS_RUNNER || 'macos-26' }}

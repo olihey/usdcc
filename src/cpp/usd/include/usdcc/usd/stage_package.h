@@ -1,8 +1,8 @@
 #pragma once
 
 // File > Package Stage... (docs/in-progress/STAGE_PACKAGE.md): a stage and every file it uses,
-// written into a folder or a .usdz, on disk or on a server, that opens on another machine with
-// nothing else.
+// written into a folder, a .zip or a .usdz, on disk or on a server, that opens on another machine
+// with nothing else.
 //
 // - scanPackage() finds the files and where each goes, and writes nothing (§6.1).
 // - writePackage() writes them into a temporary sibling of the destination and renames it
@@ -11,11 +11,18 @@
 //   inside it.
 //
 // A .usdz (§3, §7) always has the stage on top, holds no package.json, and is 4 GB at most.
+// A .zip is the folder in one file, unpacked before it opens. A flattened package (§3) is the
+// stage as it is composed, in one .usdc on top of the files it uses.
+//
+// Beyond the asset paths OpenUSD follows, the scan reads the MaterialX documents it finds for
+// their textures and includes, and takes a string attribute whose value is a file that is
+// there for a path to it (§7).
 
 #include "usdcc/core/export.h"
 
 #include <pxr/usd/ar/resolverContext.h>
 #include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/stage.h>
 
 #include <QList>
@@ -39,8 +46,16 @@ struct USDCC_USD_UI_API PackageOptions {
     enum class Container {
         Folder,  // a folder with package.json in it
         Usdz,    // one .usdz file: Stage on top whatever `layout` says, no package.json (§4.3)
+        Zip,     // the folder in one .zip file, package.json and all
     };
     Container container = Container::Folder;
+    enum class Content {
+        AsAuthored,  // the layers as they are, every arc and variant kept
+        // The composed stage in one .usdc: Stage on top whatever `layout` says. What isn't
+        // loaded isn't in it; what the session layer says is.
+        Flattened,
+    };
+    Content content = Content::AsAuthored;
     bool nameItStage = false;        // the root layer as stage.usd; Stage on top only
     bool hideOriginalPaths = false;  // _external/0/, _external/1/... (§4.3)
     bool stopOnMissing = false;      // false: a missing file is listed and skipped
@@ -64,6 +79,9 @@ struct USDCC_USD_UI_API PackageFile {
     QString renamed;         // why its name in the package isn't its own; empty: it is
     bool isRoot = false;     // the stage's root layer
     bool notForUsdz = false;  // of a type a .usdz may not hold (§7); set for that container only
+    // What names it when no asset path does: the MaterialX document's name, or "a string
+    // attribute". Empty: an asset path does.
+    QString foundIn;
 };
 
 // What scanPackage() found. The layers are held, so that unsaved edits are written as
@@ -82,6 +100,8 @@ struct USDCC_USD_UI_API PackagePlan {
     // Per `dest`: the layer to write, or the resolved path of the file to copy.
     std::map<QString, PXR_NS::SdfLayerRefPtr> layers;
     std::map<QString, std::string> resolved;
+    // Per layer's `dest`: its string attributes whose value is the path of a packaged file.
+    std::map<QString, std::vector<PXR_NS::SdfPath>> pathStrings;
     // The stage's resolver context, bound while the files are read.
     PXR_NS::ArResolverContext context;
 
@@ -119,15 +139,18 @@ struct USDCC_USD_UI_API PackageResult {
 // `overwrite` replaces the files of the same names and leaves the others.
 //
 // For a .usdz, `destination` is the file, its name ending in .usdz. The root layer is its
-// first file, and nothing in it is compressed. On a server it is one upload.
+// first file, and nothing in it is compressed. On a server it is one upload. A .zip, its
+// name ending in .zip, likewise: the folder's files at its top, package.json among them.
 USDCC_USD_UI_API PackageResult writePackage(const PackagePlan& plan, const QString& destination, bool overwrite = false,
                                             const PackageProgress& progress = {});
 
-// What of the package at `package` (a folder, or a .usdz) doesn't open from inside it: its
-// stage opened with no search paths (on a server, with the server's own context), every
-// file it uses resolved, each one found outside the package or not at all named. The
+// What of the package at `package` (a folder, a .zip or a .usdz) doesn't open from inside
+// it: its stage opened with no search paths (on a server, with the server's own context),
+// every file it uses resolved, each one found outside the package or not at all named. The
 // missing files that package.json lists are left out, and those of `missing`
 // (PackagePlan::missingDests()), for a .usdz, which has no package.json. Empty: none.
+// A .zip is unpacked into a temporary folder for it, and only what asset paths name is
+// checked: not what a MaterialX document or a string attribute does.
 USDCC_USD_UI_API QStringList checkPackage(const QString& package, const QStringList& missing = {});
 
 // Whether a .usdz may hold a file of this name (§7): a USD layer, png, jpg, exr, avif or

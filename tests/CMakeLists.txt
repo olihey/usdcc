@@ -63,6 +63,7 @@ add_executable(usdcc_tests
     batch_edits_test.cpp
     prim_text_test.cpp
     prim_copy_test.cpp
+    variant_flatten_test.cpp
     primvar_colors_test.cpp
     primvar_edit_test.cpp
     element_picking_test.cpp
@@ -182,6 +183,10 @@ add_executable(usdcc_ui_tests
     prim_clipboard_test.cpp
     outliner_drag_test.cpp
     viewport_file_drop_test.cpp
+    file_drop_targets_test.cpp
+    prim_drop_test.cpp
+    arc_convert_test.cpp
+    flatten_actions_test.cpp
     outliner_names_test.cpp
     outliner_single_root_test.cpp
     outliner_scale_test.cpp
@@ -355,6 +360,11 @@ if(USDCC_BUILD_PHYSICS_JOLT)
     target_link_libraries(usdcc_python_tests PRIVATE usdcc_physics_jolt_backend)
 endif()
 target_link_libraries(usdcc_python_tests PRIVATE Qt6::Test)
+# The MCP server (docs/in-progress/MCP.md).
+if(USDCC_BUILD_MCP)
+    target_sources(usdcc_python_tests PRIVATE mcp_server_test.cpp)
+    target_link_libraries(usdcc_python_tests PRIVATE usdcc_mcp Qt6::Network)
+endif()
 if(USDCC_BUILD_EDITOR_LINK)
     target_sources(usdcc_python_tests PRIVATE editor_link_test.cpp editor_debug_test.cpp)
     target_link_libraries(usdcc_python_tests PRIVATE Qt6::Network)
