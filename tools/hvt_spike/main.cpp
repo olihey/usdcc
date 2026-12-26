@@ -18,13 +18,20 @@
 //    population: one context made current on several windows, one Hgi, one render index,
 //    one frame pass per window.
 // 8. A large stage, timed through an HVT frame pass and through UsdImagingGLEngine.
+// 9. A renderer as a layer over Storm (docs/planned/VIEWPORT_LAYERS.md, phase 0): a framebuffer
+//    of its own, cleared to transparent, blended over Storm's. Says whether its background is
+//    transparent, without lights and with a dome light, and whether its depth is right.
 //
-// A second argument picks sections by name: basic (1-5), window, multi, shared, large;
-// default all. A third gives the large stage's cubes per side (default 40: 64,000 cubes).
+// A second argument picks sections by name: basic (1-5), window, multi, shared, large, layers;
+// default all. A third gives the large stage's cubes per side (default 40: 64,000 cubes). A
+// fourth names the layers' renderer by its plugin id (default Embree's): its plugins go on
+// PXR_PLUGINPATH_NAME, or, where they need a library loaded first (Arnold's core), in
+// HVT_SPIKE_PLUGINS, with that library in HVT_SPIKE_PRELOAD.
 // Hydra's errors are counted per section: a section that raised any fails.
 
 #include <hvt/engine/framePass.h>
 #include <hvt/engine/renderBufferManager.h>
+#include <hvt/engine/taskCreationHelpers.h>
 #include <hvt/engine/taskManager.h>
 #include <hvt/engine/viewportEngine.h>
 #include <hvt/tasks/fxaaTask.h>
@@ -42,11 +49,13 @@
 #include <pxr/imaging/glf/simpleLight.h>
 #include <pxr/imaging/glf/simpleMaterial.h>
 #include <pxr/imaging/hd/driver.h>
+#include <pxr/imaging/hd/renderBuffer.h>
 #include <pxr/imaging/hd/renderIndex.h>
 #include <pxr/imaging/hd/rendererPluginRegistry.h>
 #include <pxr/imaging/hd/tokens.h>
 #include <pxr/imaging/hdx/pickTask.h>
 #include <pxr/imaging/hdx/task.h>
+#include <pxr/imaging/hdsi/domeLightCameraVisibilitySceneIndex.h>
 #include <pxr/imaging/hdx/tokens.h>
 #include <pxr/imaging/hgi/hgi.h>
 #include <pxr/imaging/hgi/tokens.h>
@@ -55,21 +64,28 @@
 #include <pxr/usd/usdGeom/metrics.h>
 #include <pxr/usd/usdGeom/sphere.h>
 #include <pxr/usd/usdGeom/xformCommonAPI.h>
+#include <pxr/usd/usdLux/distantLight.h>
+#include <pxr/usd/usdLux/domeLight.h>
 #include <pxr/usd/sdf/attributeSpec.h>
 #include <pxr/usd/sdf/changeBlock.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/primSpec.h>
 #include <pxr/usd/sdf/types.h>
+#include <pxr/usd/usdGeom/primvarsAPI.h>
 #include <pxr/usdImaging/usdImagingGL/engine.h>
 #include <pxr/usdImaging/usdImagingGL/renderParams.h>
 
 #include <QDir>
+#include <QFile>
 #include <QGuiApplication>
 #include <QImage>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
 #include <QOpenGLFramebufferObject>
+#include <QOpenGLExtraFunctions>
 #include <QOpenGLFunctions>
+#include <QOpenGLShaderProgram>
+#include <QOpenGLVertexArrayObject>
 #include <QPixmap>
 #include <QScreen>
 #include <QSurfaceFormat>
@@ -80,11 +96,17 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
+
+#ifndef _WIN32
+#include <dlfcn.h>
+#endif
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -1066,6 +1088,380 @@ void runBasic(HdDriver& driver, Target& target, const QDir& out) {
     }
 }
 
+// --- Layers ------------------------------------------------------------------------------
+
+// What a framebuffer holds, as it is: QImage would undo the premultiplied alpha.
+struct Pixels {
+    int width = 0;
+    int height = 0;
+    std::vector<unsigned char> rgba;  // the bottom row first
+    std::vector<float> depth;
+};
+
+Pixels readPixels(const Target& target) {
+    Pixels pixels;
+    pixels.width = target.size().width();
+    pixels.height = target.size().height();
+    const size_t count = static_cast<size_t>(pixels.width) * static_cast<size_t>(pixels.height);
+    pixels.rgba.resize(count * 4);
+    pixels.depth.resize(count);
+    target.fbo()->bind();
+    auto* gl = QOpenGLContext::currentContext()->functions();
+    gl->glPixelStorei(0x0D05 /* GL_PACK_ALIGNMENT */, 1);
+    gl->glReadPixels(0, 0, pixels.width, pixels.height, 0x1908 /* GL_RGBA */, 0x1401 /* GL_UNSIGNED_BYTE */, pixels.rgba.data());
+    gl->glReadPixels(0, 0, pixels.width, pixels.height, 0x1902 /* GL_DEPTH_COMPONENT */, 0x1406 /* GL_FLOAT */, pixels.depth.data());
+    QOpenGLFramebufferObject::bindDefault();
+    return pixels;
+}
+
+// Whether every pixel within 6 of (x, y) is background in `reference` (Storm's picture of the
+// same scene), or every one is geometry: antialiased edges, and a sphere tessellated otherwise,
+// are neither.
+bool allAround(const Pixels& reference, int x, int y, bool background) {
+    for (int dy = -6; dy <= 6; ++dy) {
+        for (int dx = -6; dx <= 6; ++dx) {
+            const int px = std::clamp(x + dx, 0, reference.width - 1), py = std::clamp(y + dy, 0, reference.height - 1);
+            const float depth = reference.depth[static_cast<size_t>(py) * static_cast<size_t>(reference.width) + static_cast<size_t>(px)];
+            if ((depth >= 0.99999f) != background) return false;
+        }
+    }
+    return true;
+}
+
+// Blends a layer's picture over the framebuffer bound now, by its premultiplied alpha.
+class LayerBlend {
+public:
+    LayerBlend() {
+        m_program.addShaderFromSourceCode(QOpenGLShader::Vertex, R"(#version 330 core
+out vec2 uv;
+void main() {
+    vec2 corner = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+    uv = corner;
+    gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
+})");
+        m_program.addShaderFromSourceCode(QOpenGLShader::Fragment, R"(#version 330 core
+in vec2 uv;
+uniform sampler2D layer;
+out vec4 color;
+void main() { color = texture(layer, uv); })");
+        m_program.link();
+        m_vao.create();
+    }
+    void over(const Target& layer) {
+        auto* gl = QOpenGLContext::currentContext()->functions();
+        gl->glDisable(0x0B71 /* GL_DEPTH_TEST */);
+        gl->glEnable(0x0BE2 /* GL_BLEND */);
+        gl->glBlendFunc(1 /* GL_ONE */, 0x0303 /* GL_ONE_MINUS_SRC_ALPHA */);
+        gl->glActiveTexture(0x84C0 /* GL_TEXTURE0 */);
+        gl->glBindTexture(0x0DE1 /* GL_TEXTURE_2D */, layer.fbo()->texture());
+        m_program.bind();
+        m_program.setUniformValue("layer", 0);
+        m_vao.bind();
+        gl->glDrawArrays(4 /* GL_TRIANGLES */, 0, 3);
+        m_vao.release();
+        m_program.release();
+        gl->glBindTexture(0x0DE1, 0);
+        gl->glDisable(0x0BE2);
+        gl->glEnable(0x0B71);
+    }
+
+private:
+    QOpenGLShaderProgram m_program;
+    QOpenGLVertexArrayObject m_vao;
+};
+
+// The dome light's map: a copy in the output folder, as Arnold writes a .tx beside it.
+std::string g_domeMap;
+
+enum class LayerLight {
+    None,
+    Distant,
+    Dome,
+    HiddenDome,
+    ArnoldHiddenDome
+};
+
+const char* lightName(LayerLight light) {
+    switch (light) {
+        case LayerLight::None: return "no light in the stage";
+        case LayerLight::Distant: return "a distant light";
+        case LayerLight::Dome: return "a dome light";
+        case LayerLight::HiddenDome: return "a dome light, hidden from the camera";
+        case LayerLight::ArnoldHiddenDome: return "a dome light, hidden by Arnold's own attribute";
+    }
+    return "";
+}
+
+UsdStageRefPtr makeLayerStage(LayerLight light) {
+    UsdStageRefPtr stage = makeStage();
+    if (light == LayerLight::Distant) UsdLuxDistantLight::Define(stage, SdfPath("/World/Sun")).CreateIntensityAttr(VtValue(3.0f));
+    if (light == LayerLight::Dome || light == LayerLight::HiddenDome || light == LayerLight::ArnoldHiddenDome) {
+        UsdLuxDomeLight dome = UsdLuxDomeLight::Define(stage, SdfPath("/World/Dome"));
+        dome.CreateIntensityAttr(VtValue(1.0f));
+        // A map: Storm draws a dome light behind the scene only with one.
+        dome.CreateTextureFileAttr(VtValue(SdfAssetPath(g_domeMap)));
+        if (light == LayerLight::ArnoldHiddenDome) {
+            UsdGeomPrimvarsAPI(dome).CreatePrimvar(TfToken("arnold:camera"), SdfValueTypeNames->Float, UsdGeomTokens->constant).Set(0.0f);
+        }
+    }
+    return stage;
+}
+
+// The dome light hidden as usdcc's viewport does it: the delegate's setting, and a scene index.
+Pass makeLayerPass(const std::string& renderer, HdDriver& driver, const UsdStageRefPtr& stage, bool hideDome, const char* uid) {
+    Pass pass = makePass(renderer, &driver, stage, uid);
+    if (!pass.framePass) return pass;
+    HdRenderIndex* const index = pass.renderIndex->RenderIndex();
+    if (hvt::IsStormRenderDelegate(index)) {
+        // As usdcc's viewport (viewport_hydra.cpp, createFramePass()): HVT leaves this task out.
+        SdfPathVector renderTasks;
+        pass.framePass->GetTaskManager()->GetTaskPaths(hvt::TaskFlagsBits::kRenderTaskBit, false, renderTasks);
+        hvt::FramePass* const framePass = pass.framePass.get();
+        hvt::CreateSkyDomeTask(framePass->GetTaskManager(), framePass->GetRenderBufferManager(), [framePass]() -> const hvt::BasicLayerParams* { return &framePass->params(); }, renderTasks.front(), hvt::TaskManager::InsertionOrder::insertBefore);
+    }
+    if (hideDome) {
+        index->GetRenderDelegate()->SetRenderSetting(HdRenderSettingsTokens->domeLightCameraVisibility, VtValue(false));
+        index->RemoveSceneIndex(pass.sceneIndex);
+        const HdsiDomeLightCameraVisibilitySceneIndexRefPtr visibility = HdsiDomeLightCameraVisibilitySceneIndex::New(pass.sceneIndex);
+        visibility->SetDomeLightCameraVisibility(false);
+        pass.sceneIndex = visibility;
+        index->InsertSceneIndex(pass.sceneIndex, SdfPath::AbsoluteRootPath());
+    }
+    return pass;
+}
+
+void setLayerView(hvt::FramePass& pass, const GfFrustum& frustum, QSize size) {
+    setView(pass, frustum, size.width(), size.height());
+    pass.params().backgroundColor = GfVec4f(0.0f);
+}
+
+struct LayerTimes {
+    double first = 0.0;
+    double longest = 0.0;  // of the renders after the first
+    double total = 0.0;
+    int frames = 0;
+    bool converged = false;
+};
+
+// Renders a layer into its framebuffer, cleared to transparent and far, until it has converged,
+// or for `maxSeconds` after its first render, which may start the renderer up: whether a pixel is
+// covered is known long before.
+LayerTimes renderLayer(Target& target, hvt::FramePass& pass, double maxSeconds) {
+    presentTo(pass, target);
+    LayerTimes times;
+    auto start = std::chrono::steady_clock::now();
+    while (times.frames < 2 || msSince(start) < maxSeconds * 1000.0) {
+        target.fbo()->bind();
+        auto* gl = QOpenGLContext::currentContext()->functions();
+        gl->glViewport(0, 0, target.size().width(), target.size().height());
+        gl->glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+        gl->glClearDepthf(1.0f);
+        gl->glClear(0x00004000 | 0x00000100);  // GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT
+        const auto frame = std::chrono::steady_clock::now();
+        pass.Render();
+        const double ms = msSince(frame);
+        (times.frames == 0 ? times.first : times.longest) = times.frames == 0 ? ms : std::max(times.longest, ms);
+        if (++times.frames == 1) start = std::chrono::steady_clock::now();
+        times.converged = times.frames >= 2 && enabledTasksConverged(pass);
+        if (times.converged) break;
+        // As a viewport's next update: a renderer with threads of its own gets the time between.
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    QOpenGLContext::currentContext()->functions()->glFinish();
+    times.total = msSince(start);
+    QOpenGLFramebufferObject::bindDefault();
+    return times;
+}
+
+// The renderer's own depth buffer at the middle, on the cube, and in a corner: OpenUSD's Metal
+// present makes a depth of exactly 0 the far plane, which hides a renderer that writes 0.
+std::string rawDepths(hvt::FramePass& pass) {
+    HdRenderBuffer* const buffer = pass.GetRenderBuffer(HdAovTokens->depth);
+    if (!buffer) return "none";
+    if (HdGetComponentFormat(buffer->GetFormat()) != HdFormatFloat32) return "not float";
+    buffer->Resolve();
+    const auto* values = static_cast<const float*>(buffer->Map());
+    if (!values) return "can't be read";
+    const size_t width = buffer->GetWidth(), height = buffer->GetHeight(), step = HdGetComponentCount(buffer->GetFormat());
+    char text[80];
+    std::snprintf(text, sizeof text, "%.6f on the cube, %.6f in a corner",
+                  static_cast<double>(values[(height / 2 * width + width / 2) * step]), static_cast<double>(values[(4 * width + 4) * step]));
+    buffer->Unmap();
+    return text;
+}
+
+// What the layer has where Storm draws nothing, and where it draws the cube and the sphere.
+struct LayerFacts {
+    int backgroundAlphaMin = 255, backgroundAlphaMax = 0;
+    int backgroundColorMax = 0;
+    int geometryAlphaMin = 255;
+    float backgroundDepthMin = 1.0f;
+    double depthErrorMedian = 0.0, depthErrorMax = 0.0;  // in the scene's units, 9 away
+};
+
+LayerFacts factsOf(const Pixels& layer, const Pixels& reference) {
+    LayerFacts facts;
+    std::vector<double> errors;
+    for (int y = 0; y < layer.height; ++y) {
+        for (int x = 0; x < layer.width; ++x) {
+            const size_t i = static_cast<size_t>(y) * static_cast<size_t>(layer.width) + static_cast<size_t>(x);
+            const unsigned char* p = &layer.rgba[i * 4];
+            if (allAround(reference, x, y, true)) {
+                facts.backgroundAlphaMin = std::min<int>(facts.backgroundAlphaMin, p[3]);
+                facts.backgroundAlphaMax = std::max<int>(facts.backgroundAlphaMax, p[3]);
+                facts.backgroundColorMax = std::max({facts.backgroundColorMax, int(p[0]), int(p[1]), int(p[2])});
+                facts.backgroundDepthMin = std::min(facts.backgroundDepthMin, layer.depth[i]);
+            } else if (allAround(reference, x, y, false)) {
+                facts.geometryAlphaMin = std::min<int>(facts.geometryAlphaMin, p[3]);
+                errors.push_back(std::abs(eyeDepth(layer.depth[i]) - eyeDepth(reference.depth[i])));
+            }
+        }
+    }
+    if (!errors.empty()) {
+        std::sort(errors.begin(), errors.end());
+        facts.depthErrorMedian = errors[errors.size() / 2];
+        facts.depthErrorMax = errors.back();
+    }
+    return facts;
+}
+
+// The base under the layers: a green slab that fills most of the picture.
+UsdStageRefPtr makeBaseStage() {
+    UsdStageRefPtr stage = UsdStage::CreateInMemory();
+    UsdGeomSetStageUpAxis(stage, UsdGeomTokens->y);
+    UsdGeomCube slab = UsdGeomCube::Define(stage, SdfPath("/World/Slab"));
+    slab.CreateSizeAttr(VtValue(7.0));
+    slab.CreateDisplayColorAttr(VtValue(VtVec3fArray{GfVec3f(0.2f, 0.6f, 0.3f)}));
+    UsdGeomXformCommonAPI(slab).SetTranslate(GfVec3d(0.0, 0.0, -6.0));
+    return stage;
+}
+
+void runLayers(HdDriver& driver, const std::string& renderer, const QDir& out) {
+    std::printf("Layers: %s over Storm\n", renderer.c_str());
+    const int errorsBefore = g_errors.count();
+    HfPluginDesc description;
+    if (!HdRendererPluginRegistry::GetInstance().GetPluginDesc(TfToken(renderer), &description)) {
+        std::printf("SKIP  no plugin %s\n", renderer.c_str());
+        return;
+    }
+    const std::string name = description.displayName;
+    const QString map = out.absoluteFilePath(QString("9_dome_%1.hdr").arg(QString::fromStdString(renderer)));
+    if (!QFile::exists(map)) QFile::copy(HVT_SPIKE_DOME, map);
+    g_domeMap = map.toStdString();
+    const QSize size(kWidth, kHeight);
+    const GfFrustum frustum = makeFrustum();
+    LayerBlend blend;
+
+    Target baseTarget;
+    Pass base = makePass("HdStormRendererPlugin", &driver, makeBaseStage(), "/basePass");
+    setView(*base.framePass, frustum);
+    renderImage(baseTarget, *base.framePass);
+    const Pixels basePixels = readPixels(baseTarget);
+
+    int number = 0;
+    std::vector<LayerLight> lights = {LayerLight::None, LayerLight::Distant, LayerLight::Dome, LayerLight::HiddenDome};
+    if (renderer == "HdArnoldRendererPlugin") lights.push_back(LayerLight::ArnoldHiddenDome);
+    for (const LayerLight light : lights) {
+        ++number;
+        const UsdStageRefPtr stage = makeLayerStage(light);
+        Target referenceTarget;
+        Pass reference = makePass("HdStormRendererPlugin", &driver, makeStage(), "/referencePass");
+        setLayerView(*reference.framePass, frustum, size);
+        renderLayer(referenceTarget, *reference.framePass, 5.0);
+        const Pixels referencePixels = readPixels(referenceTarget);
+
+        Pass layer = makeLayerPass(renderer, driver, stage, light == LayerLight::HiddenDome, "/layerPass");
+        if (!layer.framePass) {
+            check(false, name + ": a frame pass is made");
+            return;
+        }
+        setLayerView(*layer.framePass, frustum, size);
+        Target layerTarget;
+        const LayerTimes times = renderLayer(layerTarget, *layer.framePass, 4.0);
+        const Pixels pixels = readPixels(layerTarget);
+        const LayerFacts facts = factsOf(pixels, referencePixels);
+        std::printf(
+            "FACT  %s, %s: background alpha %d-%d, color up to %d, depth from %.6f; geometry alpha from %d, depth off by "
+            "%.4f (median), %.4f (most)\n",
+            name.c_str(), lightName(light), facts.backgroundAlphaMin, facts.backgroundAlphaMax, facts.backgroundColorMax,
+            facts.backgroundDepthMin, facts.geometryAlphaMin, facts.depthErrorMedian, facts.depthErrorMax);
+        std::printf("      its own depth buffer: %s (%.6f expected on the cube)\n", rawDepths(*layer.framePass).c_str(),
+                    static_cast<double>(referencePixels.depth[static_cast<size_t>(kHeight / 2 * kWidth + kWidth / 2)]));
+        std::printf("      render(): %.0f ms the first, %.0f ms the longest after; %d in %.1f s, %s\n", times.first, times.longest,
+                    times.frames, times.total / 1000.0, times.converged ? "converged" : "not converged");
+
+        // Over the base: its own picture wherever the layer has nothing.
+        renderImage(baseTarget, *base.framePass);
+        baseTarget.fbo()->bind();
+        blend.over(layerTarget);
+        QOpenGLFramebufferObject::bindDefault();
+        const Pixels blended = readPixels(baseTarget);
+        size_t under = 0, changed = 0;
+        for (int y = 0; y < blended.height; ++y) {
+            for (int x = 0; x < blended.width; ++x) {
+                if (!allAround(referencePixels, x, y, true)) continue;
+                const size_t i = (static_cast<size_t>(y) * static_cast<size_t>(blended.width) + static_cast<size_t>(x)) * 4;
+                ++under;
+                if (!std::equal(&blended.rgba[i], &blended.rgba[i] + 4, &basePixels.rgba[i])) ++changed;
+            }
+        }
+        const std::string result = name + ", " + lightName(light) + ": the base shows unchanged around the geometry (" +
+                                   std::to_string(changed) + " of " + std::to_string(under) + " pixels changed)";
+        // A dome light the camera sees is meant to cover the base.
+        if (light == LayerLight::Dome) {
+            std::printf("      %s\n", result.c_str());
+        } else {
+            check(changed == 0, result);
+        }
+        baseTarget.color().save(out.filePath(QString("9_%1_%2.png").arg(QString::fromStdString(renderer)).arg(number)));
+        release(layer);
+        release(reference);
+    }
+
+    // The two side by side as a viewport has them: resized, the base gone and made anew under a
+    // living layer, then the layer gone first.
+    const QSize small(400, 300);
+    const GfFrustum smallFrustum = makeFrustum(4.0 / 3.0);
+    Pass layer = makeLayerPass(renderer, driver, makeLayerStage(LayerLight::None), false, "/layerPass");
+    setLayerView(*layer.framePass, frustum, size);
+    Target layerTarget;
+    renderLayer(layerTarget, *layer.framePass, 2.0);
+    const auto coverage = [](const Pixels& pixels) {
+        size_t covered = 0;
+        for (size_t i = 3; i < pixels.rgba.size(); i += 4) covered += pixels.rgba[i] > 127;
+        return static_cast<double>(covered) / static_cast<double>(pixels.rgba.size() / 4);
+    };
+    Target smallTarget(small);
+    setLayerView(*layer.framePass, smallFrustum, small);
+    renderLayer(smallTarget, *layer.framePass, 3.0);
+    smallTarget.color().save(out.filePath(QString("9_%1_resized.png").arg(QString::fromStdString(renderer))));
+    const double resized = coverage(readPixels(smallTarget));
+    release(base);
+    renderLayer(smallTarget, *layer.framePass, 3.0);
+    const double alone = coverage(readPixels(smallTarget));
+    std::printf("      covered: %.3f after a resize, %.3f after the base has gone\n", resized, alone);
+    check(resized > 0.03 && std::abs(resized - alone) < 0.01, name + ": draws after a resize, and after the base has gone");
+    base = makePass("HdStormRendererPlugin", &driver, makeBaseStage(), "/basePass");
+    setView(*base.framePass, frustum);
+    release(layer);
+    renderImage(baseTarget, *base.framePass);
+    check(readPixels(baseTarget).rgba == basePixels.rgba, name + ": a base made anew draws the same with the layer gone");
+    release(base);
+    checkNoErrors("Layers", errorsBefore);
+}
+
+// Plugins that need a library loaded before them, as usdcc loads Arnold's core
+// (arnold_runtime.cpp).
+void registerLayerPlugins() {
+#ifndef _WIN32
+    if (const char* library = std::getenv("HVT_SPIKE_PRELOAD")) {
+        if (!dlopen(library, RTLD_NOW | RTLD_GLOBAL)) std::printf("      %s\n", dlerror());
+    }
+#endif
+    if (const char* plugins = std::getenv("HVT_SPIKE_PLUGINS")) PlugRegistry::GetInstance().RegisterPlugins(std::string(plugins));
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1087,10 +1483,11 @@ int main(int argc, char** argv) {
     // Before any task asks: the tasks keep the paths they first get.
     hvt::SetResourceDirectory(HVT_SPIKE_RESOURCES);
     const QDir out(argc > 1 ? QString::fromLocal8Bit(argv[1]) : QDir::currentPath());
-    const std::string sections = argc > 2 ? argv[2] : "basic,window,multi,shared,large";
+    const std::string sections = argc > 2 ? argv[2] : "basic,window,multi,shared,large,layers";
     const auto want = [&](const char* name) { return sections.find(name) != std::string::npos; };
     const int largeSide = argc > 3 ? std::max(1, std::atoi(argv[3])) : 40;
     TfDiagnosticMgr::GetInstance().AddDelegate(&g_errors);
+    registerLayerPlugins();
 
     QOpenGLContext context;
     QOffscreenSurface surface;
@@ -1135,6 +1532,7 @@ int main(int argc, char** argv) {
         context.makeCurrent(&surface);
     }
     if (want("large")) runLarge(driver, target, largeSide, out);
+    if (want("layers")) runLayers(driver, argc > 4 ? argv[4] : "HdEmbreeRendererPlugin", out);
     std::printf("%s: %d check(s) failed\n", g_failures ? "FAILED" : "PASSED", g_failures);
     // The context stays current: the passes, render indices and Hgi declared after it are
     // destroyed on return and free their GL resources in it.
