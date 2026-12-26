@@ -44,7 +44,9 @@ namespace {
 void wait(int ms) {
     QElapsedTimer timer;
     timer.start();
-    while (timer.elapsed() < ms) {
+    // Some rounds however slow they are: a toast slides to its place a step per round, and on a
+    // busy machine one round alone can take all of `ms`.
+    for (int round = 0; round < 10 || timer.elapsed() < ms; ++round) {
         QApplication::processEvents();
         QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     }
