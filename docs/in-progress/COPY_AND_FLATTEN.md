@@ -122,7 +122,7 @@ or beside `mesh_import`'s), each tested on its own:
 | **Duplicate** | Outliner, Ctrl/Cmd+D | the prims → their parent, renamed | `copyPrims` from the edit target, or as composed when they're from elsewhere |
 | **Drag prims between Outliners** | Two stages' Outliners ([CROSS_STAGE.md](CROSS_STAGE.md) §6.2) | as Paste | §3.1, §3.2 |
 | **Copy into the stage** *(built)* | File > Import's third mode ([MESH_IMPORT.md](MESH_IMPORT.md) §3.1) | a plugin's layer → the edit target; textures still written out, as only a `.usdz` holds images | `mesh_import::authorCopy()` for now; §3.2, §3.3 |
-| **Make Local** *(built, §9.1)* | A reference's or payload's ⋮ menu in the Attribute Editor, and its entry in the Outliner's Composition submenu (§5.1) | the arc's contents → a class prim of the layer, the arc pointed at it | §6's engine |
+| **Make Local** *(built, §9.1)* | A reference's or payload's ⋮ menu in the Attribute Editor, and its entry in the Outliner's Composition submenu (§5.1) | the arc's contents → a prim under a class of the layer, the arc pointed at it | §6's engine |
 | **Extract to File** | Outliner (§5.2) | prims → a new layer, referenced back | §3.1 in reverse |
 | **Flatten Layer Stack** | Layers panel | the root layer stack → one layer, arcs and variants kept | `UsdUtilsFlattenLayerStack` |
 | **Flatten Variant Set** *(built, §9.2)* | The prim menu's Variants submenu, under each set | one set baked at its selection, the others kept | §6, one set |
@@ -234,7 +234,7 @@ arc's entry of the Outliner's Composition submenu, for an arc to a file that the
 writes on the prim itself. Greyed out, with why, for any other.
 
 - The arc is composed alone, with the variants the prim and the prims below it select, and
-  flattened. The result is written as a `class` prim under the root class `/__Flattened` of the
+  flattened. The result is written under the root class `/__Flattened` of the
   edit target's layer, named after the prim's path (`/__Flattened/World_Chair`), and the arc is
   pointed at it **in its place in the list**: an internal reference, or an internal payload.
   Whatever was stronger or weaker than the file still is, the prim's own overrides included,
@@ -245,6 +245,9 @@ writes on the prim itself. Greyed out, with why, for any other.
   bake what is selected. A second box says how many prims and how much text is written and into
   which layer; above 20 MB (`flatten/largeMegabytes` in the settings file) into a `.usda` it
   suggests a `.usdc` edit target.
+- What is written keeps the file's own specifier and isn't a `class` itself, as §6.2 has it: a prim
+  that is only an `over` would become a class through the arc, and no longer be drawn. Being
+  under a class is enough for it not to be drawn at its own path.
 - One undo step, "Make Reference Local on Chair".
 - **Differs from §5.1:** the content is not merged into the prim's own spec. That would make it
   stronger than the prim's other arcs and than weaker layers, which the internal arc avoids.
@@ -303,7 +306,6 @@ notification afterwards says how many sets still switch and how big the file is.
   The notification counts such sets.
 - **Instances:** one below a prim with variant sets becomes a plain prim, as its prototype
   would be composed once per variant. A set inside an instance elsewhere is baked.
-- **Value clips** are baked and relocates applied, as §6.3 says.
 - A Python function for any of the three.
 
 ### 9.5 Not checked
@@ -312,4 +314,6 @@ notification afterwards says how many sets still switch and how big the file is.
 - Export Flattened to a server, and on a stage with unloaded payloads (they are left out, as
   the stage has them).
 - The three dialogs on screen: the tests answer them offscreen.
+- Value clips and relocates: §6.3 says what `UsdStage::Flatten()` is expected to do with them, and
+  no test has either.
 - Windows and Linux, until the pull request builds.

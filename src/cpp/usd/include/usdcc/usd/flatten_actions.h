@@ -27,7 +27,8 @@ class UndoManager;
 
 namespace flatten_actions {
 
-// The class prim that holds what Make Local writes, a root prim of the edit target's layer.
+// The class that holds what Make Local writes, a root prim of the edit target's layer: nothing
+// under it is drawn at its own path.
 USDCC_USD_UI_API extern const char* const kLocalScope;
 
 // --- Make Local ---------------------------------------------------------------------------
@@ -66,10 +67,10 @@ USDCC_USD_UI_API int variantPrimsBroughtIn(const StageRefPtr& stage, const PXR_N
 USDCC_USD_UI_API LocalContent localContent(const StageRefPtr& stage, const PXR_NS::SdfPath& path, const ArcInfo& arc,
                                            const LocalOptions& options = {});
 
-// Writes `content` as a class prim under kLocalScope in the edit target and points the arc
+// Writes `content` as a prim under kLocalScope in the edit target and points the arc
 // at it, as one undo step: an internal reference or payload in the arc's place, so what
 // was stronger or weaker than the file still is, and a payload still loads and unloads.
-// `localPrim` gets the class prim's path.
+// `localPrim` gets that prim's path.
 USDCC_USD_UI_API bool makeLocal(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& path, const ArcInfo& arc,
                                 const LocalContent& content, PXR_NS::SdfPath* localPrim = nullptr);
 

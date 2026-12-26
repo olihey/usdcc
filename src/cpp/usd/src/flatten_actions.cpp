@@ -397,8 +397,8 @@ bool makeLocal(UndoManager& undo, const StageRefPtr& stage, const SdfPath& path,
         if (!layer->HasSpec(scope) && !SdfPrimSpec::New(SdfLayerHandle(layer), kLocalScope, SdfSpecifierClass)) return false;
         made = freeLocalPath(layer, path);
         if (!SdfCreatePrimInLayer(layer, made) || !SdfCopySpec(content.layer, content.prim, layer, made)) return false;
-        // A class is never drawn at its own path.
-        layer->GetPrimAtPath(made)->SetSpecifier(SdfSpecifierClass);
+        // It keeps the file's specifier, which defines a prim that is only an over. Under a class
+        // it isn't drawn at its own path either way.
         return prim_actions::pointArcInside(usdStage, path, arc, made);
     });
     if (ok && localPrim) *localPrim = made;

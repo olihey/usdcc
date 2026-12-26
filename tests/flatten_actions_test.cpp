@@ -350,10 +350,10 @@ USDCC_TEST(flatten_actions_make_local) {
     layer->GetFieldAs<SdfReferenceListOp>(chair, SdfFieldKeys->References).ApplyOperations(&items);
     CHECK(items.size() == 1 && items[0].GetAssetPath().empty() && items[0].GetPrimPath() == local &&
               items[0].GetLayerOffset() == SdfLayerOffset(10.0),
-          "its reference is to the class prim, with the offset it had");
-    CHECK(layer->GetPrimAtPath(local) && layer->GetPrimAtPath(local)->GetSpecifier() == SdfSpecifierClass &&
+          "its reference is to the prim made, with the offset it had");
+    CHECK(layer->GetPrimAtPath(local) && layer->GetPrimAtPath(local)->GetSpecifier() == SdfSpecifierDef &&
               layer->GetPrimAtPath(SdfPath("/__Flattened"))->GetSpecifier() == SdfSpecifierClass,
-          "which is a class under a class");
+          "which is a definition under a class");
     CHECK(layer->GetPrimAtPath(local)->GetVariantSets().empty(), "with no variant set");
     const SdfAssetPath map = layer->GetFieldAs<SdfAssetPath>(local.AppendChild(TfToken("Geo")).AppendProperty(TfToken("map")),
                                                              SdfFieldKeys->Default);
@@ -394,7 +394,7 @@ USDCC_TEST(flatten_actions_make_local) {
     std::vector<SdfPayload> payloadItems;
     layer->GetFieldAs<SdfPayloadListOp>(stool, SdfFieldKeys->Payload).ApplyOperations(&payloadItems);
     CHECK(payloadItems.size() == 1 && payloadItems[0].GetAssetPath().empty() && payloadItems[0].GetPrimPath() == made,
-          "its payload is to the class prim");
+          "its payload is to the prim made");
     s->Unload(stool);
     CHECK(!s->GetPrimAtPath(SdfPath("/World/Stool/Geo")), "unloaded, its children are gone");
     s->Load(stool);
@@ -402,6 +402,24 @@ USDCC_TEST(flatten_actions_make_local) {
     std::string named;
     for (const std::string& each : layer->GetExternalReferences()) named += each;
     CHECK(named.empty(), "the shot names no other layer now: [%s]", named.c_str());
+}
+
+// A prim that is only an over is defined by the file it references, and still is afterwards.
+USDCC_TEST(flatten_actions_make_local_on_an_over) {
+    Project project("shot.usda");
+    if (!project.stage) return;
+    const UsdStageRefPtr& s = project.usd();
+    const SdfPath path("/World/Chair");
+    s->GetRootLayer()->GetPrimAtPath(path)->SetSpecifier(SdfSpecifierOver);
+    const std::string before = shown(s, "/World/Chair");
+    CHECK(s->GetPrimAtPath(path).IsDefined() && !s->GetPrimAtPath(path).IsAbstract(), "the file defines it");
+    const ArcInfo arc = arcTo(project.stage, "/World/Chair", "./assets/chair.usda");
+    SdfPath made;
+    CHECK(flatten_actions::makeLocal(*project.undo, project.stage, path, arc, flatten_actions::localContent(project.stage, path, arc), &made),
+          "made local");
+    const UsdPrim prim = s->GetPrimAtPath(path);
+    CHECK(prim.IsDefined() && !prim.IsAbstract() && shown(s, "/World/Chair") == before, "it is still defined, and shows the same");
+    CHECK(s->GetPrimAtPath(made).IsAbstract(), "what it was given isn't drawn at its own path");
 }
 
 USDCC_TEST(flatten_actions_make_local_asks) {
