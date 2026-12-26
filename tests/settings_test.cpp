@@ -1,4 +1,4 @@
-// usdcc::core::Settings (docs/SETTINGS.md): defining settings, typed and
+// usdcc::core::Settings (docs/done/SETTINGS.md): defining settings, typed and
 // checked values, defaults and reset, change notifications, loading from a
 // backend (including values that no longer fit) and the category order the
 // Settings dialog lists. Each test uses its own registry, not the app's.
@@ -264,7 +264,7 @@ USDCC_TEST(settings_backend) {
     CHECK(changes == std::vector<std::string>({"Appearance/scale"}), "announcing only those that changed");
 }
 
-// A studio config's values (docs/STUDIO_CONFIG.md §5): locks the user can't change, and
+// A studio config's values (docs/done/STUDIO_CONFIG.md §5): locks the user can't change, and
 // defaults in place of the code's.
 USDCC_TEST(settings_managed_lock) {
     Settings settings;
@@ -345,7 +345,7 @@ USDCC_TEST(settings_managed_values_that_dont_fit) {
     CHECK(missing, "a key no setting has, too");
 }
 
-// A hidden setting (docs/SETTINGS.md §2): a setting in every way but the dialog's, whose Reset
+// A hidden setting (docs/done/SETTINGS.md §2): a setting in every way but the dialog's, whose Reset
 // Page to Defaults leaves it.
 USDCC_TEST(settings_hidden) {
     Settings settings;

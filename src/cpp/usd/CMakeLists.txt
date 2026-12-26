@@ -149,12 +149,12 @@ target_include_directories(usdcc_usd SYSTEM PUBLIC ${PXR_INCLUDE_DIRS})
 # classes" rule and stage_manager.h's own comment. usdcc_usd_ui below is
 # where Qt enters this directory's build.
 target_link_libraries(usdcc_usd PUBLIC usdcc_core ${PXR_LIBRARIES})
-# Remote assets (docs/REMOTE_ASSETS.md §10): each stage's resolver context, and
+# Remote assets (docs/in-progress/REMOTE_ASSETS.md §10): each stage's resolver context, and
 # what the UI shows of a path on a server.
 target_link_libraries(usdcc_usd PUBLIC usdcc_assets)
 usdcc_export_library(usdcc_usd)
 # OpenColorIO, from the OpenUSD install, which built it for Hydra's color correction
-# (docs/COLOR_MANAGEMENT.md): the same library, so the config usdcc makes current is
+# (docs/done/COLOR_MANAGEMENT.md): the same library, so the config usdcc makes current is
 # the one Hydra uses. Without it, color management is off and viewports show sRGB.
 find_library(USDCC_OCIO_LIBRARY NAMES OpenColorIO HINTS "${USD_INSTALL}/lib" "${pxr_DIR}/lib" NO_DEFAULT_PATH)
 find_path(USDCC_OCIO_INCLUDE_DIR OpenColorIO/OpenColorIO.h HINTS "${USD_INSTALL}/include" "${pxr_DIR}/include"
@@ -167,8 +167,9 @@ if(USDCC_OCIO_LIBRARY AND USDCC_OCIO_INCLUDE_DIR)
 else()
     message(STATUS "OpenColorIO for color management: none in the OpenUSD install; viewports show sRGB")
 endif()
-# OpenEXR, also from the OpenUSD install: Save Image's linear EXR (docs/COLOR_MANAGEMENT.md §6).
-# Windows has only the versioned names; the asset has OpenEXR 3.3 and Imath 3.1.
+# OpenEXR, also from the OpenUSD install: Save Image's linear EXR
+# (docs/done/COLOR_MANAGEMENT.md §6). Windows has only the versioned names; the asset has OpenEXR
+# 3.3 and Imath 3.1.
 find_library(USDCC_OPENEXR_LIBRARY NAMES OpenEXR-3_3 OpenEXR-3_1 OpenEXR HINTS "${USD_INSTALL}/lib" "${pxr_DIR}/lib"
              NO_DEFAULT_PATH)
 find_library(USDCC_IEX_LIBRARY NAMES Iex-3_3 Iex-3_1 Iex HINTS "${USD_INSTALL}/lib" "${pxr_DIR}/lib" NO_DEFAULT_PATH)
@@ -190,10 +191,10 @@ usdcc_precompile_headers(usdcc_usd usd_pch.h)
 
 add_subdirectory(python)
 
-# usdcc_render — final renders without widgets (docs/FINAL_RENDER.md, docs/RENDER_NODE.md §3.2):
-# renderers, jobs, the scheduler and rendering with peers. Its own library so that a
-# program without windows (usdcc_node) renders as the app does. Qt Gui only for Storm's
-# offscreen OpenGL context. Its headers stay in usdcc/usd/render/.
+# usdcc_render — final renders without widgets (docs/done/FINAL_RENDER.md,
+# docs/in-progress/RENDER_NODE.md §3.2): renderers, jobs, the scheduler and rendering with peers.
+# Its own library so that a program without windows (usdcc_node) renders as the app does. Qt Gui
+# only for Storm's offscreen OpenGL context. Its headers stay in usdcc/usd/render/.
 add_library(usdcc_render SHARED
     include/usdcc/usd/render_camera.h
     src/render_camera.cpp
@@ -541,7 +542,7 @@ target_link_libraries(usdcc_usd_ui PUBLIC usdcc_usd usdcc_render usdcc_ui usdcc_
 target_link_libraries(usdcc_usd_ui PRIVATE QtNodes::QtNodes)
 # The .zip of a stage package (zip_archive.cpp).
 target_link_libraries(usdcc_usd_ui PRIVATE ZLIB::ZLIB)
-# Autodesk's Hydra Viewport Toolbox, static and private: the viewport's alone (docs/HYDRA_VIEWPORT_TOOLBOX.md).
+# Autodesk's Hydra Viewport Toolbox, static and private: the viewport's alone (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md).
 target_link_libraries(usdcc_usd_ui PRIVATE hvt)
 if(APPLE)
     target_link_libraries(usdcc_usd_ui PRIVATE objc)  # the viewport's native parents (docs/MACOS.md §3)

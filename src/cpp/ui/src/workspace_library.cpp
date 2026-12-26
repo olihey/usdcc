@@ -94,7 +94,7 @@ QList<WorkspaceLibrary::Folder> WorkspaceLibrary::folders() const {
     list.append({m_options.userFolder, kUserLabel});
     if (m_options.settingAndEnvironment) {
         for (const QString& folder : settingFolders()) list.append({folder, QDir::toNativeSeparators(folder)});
-        // The studio configs' (docs/STUDIO_CONFIG.md §7), after the user's own and before the
+        // The studio configs' (docs/done/STUDIO_CONFIG.md §7), after the user's own and before the
         // variable's and the shipped ones: a studio's replaces a shipped one, a user's copy its.
         for (const assets::StudioFolder& folder : assets::studio().workspaceFolders) {
             list.append({usdcc::core::toQString(folder.folder), QString::fromStdString(folder.config)});

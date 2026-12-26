@@ -1,6 +1,6 @@
 #pragma once
 
-// The files of a shared stage (docs/SHARED_STAGE.md §13): what the stage needs, whether a
+// The files of a shared stage (docs/done/SHARED_STAGE.md §13): what the stage needs, whether a
 // member has it, and the copy a member keeps of what the host sent. Nothing here knows of
 // rooms; SharedStages sends what these make.
 //

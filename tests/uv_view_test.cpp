@@ -1,6 +1,6 @@
-// The UV View plugin's view (docs/PRIMVAR_VIEWER.md §18): its tab in the Primvars panel where it
-// applies, the layout's summary, the checker and a UDIM texture behind it, hover and picking linked
-// to the stage's primvar elements, the canvas's mouse, and what a session keeps. Runs in
+// The UV View plugin's view (docs/done/PRIMVAR_VIEWER.md §18): its tab in the Primvars panel where
+// it applies, the layout's summary, the checker and a UDIM texture behind it, hover and picking
+// linked to the stage's primvar elements, the canvas's mouse, and what a session keeps. Runs in
 // usdcc_ui_tests (offscreen).
 #include "test_harness.h"
 
@@ -267,7 +267,7 @@ USDCC_TEST(uv_view_hover_and_pick) {
     QApplication::sendEvent(view->canvas(), &leave);
     CHECK(fixture.stage->primvarElementHover().empty(), "leaving drops the hover");
 
-    // Moving the view (docs/NAVIGATION.md): the scheme's drags, the wheel, and a left drag.
+    // Moving the view (docs/done/NAVIGATION.md): the scheme's drags, the wheel, and a left drag.
     usdcc::uv::UvCanvas* canvas = view->canvas();
     canvas->fit();
     const auto send = [canvas](QEvent::Type type, const QPointF& p, Qt::MouseButton button, Qt::MouseButtons buttons,

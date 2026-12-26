@@ -1,5 +1,5 @@
 """Writes test_data/formats/animated_cube.abc, a cube that moves over 10 frames, for the
-import tests (docs/MESH_IMPORT.md §8): Alembic is read through OpenUSD's usdAbc, which is
+import tests (docs/in-progress/MESH_IMPORT.md §8): Alembic is read through OpenUSD's usdAbc, which is
 also what writes it here. Run with OpenUSD's Python (pxr) and plugins:
 
     python3 test_data/formats/make_animated_cube.py

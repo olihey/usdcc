@@ -105,7 +105,7 @@ PropertyRow::PropertyRow(const QString& label, PropertyEditor* editor, QWidget* 
     m_badge->setVisible(false);
     layout->addWidget(m_badge, 0, Qt::AlignTop);
 
-    // Keys (docs/ANIMATION.md phase 2): hollow grey, not animated; hollow in the accent,
+    // Keys (docs/done/ANIMATION.md phase 2): hollow grey, not animated; hollow in the accent,
     // animated; filled, a key at the frame shown. A click sets a key, or removes the one here.
     m_keyButton = new QToolButton(this);
     m_keyButton->setObjectName(QStringLiteral("propertyKeyButton"));
@@ -160,7 +160,7 @@ QString PropertyRow::labelText() const { return m_labelText; }
 
 void PropertyRow::setTargeted(bool targeted) {
     // "◎" marks the op the transform tools act on: what they aim at. Not "◆", which
-    // is a key (setKeyState(), docs/ANIMATION.md phase 2).
+    // is a key (setKeyState(), docs/done/ANIMATION.md phase 2).
     m_label->setText(targeted ? m_labelText + QStringLiteral("  ") + QChar(0x25CE) : m_labelText);
     m_label->setProperty("target", targeted);
     repolish(m_label);
@@ -247,7 +247,7 @@ void PropertyRow::setReadOnly(bool readOnly) {
 }
 
 void PropertyRow::updateReadOnly() {
-    // Animated is editable: an edit sets a key at the frame shown (docs/ANIMATION.md §4.5).
+    // Animated is editable: an edit sets a key at the frame shown (docs/done/ANIMATION.md §4.5).
     m_editor->setReadOnly(m_readOnly || !m_connectedSource.isEmpty());
     m_keyButton->setEnabled(!m_readOnly && m_connectedSource.isEmpty());
 }

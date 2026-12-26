@@ -376,7 +376,7 @@ void removePart(Disk& disk) {
 }
 
 // The pieces of every transfer of one room share one budget (Options::messagesPerSecond),
-// so that together they stay under the room's rate limit (docs/PEERS.md §7.4).
+// so that together they stay under the room's rate limit (docs/done/PEERS.md §7.4).
 struct Bucket {
     double tokens = 0;
     QElapsedTimer refill;

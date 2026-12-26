@@ -1,4 +1,4 @@
-"""Removes: files and whole folders taken out of a library (docs/ASSET_SERVER_WEB.md §5.3).
+"""Removes: files and whole folders taken out of a library (docs/done/ASSET_SERVER_WEB.md §5.3).
 
 S3 removes one key at a time, so a folder is a job that's answered at once and asked about
 while it runs, as a move is. The store leaves a marker over each file and keeps its versions.

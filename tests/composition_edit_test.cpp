@@ -1,4 +1,4 @@
-// Editing composition arcs (docs/COMPOSITION_ARCS.md §4): prim_actions'
+// Editing composition arcs (docs/done/COMPOSITION_ARCS.md §4): prim_actions'
 // addArc/changeArc/removeArc on references, payloads and inherits, each one
 // undo step, keeping the entry's place and custom data; arcs from another
 // layer stay read-only; and the Attribute Editor's Composition section edits

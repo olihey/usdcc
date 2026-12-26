@@ -18,7 +18,7 @@ namespace usdcc::usd::properties {
 class PropertyEditor;
 struct CopiedProperty;
 
-// One line of the attribute editor (docs/ATTRIBUTE_EDITOR.md §4.1): the label
+// One line of the attribute editor (docs/done/ATTRIBUTE_EDITOR.md §4.1): the label
 // on the left, the value editor on the right, plus state badges and a context
 // menu. The row owns the editor.
 //
@@ -26,7 +26,7 @@ struct CopiedProperty;
 // would be wrong or pointless:
 //   unauthored — the value is a schema fallback, nothing authored (dimmed label)
 //   animated   — the attribute has time samples or a spline; an edit sets a key at
-//                the frame shown (docs/ANIMATION.md §4.5), and the key button says so
+//                the frame shown (docs/done/ANIMATION.md §4.5), and the key button says so
 //   connected  — the value comes from a connection; shows the source as a link
 // A square, icon-only button the height of a value field (Edit, Remove, Add),
 // with a theme icon (e.g. ":/usdcc/theme/pencil.png") and a tooltip saying
@@ -68,7 +68,7 @@ public:
     void setExtraMenu(std::function<void(QMenu*)> populate) { m_extraMenu = std::move(populate); }
 
     // The row's menu, as a right click shows it: Copy Value and Paste Value
-    // (docs/VALUE_CLIPBOARD.md §5), the clipboard menu's entries, Copy Property Path, Reset
+    // (docs/done/VALUE_CLIPBOARD.md §5), the clipboard menu's entries, Copy Property Path, Reset
     // to Default, the keys, then the extra ones.
     void populateMenu(QMenu* menu);
     // Which of Copy Value and Paste Value the menu has. A row of pills has no value to copy,
@@ -82,7 +82,7 @@ public:
     // What Copy Value records besides the editor's value: the stage, a connection's source.
     void setCopyDetails(std::function<void(CopiedProperty&)> details) { m_copyDetails = std::move(details); }
     // Adds the entries for what the row has besides a value, after Paste Value: its
-    // animation, its connection, a relationship's targets (docs/VALUE_CLIPBOARD.md §7).
+    // animation, its connection, a relationship's targets (docs/done/VALUE_CLIPBOARD.md §7).
     void setClipboardMenu(std::function<void(QMenu*)> populate) { m_clipboardMenu = std::move(populate); }
 
     // Dims the whole row: the property exists but has no effect (e.g. an
@@ -108,8 +108,8 @@ public:
     void setReadOnly(bool readOnly);                  // forced, independent of the states above
     void setResettable(bool resettable) { m_resettable = resettable; }
 
-    // The key button and the menu's Set Key, Remove Key and Remove Animation (docs/ANIMATION.md
-    // phase 2). None: no button, for what can't be keyed.
+    // The key button and the menu's Set Key, Remove Key and Remove Animation
+    // (docs/done/ANIMATION.md phase 2). None: no button, for what can't be keyed.
     enum class KeyState {
         None,
         Static,

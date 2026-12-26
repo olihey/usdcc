@@ -116,15 +116,15 @@ void populateArcMenu(QMenu* menu, const ArcInfo& arc, const PrimMenuContext& con
     }
 
     menu->addSeparator();
-    // A file's block and commands (docs/ASSET_PATH_ACTIONS.md §5.4), the arc's entry its site:
+    // A file's block and commands (docs/done/ASSET_PATH_ACTIONS.md §5.4), the arc's entry its site:
     // a rewrite is one undo step on the layer it's in.
     if (asset && !arc.assetPath.empty()) {
         if (!context.stage) return;
         AssetPathContext pathContext = arcPathContext(context.stage->usdStage(), arc);
         pathContext.environment = stageAssetEnvironment(context.stage->usdStage());
         if (context.undo) bindAssetPathUndo(pathContext, *context.undo, context.stage);
-        // Make Local (docs/COPY_AND_FLATTEN.md §5.1) asks in a dialog once the menu has closed,
-        // so it belongs to what outlives the menu.
+        // Make Local (docs/in-progress/COPY_AND_FLATTEN.md §5.1) asks in a dialog once the menu has
+        // closed, so it belongs to what outlives the menu.
         QObject* owner = context.dialogParent ? static_cast<QObject*>(context.dialogParent) : menu;
         if (flatten_actions::addMakeLocalEntry(menu, owner, context.undo, context.stage, prim, arc, context.dialogParent)) {
             menu->addSeparator();
@@ -167,7 +167,7 @@ void populatePrimMenu(QMenu* menu, const PrimMenuContext& context) {
     if (paths.size() > 1) title->setText(tr("%1 Prims").arg(paths.size()));
     menu->addSeparator();
 
-    // A camera: the viewport on this stage looks through it (docs/VIEWPORT_CAMERA.md §3).
+    // A camera: the viewport on this stage looks through it (docs/done/VIEWPORT_CAMERA.md §3).
     if (clicked.IsA<PXR_NS::UsdGeomCamera>()) {
         ViewportViewPanel* viewport = ViewportViewPanel::viewportFor(stage);
         const PXR_NS::SdfPath camera = context.clicked;
@@ -278,7 +278,7 @@ void populatePrimMenu(QMenu* menu, const PrimMenuContext& context) {
                 showVariantEditor(stageManager, stage, &undo, path, setName, parent);
             });
             readOnlyIf(edit, !prim_actions::isEditable(clicked));
-            // The set baked at its selection (docs/COPY_AND_FLATTEN.md §6.4).
+            // The set baked at its selection (docs/in-progress/COPY_AND_FLATTEN.md §6.4).
             flatten_actions::addFlattenVariantSetEntry(set, menu, &undo, stage, path, setName);
         }
     }
@@ -311,7 +311,7 @@ void populatePrimMenu(QMenu* menu, const PrimMenuContext& context) {
             }
             addEntry(arc);
         }
-        // For every selected prim at once (docs/COMPOSITION_ARCS.md §9).
+        // For every selected prim at once (docs/done/COMPOSITION_ARCS.md §9).
         if (convertible) {
             composition->addSeparator();
             arc_convert::addBulkEntries(composition, menu, &undo, stage, ofSelection);
@@ -330,7 +330,7 @@ void populatePrimMenu(QMenu* menu, const PrimMenuContext& context) {
         }
     }
 
-    // Cut, Copy, Paste and Duplicate, on the selection (docs/COPY_AND_FLATTEN.md §4).
+    // Cut, Copy, Paste and Duplicate, on the selection (docs/in-progress/COPY_AND_FLATTEN.md §4).
     if (context.stageManager) {
         menu->addSeparator();
         prim_clipboard::addMenuEntries(menu, &undo, context.stageManager, [stage]() { return stage; }, context.dialogParent);

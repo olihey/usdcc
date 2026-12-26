@@ -1,6 +1,6 @@
 #pragma once
 
-// Presence on a shared stage (docs/SHARED_STAGE.md §8): where the others are. Each
+// Presence on a shared stage (docs/done/SHARED_STAGE.md §8): where the others are. Each
 // member's selection, camera, current frame and what it drags, as SharedStages hears
 // them, for the panels that show them: the Outliner's dots, the viewport's outlines and
 // frustums, and Follow. Also this instance's own view, which the viewports report and

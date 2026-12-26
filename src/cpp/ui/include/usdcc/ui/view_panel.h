@@ -67,7 +67,7 @@ public:
     // Tab > Duplicate: a copy in a tab beside it, with the same title and a name of its own.
     ViewPanel* duplicateBeside();
 
-    // Following the current stage (docs/WORKSPACES.md §3.5.4): the panel shows
+    // Following the current stage (docs/done/WORKSPACES.md §3.5.4): the panel shows
     // whatever stage is current, and switches when it changes. The Stage dropdown's
     // first entry, Follow Current Stage, starts it; picking a stage there stops it.
     // Turning it on switches to the current stage now. Appearance > Follow Current
@@ -78,7 +78,7 @@ public:
     void setFollowsCurrentStage(bool follows);
 
     // The stage that was current before this panel, by being worked in, made its own the
-    // current one; null for none (CurrentStageTracker, docs/CURRENT_STAGE.md §2). Follow
+    // current one; null for none (CurrentStageTracker, docs/done/CURRENT_STAGE.md §2). Follow
     // Current Stage, picked in the panel, makes it current again and shows it: the current
     // stage is the panel's own then, and following that would change nothing.
     usdcc::usd::StageRefPtr displacedStage() const;

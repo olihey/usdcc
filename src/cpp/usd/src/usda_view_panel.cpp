@@ -32,7 +32,7 @@ UsdaViewPanel::UsdaViewPanel(StageManager* stageManager, StageRefPtr stage, cons
     UsdaView::Host host;
     host.addControls = [this](QBoxLayout* toolbar) { addPanelControls(toolbar); };
     host.openInNewLabel = tr("Open in New Panel");
-    // A big conversion makes the panel busy (docs/PANEL_BUSY.md §5).
+    // A big conversion makes the panel busy (docs/done/PANEL_BUSY.md §5).
     host.beginBusy = [this](const QString& text, usdcc::ui::BusyOptions options) { return beginBusy(text, std::move(options)); };
     host.openInNew = [this](const Source& source, const QString&) {
         UsdaViewPanel* panel = newPanelHandler() ? newPanelHandler()(currentStage()) : nullptr;
@@ -42,7 +42,7 @@ UsdaViewPanel::UsdaViewPanel(StageManager* stageManager, StageRefPtr stage, cons
     host.selectPrim = [this](const PXR_NS::SdfPath& path) {
         this->stageManager()->setSelectedPaths(currentStage(), {path});
     };
-    // Editing a layer as text (docs/USDA_VIEW.md phase 3): one undo step an Apply.
+    // Editing a layer as text (docs/in-progress/USDA_VIEW.md phase 3): one undo step an Apply.
     host.editable = true;
     host.applyEdit = [this](const PXR_NS::SdfLayerHandle& layer, const QString& description, const std::function<bool()>& edit) {
         const StageRefPtr current = currentStage();

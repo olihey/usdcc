@@ -17,7 +17,7 @@ class ScriptRunner;
 // A setting: whether a usdcc listens for editors, at its next start.
 inline constexpr auto kEditorLinkKey = "Python/editorLink";
 
-// Lets an editor run scripts and reload plugins in this usdcc (docs/VSCODE.md §3): a pipe
+// Lets an editor run scripts and reload plugins in this usdcc (docs/done/VSCODE.md §3): a pipe
 // (a Unix domain socket elsewhere) only this user can open, taking one JSON request a line.
 //
 // The pipe has a thread of its own, so a request is answered while the main thread runs a

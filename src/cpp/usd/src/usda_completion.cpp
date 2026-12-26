@@ -162,7 +162,8 @@ const std::vector<PropertyInfo>& propertiesOf(const QString& type, const QString
     return properties;
 }
 
-// usdGenSchema's customData keys (docs/SCHEMAS.md): on a class, on the GLOBAL class, and on a property.
+// usdGenSchema's customData keys (docs/done/SCHEMAS.md): on a class, on the GLOBAL class, and on a
+// property.
 struct GenSchemaKey {
     const char* type;
     const char* name;

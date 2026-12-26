@@ -28,8 +28,8 @@ namespace usdcc::usd {
 class StageManager;
 class UndoManager;
 
-// The Primvars panel (docs/PRIMVAR_VIEWER.md §8): the selected prims' primvars in a list, a row
-// for each (under its group's row when it belongs to one), with what's wrong, where each is
+// The Primvars panel (docs/done/PRIMVAR_VIEWER.md §8): the selected prims' primvars in a list, a
+// row for each (under its group's row when it belongs to one), with what's wrong, where each is
 // from and what reads it, and under it the views (PrimvarViews) of the one picked. Picking a
 // row sets the stage's primvar focus, which every panel on the stage shares.
 class USDCC_USD_UI_API PrimvarsViewPanel : public usdcc::ui::ViewPanel {
@@ -40,10 +40,11 @@ public:
     struct Hooks {
         // Opens view `viewId` in a panel of its own, on `stage`.
         std::function<void(const QString& viewId, const StageRefPtr& stage)> openView;
-        // Colors the viewports on `stage` by `primvar` (docs/PRIMVAR_VIEWER.md §17); "" stops.
+        // Colors the viewports on `stage` by `primvar` (docs/done/PRIMVAR_VIEWER.md §17); "" stops.
         std::function<void(const StageRefPtr& stage, const std::string& primvar)> colorViewports;
         // Shows `primvar` drawn by `visualizer` in the viewports on `stage`, or takes it away
-        // (docs/PRIMVAR_VISUALIZERS.md); an empty `visualizer` taking away all of the primvar's.
+        // (docs/done/PRIMVAR_VISUALIZERS.md); an empty `visualizer` taking away all of the
+        // primvar's.
         std::function<void(const StageRefPtr& stage, const std::string& primvar, const std::string& visualizer, bool on)>
             visualizeInViewports;
     };
@@ -63,7 +64,7 @@ public:
     const PrimvarContextTracker& tracker() const { return *m_tracker; }
     // Inherited primvars and the material's are listed (an option, saved).
     void setShowInherited(bool show);
-    // What the menus' commands act on (docs/PRIMVAR_VIEWER.md §19): the selection, `primvar`
+    // What the menus' commands act on (docs/done/PRIMVAR_VIEWER.md §19): the selection, `primvar`
     // (none for the panel's own menu), and this panel to report to.
     PrimvarCommandContext commandContext(const std::string& primvar) const;
     // The line under the toolbar that says how the last command went; empty before one.

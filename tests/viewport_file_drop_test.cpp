@@ -1,5 +1,5 @@
-// Files dropped onto a viewport (docs/FILE_DROP.md §3): the native window answers the drag
-// events itself, as a copy, says beside the cursor what the drop will do, and the drop
+// Files dropped onto a viewport (docs/done/FILE_DROP.md §3): the native window answers the
+// drag events itself, as a copy, says beside the cursor what the drop will do, and the drop
 // makes a prim under the default prim at the point under the cursor. Runs in
 // usdcc_ui_tests (offscreen), where there's no Hydra to pick with: every drop here misses
 // the scene and lands on the ground. That the system's drag reaches the window at all

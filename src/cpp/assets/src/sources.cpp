@@ -358,7 +358,7 @@ LoadedSource loadSource(const SourceEntry& entry, const std::filesystem::path& p
 std::vector<LoadedSource> loadSources(const Config& personal, const std::filesystem::path& personalFile) {
     std::vector<LoadedSource> sources;
     std::set<std::string> studios;
-    // The studio configs' first (docs/STUDIO_CONFIG.md §7), for the personal file only: a
+    // The studio configs' first (docs/done/STUDIO_CONFIG.md §7), for the personal file only: a
     // source's own file has none. Their names are theirs, and the first to have a web host wins.
     if (!personalFile.empty()) {
         for (const SourceEntry& entry : studio().assetSources) {
@@ -535,7 +535,7 @@ std::vector<std::string> environmentsWithName(const Config& config, const std::s
     for (const auto& [environment, schemes] : config.environments) {
         const auto ofScheme = schemes.find(scheme);
         bool has = ofScheme != schemes.end() && ofScheme->second.count(name);
-        // Or a server of its configuration, by its id (docs/REMOTE_ASSETS.md §4.1).
+        // Or a server of its configuration, by its id (docs/in-progress/REMOTE_ASSETS.md §4.1).
         for (auto endpoint = config.endpoints.begin(); !has && endpoint != config.endpoints.end(); ++endpoint) {
             has = endpoint->second.scheme == scheme && ownName(endpoint->first, environment) == name;
         }

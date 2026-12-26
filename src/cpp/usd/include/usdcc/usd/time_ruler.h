@@ -11,7 +11,7 @@
 
 namespace usdcc::usd {
 
-// The timeline's ruler (docs/ANIMATION.md §5.5): ticks and frame numbers over a range of
+// The timeline's ruler (docs/done/ANIMATION.md §5.5): ticks and frame numbers over a range of
 // time, with the playhead at the time shown and the part that plays lit, the rest dimmed.
 // Pressing or dragging in it scrubs: it says which time is wanted and leaves moving there
 // to whoever listens. Knows no stage.
@@ -28,7 +28,7 @@ public:
     // reaches all of the range.
     void setPlaybackRange(const TimeRange& range);
     TimeRange playbackRange() const { return m_playbackRange; }
-    // The frames a simulation has cached (docs/PHYSICS.md §5.1): a band along the bottom,
+    // The frames a simulation has cached (docs/done/PHYSICS.md §5.1): a band along the bottom,
     // dimmed when the cache is stale. Nothing: no band.
     void setCachedRange(const std::optional<TimeRange>& range, bool stale);
     std::optional<TimeRange> cachedRange() const { return m_cachedRange; }
@@ -37,7 +37,7 @@ public:
     void setTime(double time);
     double time() const { return m_time; }
 
-    // Key marks (docs/ANIMATION.md phase 2): the selection's key times, a diamond each.
+    // Key marks (docs/done/ANIMATION.md phase 2): the selection's key times, a diamond each.
     void setKeys(std::vector<double> keys);
     const std::vector<double>& keys() const { return m_keys; }
     // The key mark picked (phase 3): pressing one picks it, and dragging it moves it. Delete,

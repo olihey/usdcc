@@ -1,7 +1,7 @@
 #pragma once
 
-// What the viewport's lights (light_gizmos.h, docs/VIEWPORT_LIGHTS.md) and cameras
-// (camera_gizmos.h, docs/VIEWPORT_CAMERA.md §11) have in common: prims Hydra draws nothing
+// What the viewport's lights (light_gizmos.h, docs/done/VIEWPORT_LIGHTS.md) and cameras
+// (camera_gizmos.h, docs/done/VIEWPORT_CAMERA.md §11) have in common: prims Hydra draws nothing
 // for, drawn as world-space lines built from their attributes, which a click can hit. The
 // view they're built for, one prim's lines, the click, and the cache that keeps a stage's
 // descriptions between frames. No Qt in here.

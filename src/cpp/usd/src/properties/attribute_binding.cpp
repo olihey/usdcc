@@ -200,7 +200,7 @@ void AttributeBinding::onValueEdited(const VtValue& value) {
     const bool implicitGesture = !m_editing;
     if (implicitGesture) onEditStarted();
     // A default, or a key at the stage's time when the attribute is animated or auto-key
-    // is on (docs/ANIMATION.md §4.5).
+    // is on (docs/done/ANIMATION.md §4.5).
     if (exists() && anim::setValue(m_attribute, value, time(), anim::autoKey())) {
         Q_EMIT valueWritten(value);
     }

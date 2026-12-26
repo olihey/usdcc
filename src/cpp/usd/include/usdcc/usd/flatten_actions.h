@@ -1,7 +1,7 @@
 #pragma once
 
-// Make Local, Flatten Variant Set and Export Flattened (docs/COPY_AND_FLATTEN.md §5.1 and
-// §6): a reference or payload replaced by what it brings in, one variant set baked at its
+// Make Local, Flatten Variant Set and Export Flattened (docs/in-progress/COPY_AND_FLATTEN.md §5.1
+// and §6): a reference or payload replaced by what it brings in, one variant set baked at its
 // selection, and the stage written as one layer that needs no other.
 
 #include "usdcc/core/export.h"

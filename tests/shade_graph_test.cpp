@@ -1,4 +1,4 @@
-// What the Material Editor reads from a stage (docs/MATERIAL_EDITOR.md §4).
+// What the Material Editor reads from a stage (docs/done/MATERIAL_EDITOR.md §4).
 #include "test_harness.h"
 
 #include "usdcc/usd/shade_graph.h"
@@ -133,7 +133,7 @@ USDCC_TEST(shade_graph_materialx_has_pages) {
     CHECK(connected(changed, "Multiply.outputs:out>Surface.inputs:base_color"), "and the line still lands");
 }
 
-// What the Parameters pane and the Attribute Editor list (docs/MATERIAL_EDITOR.md §7.1).
+// What the Parameters pane and the Attribute Editor list (docs/done/MATERIAL_EDITOR.md §7.1).
 USDCC_TEST(shade_graph_shader_inputs_for_parameters) {
     UsdStageRefPtr stage = materials();
     const auto findInput = [](const std::vector<ShaderInputInfo>& inputs, const std::string& name) -> const ShaderInputInfo* {
@@ -315,7 +315,7 @@ USDCC_TEST(shade_graph_matches_the_file) {
     CHECK(static_cast<std::size_t>(inFile) == drawn, "all of them are drawn: %d in the file, %d drawn", int(inFile), int(drawn));
 }
 
-// Find in the Material Editor (docs/MATERIAL_EDITOR.md §4.1).
+// Find in the Material Editor (docs/done/MATERIAL_EDITOR.md §4.1).
 USDCC_TEST(shade_graph_find_nodes) {
     UsdStageRefPtr stage = materials();
     const UsdPrim wood = stage->GetPrimAtPath(SdfPath("/World/Looks/Wood"));

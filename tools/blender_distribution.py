@@ -51,7 +51,7 @@ LOCK = REPO / "deps/blender-distribution.json"
 # GPL_CONFIGURATION_PACKS), with the component their binaries count as and the
 # licence of each binary, by its path in the deploy, lower case. Which build of
 # each is reviewed, and the sources that build is made from, are in the locks'
-# "usd_plugin_packs" (docs/USD_PLUGINS.md section 5).
+# "usd_plugin_packs" (docs/in-progress/USD_PLUGINS.md section 5).
 GPL_PACKS = {
     "gatling": {
         "component": "Gatling",

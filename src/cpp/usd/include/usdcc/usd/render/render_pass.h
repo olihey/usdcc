@@ -1,7 +1,7 @@
 #pragma once
 
-// A stage's RenderPass prims (docs/RENDER_PASSES.md): which objects a render has, and the
-// RenderSettings and renderer it renders with. Read for final renders and the viewport, and
+// A stage's RenderPass prims (docs/in-progress/RENDER_PASSES.md): which objects a render has, and
+// the RenderSettings and renderer it renders with. Read for final renders and the viewport, and
 // edited by the Render Settings panel's Pass tab. The renderer applies a pass itself, as far
 // as it supports it: nothing here changes a stage but the functions that edit a pass.
 

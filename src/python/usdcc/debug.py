@@ -1,4 +1,4 @@
-"""usdcc.debug: lets a debugger attach to the Python in usdcc (docs/VSCODE.md section 5).
+"""usdcc.debug: lets a debugger attach to the Python in usdcc (docs/done/VSCODE.md section 5).
 
     import usdcc.debug
     usdcc.debug.listen()    # the port, such as 5678

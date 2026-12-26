@@ -1,6 +1,6 @@
 #pragma once
 
-// Color management (docs/COLOR_MANAGEMENT.md): one OpenColorIO config for the
+// Color management (docs/done/COLOR_MANAGEMENT.md): one OpenColorIO config for the
 // process, the working space colors are in, and the display and view that
 // images take on their way to the screen. Settings > Color Management holds
 // the choices; the Hydra viewport passes them to Hydra's own OCIO step.
@@ -30,7 +30,7 @@ inline constexpr const char* kColorDisplayKey = "Color/display";
 inline constexpr const char* kColorViewKey = "Color/view";
 inline constexpr const char* kColorPickerSpaceKey = "Color/pickerSpace";
 
-// What swatches and the color picker show (docs/COLOR_MANAGEMENT.md §7): the config's
+// What swatches and the color picker show (docs/done/COLOR_MANAGEMENT.md §7): the config's
 // color picking space, which round-trips, or the view the viewport shows with.
 inline constexpr const char* kPickerSpaceColorPicking = "Color picking";
 inline constexpr const char* kPickerSpaceView = "Through the view";
@@ -38,7 +38,7 @@ inline constexpr const char* kPickerSpaceView = "Through the view";
 // OCIO 2.2's built-in CG config: ACES views and the common displays, no file to ship.
 inline constexpr const char* kDefaultColorConfig = "ocio://default";
 // The view a display starts with when the config has it: the plain sRGB-style encode,
-// no tone mapping (docs/COLOR_MANAGEMENT.md decision 1).
+// no tone mapping (docs/done/COLOR_MANAGEMENT.md decision 1).
 inline constexpr const char* kPreferredView = "Un-tone-mapped";
 // Linear values as they are. A viewport can pick it without a config too: Hydra's
 // correction off.
@@ -130,7 +130,7 @@ public:
     // Raw is an identity; without a config, the sRGB encode.
     std::shared_ptr<const ImageTransform> imageTransform(std::string_view viewOverride = {},
                                                          const core::Settings& settings = core::Settings::instance()) const;
-    // The same as a LUT of `size`³ (docs/COLOR_MANAGEMENT.md §5).
+    // The same as a LUT of `size`³ (docs/done/COLOR_MANAGEMENT.md §5).
     DisplayLut bakeLut(int size, std::string_view viewOverride = {},
                        const core::Settings& settings = core::Settings::instance()) const;
 
@@ -156,7 +156,7 @@ private:
     std::unique_ptr<Impl> m_impl;
 };
 
-// Settings > Color Management (docs/SETTINGS.md §4): the config, then, once one is
+// Settings > Color Management (docs/done/SETTINGS.md §4): the config, then, once one is
 // loaded, the display and view as choices from it.
 void defineColorManagementSettings(core::Settings& settings = core::Settings::instance());
 

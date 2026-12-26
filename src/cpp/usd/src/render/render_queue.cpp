@@ -1192,7 +1192,7 @@ void RenderQueueClient::onMessage(RoomLink& link, const Message& message) {
                            s(body["id"].toString()), s(queueName), s(body["reason"].toString()));
         Q_EMIT denied(body["id"].toString(), body["reason"].toString());
     } else if (message.type == u"ended") {
-        // The notification, in whichever instance the artist has open (docs/PEERS.md §10.2).
+        // The notification, in whichever instance the artist has open (docs/done/PEERS.md §10.2).
         using usdcc::core::LogLevel;
         using usdcc::core::ToastKind;
         using usdcc::core::ToastRequest;

@@ -1,4 +1,4 @@
-"""How long a folder of 100,000 files takes (docs/ASSET_SERVER.md §5.3, §16 #8). Not a test:
+"""How long a folder of 100,000 files takes (docs/in-progress/ASSET_SERVER.md §5.3, §16 #8). Not a test:
 
     USDCC_ASSETSERVER_STORE_ACCESS_KEY=… USDCC_ASSETSERVER_STORE_SECRET_KEY=… \\
         python tests/store/time_keys.py --store http://127.0.0.1:9000 [--count 100000] [--keep]

@@ -1,4 +1,4 @@
-// Color management in the UI (docs/COLOR_MANAGEMENT.md §6, §7): the attribute editor's
+// Color management in the UI (docs/done/COLOR_MANAGEMENT.md §6, §7): the attribute editor's
 // color swatch through the picking space and an attribute's own color space, and the
 // render view panel's linear images through the view transform. Runs in usdcc_ui_tests.
 #include "test_harness.h"

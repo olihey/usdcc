@@ -1,4 +1,4 @@
-// allSchemas() and schemaInfo() (docs/SCHEMAS.md §4): kinds, inheritance,
+// allSchemas() and schemaInfo() (docs/done/SCHEMAS.md §4): kinds, inheritance,
 // built-in and auto-applied APIs, who declares each property, and a codeless
 // plugin told from one with a library.
 #include "test_harness.h"
@@ -122,7 +122,7 @@ USDCC_TEST(schema_info_api) {
 
 // Needs test_data/schemas/usdccTestSchemas registered at startup, which the
 // usdcc_schema_info test does (PXR_PLUGINPATH_NAME): a schema registered later
-// has no definition (docs/SCHEMAS.md §2, trap 1).
+// has no definition (docs/done/SCHEMAS.md §2, trap 1).
 USDCC_TEST(schema_info_codeless) {
     const SchemaInfo asset = usdcc::usd::schemaInfo("UsdccTestAsset");
     if (asset.name.empty()) {
@@ -173,7 +173,7 @@ USDCC_TEST(schema_info_codeless) {
     CHECK(!mesh.codeless, "and USD's own aren't codeless");
 }
 
-// What a stage uses (docs/SCHEMAS.md §4, This stage), and applying a schema to
+// What a stage uses (docs/done/SCHEMAS.md §4, This stage), and applying a schema to
 // several prims in one undo step.
 USDCC_TEST(schema_info_stage_use) {
     using namespace PXR_NS;

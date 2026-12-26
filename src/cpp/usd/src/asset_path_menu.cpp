@@ -133,7 +133,8 @@ void callServer(const AssetPathContext& context, const std::string& operation, c
 }
 
 // Publishes the files of `contexts` with one note, on a worker, one call per file: each that
-// changed becomes its next revision (docs/FILE_REVISIONS.md §4.3). One toast says what came of it.
+// changed becomes its next revision (docs/done/FILE_REVISIONS.md §4.3). One toast says what came of
+// it.
 void publishFiles(const std::vector<AssetPathContext>& contexts, const QString& note) {
     struct Outcome {
         std::vector<std::pair<std::string, int>> published;  // name, revision
@@ -274,8 +275,8 @@ std::optional<std::pair<std::string, std::string>> askLabelMove(const AssetPathC
 }
 
 // Show History…: the revisions, newest first, in a window of their own. A row's menu has the
-// labels, for that revision (docs/REVISION_LABELS.md §4.2): how one goes on a revision the path
-// isn't at. The rows follow what the server says after a change.
+// labels, for that revision (docs/done/REVISION_LABELS.md §4.2): how one goes on a revision the
+// path isn't at. The rows follow what the server says after a change.
 void showHistory(const AssetPathContext& context, const std::vector<usdcc::assets::Revision>& revisions) {
     auto* dialog = new QDialog(QApplication::activeWindow());
     dialog->setObjectName(QStringLiteral("usdcc.history.dialog"));
@@ -483,8 +484,8 @@ void ensureBuiltInAssetPathActions() {
         if (const std::optional<QString> note = askPublishNote(what)) publishFiles(contexts, *note);
     };
     actions.addBuiltIn(std::move(publish));
-    // The labels of the server's list (docs/REVISION_LABELS.md §4.2). Its entries are a submenu,
-    // filled when the menu is (attachLabelMenu()).
+    // The labels of the server's list (docs/done/REVISION_LABELS.md §4.2). Its entries are a
+    // submenu, filled when the menu is (attachLabelMenu()).
     actions.addBuiltIn(builtIn(
         "usdcc.label", QObject::tr("Label"), [](const AssetPathContext&) {}, whyNoRevision,
         [](const AssetPathContext& c) { return c.versioning() != nullptr && c.offers("put_label"); }));

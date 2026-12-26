@@ -1,4 +1,4 @@
-// The current stage (docs/CURRENT_STAGE.md): it follows the focused view
+// The current stage (docs/done/CURRENT_STAGE.md): it follows the focused view
 // panel (CurrentStageTracker), Edit > Undo acts on it and names the step
 // (CurrentStageUndoGroup), and the window title says which it is. Runs in
 // usdcc_ui_tests (Qt's offscreen platform).

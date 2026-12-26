@@ -1,10 +1,10 @@
-# Features a build may leave out (docs/BUILD_OPTIONS.md). One usdcc_feature() call each, in
-# the top-level CMakeLists.txt before usdcc_core, then usdcc_write_features() once:
+# Features a build may leave out (docs/in-progress/BUILD_OPTIONS.md). One usdcc_feature() call each,
+# in the top-level CMakeLists.txt before usdcc_core, then usdcc_write_features() once:
 #
 #   usdcc_feature(VIEWPORT_BROADCAST
 #       LABEL "Viewport Broadcast"
 #       DEFAULT ON
-#       DOC "A viewport on a web page (docs/VIEWPORT_BROADCAST.md)"
+#       DOC "A viewport on a web page (docs/done/VIEWPORT_BROADCAST.md)"
 #       PLUGINS org.usdcc.viewport-broadcast
 #       FOLDERS viewport_broadcast
 #       NEEDS SOME_OTHER_FEATURE)
@@ -38,7 +38,7 @@ function(usdcc_feature name)
     option(${_option} "${F_DOC}" ${_default})
     foreach(_base IN LISTS F_NEEDS)
         if(${_option} AND NOT USDCC_BUILD_${_base})
-            message(FATAL_ERROR "${_option}=ON needs USDCC_BUILD_${_base}=ON (docs/BUILD_OPTIONS.md)")
+            message(FATAL_ERROR "${_option}=ON needs USDCC_BUILD_${_base}=ON (docs/in-progress/BUILD_OPTIONS.md)")
         endif()
     endforeach()
     set_property(GLOBAL APPEND PROPERTY USDCC_FEATURES ${name})

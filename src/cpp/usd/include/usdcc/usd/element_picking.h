@@ -1,9 +1,9 @@
 #pragma once
 
-// Picking a prim's elements in the viewport, on the CPU (docs/PRIMVAR_VIEWER.md §21): Hydra's pick
-// names the prim, and this finds the points, faces, face corners, edges, curves or instances on it
-// that a click, a marquee or a brush covers. It works the same for every renderer, as it reads the
-// prim, not what a renderer drew. Qt-free.
+// Picking a prim's elements in the viewport, on the CPU (docs/done/PRIMVAR_VIEWER.md §21): Hydra's
+// pick names the prim, and this finds the points, faces, face corners, edges, curves or instances
+// on it that a click, a marquee or a brush covers. It works the same for every renderer, as it
+// reads the prim, not what a renderer drew. Qt-free.
 
 #include "usdcc/usd/stage.h"
 

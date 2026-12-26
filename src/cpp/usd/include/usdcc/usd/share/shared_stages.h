@@ -1,6 +1,6 @@
 #pragma once
 
-// Shared stages in the app (docs/SHARED_STAGE.md): the stages shared in each chat room,
+// Shared stages in the app (docs/done/SHARED_STAGE.md): the stages shared in each chat room,
 // and the ones this instance takes part in.
 //
 // - The room's host shares an open stage. It gets a live layer, the strongest sublayer
@@ -76,7 +76,7 @@ struct USDCC_USD_UI_API SharedStageInfo {
     QString root;              // the root layer's identifier on the host
     usdcc::peers::PeerId host;
     QString hostName;
-    QString assetEnvironment;  // the host's (docs/ASSET_SOURCES.md §8); empty for none
+    QString assetEnvironment;  // the host's (docs/in-progress/ASSET_SOURCES.md §8); empty for none
     bool inMemory = false;     // no file: `rootText` is the root layer
     QString rootText;
     QStringList watchers;      // members who may only watch
@@ -115,7 +115,7 @@ public:
     // The app's; null without one.
     static SharedStages* instance();
     static void setInstance(SharedStages* sharedStages);
-    // Settings > Peers > Shared stages (docs/SHARED_STAGE.md §13.5): how long a copy of
+    // Settings > Peers > Shared stages (docs/done/SHARED_STAGE.md §13.5): how long a copy of
     // another's stage is kept unused, and Clear Copies, which acts on instance().
     static void defineSettings();
     static constexpr const char* kKeepCopiesKey = "Peers/sharedStageCopiesDays";

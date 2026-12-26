@@ -1,6 +1,6 @@
-"""Revisions: a file as someone published it, kept in the store (docs/FILE_REVISIONS.md §3).
+"""Revisions: a file as someone published it, kept in the store (docs/done/FILE_REVISIONS.md §3).
 
-Publishing is a deliberate step (decided 2026-12-12, docs/ASSET_SERVER.md §16 #1): a save
+Publishing is a deliberate step (decided 2026-12-12, docs/in-progress/ASSET_SERVER.md §16 #1): a save
 changes the newest, the plain key, and nothing else. A revision is made when someone publishes a
 file, or a folder of files, and is a manifest of that one file as it was then, with the store's
 version. Each file has its own numbers from 1, its own labels and its own history, beside it:

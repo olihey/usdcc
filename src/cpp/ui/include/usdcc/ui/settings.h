@@ -17,7 +17,7 @@ QSettings appSettings();
 // Qt's AppConfigLocation and AppLocalDataLocation, so Qt's test mode and the
 // application name (USDCC_TEST_PROFILE) move them, except on Windows, where both are
 // %LOCALAPPDATA%\usdcc_config: the installer puts the app in %LOCALAPPDATA%\usdcc and
-// empties that folder when usdcc is uninstalled (docs/UPDATES.md §2).
+// empties that folder when usdcc is uninstalled (docs/done/UPDATES.md §2).
 // On Linux: ~/.config/usdcc and ~/.local/share/usdcc.
 QString userConfigFolder();
 QString userDataFolder();

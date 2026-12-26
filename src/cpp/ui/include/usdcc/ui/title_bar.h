@@ -37,7 +37,7 @@ public:
     QWidget* systemButtonArea() const { return m_systemButtonArea; }
 
     // Adds `widget` right of the title, left of the caption buttons (the
-    // workspace button, docs/WORKSPACES.md §6). The bar takes it over. Whoever
+    // workspace button, docs/done/WORKSPACES.md §6). The bar takes it over. Whoever
     // adds it must also make it clickable for the window agent
     // (MainWindow::addTitleBarWidget() does both).
     void addTrailingWidget(QWidget* widget);

@@ -1,4 +1,4 @@
-// A viewport's primvar visualizations made into lines (docs/PRIMVAR_VISUALIZERS.md §5): which
+// A viewport's primvar visualizations made into lines (docs/done/PRIMVAR_VISUALIZERS.md §5): which
 // prims they're drawn on, adding and taking them away, and the lines built on a worker.
 // Runs in usdcc_tests.
 #include "test_harness.h"

@@ -1,6 +1,6 @@
 // A codeless schema library's schema.usda read and written through Sdf, its
 // fallbacks parsed, the checks before Generate, and plugInfo.json's
-// placeholders (docs/SCHEMAS.md §5); which loaded schemas a library's files no
+// placeholders (docs/done/SCHEMAS.md §5); which loaded schemas a library's files no
 // longer have, and deleting a library (§5.6).
 #include "test_harness.h"
 

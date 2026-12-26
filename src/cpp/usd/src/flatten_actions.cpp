@@ -54,8 +54,8 @@ QString tr(const char* text, const char* disambiguation = nullptr, int n = -1) {
     return QCoreApplication::translate("usdcc::usd::flatten_actions", text, disambiguation, n);
 }
 
-// Above this much text, Make Local suggests a .usdc edit target (docs/COPY_AND_FLATTEN.md
-// §5.1). A setting, in megabytes.
+// Above this much text, Make Local suggests a .usdc edit target
+// (docs/in-progress/COPY_AND_FLATTEN.md §5.1). A setting, in megabytes.
 const char* const kLargeKey = "flatten/largeMegabytes";
 constexpr int kLargeMegabytes = 20;
 

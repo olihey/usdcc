@@ -1,4 +1,4 @@
-// RelationshipTargetRules (docs/RELATIONSHIPS.md): the built-in rules, derived
+// RelationshipTargetRules (docs/done/RELATIONSHIPS.md): the built-in rules, derived
 // types and API schemas, patterns and which one wins, replacing a rule, a type USD
 // doesn't know, and that nothing is restricted without a rule.
 #include "test_harness.h"

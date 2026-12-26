@@ -1,9 +1,9 @@
 #pragma once
 
-// Flattening that keeps variant sets (docs/COPY_AND_FLATTEN.md §6): a stage, or one prim of
-// it, as one layer that needs no other, whose variant sets still switch. UsdStage::Flatten()
-// bakes every set at its selection; this composes the prim once per variant and writes what
-// the variants share into the prim and what each one changes into that variant.
+// Flattening that keeps variant sets (docs/in-progress/COPY_AND_FLATTEN.md §6): a stage, or one
+// prim of it, as one layer that needs no other, whose variant sets still switch.
+// UsdStage::Flatten() bakes every set at its selection; this composes the prim once per variant and
+// writes what the variants share into the prim and what each one changes into that variant.
 //
 // A property is never written both into the prim and into a variant, so what a variant says
 // holds whatever was stronger or weaker than it before.

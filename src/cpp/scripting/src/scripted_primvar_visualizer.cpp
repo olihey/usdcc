@@ -1,4 +1,4 @@
-// usdcc.primvars.register_visualizer()'s native part (docs/PRIMVAR_VISUALIZERS.md §9): a
+// usdcc.primvars.register_visualizer()'s native part (docs/done/PRIMVAR_VISUALIZERS.md §9): a
 // PrimvarVisualizer whose lines come from Python, built on the main thread.
 // pybind11 (and with it Python.h) first: Python.h must precede the standard headers.
 #include "python_object.h"

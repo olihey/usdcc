@@ -1,7 +1,7 @@
 #pragma once
 
 // Calling a server's own operations, what the user may do there, and forgetting what servers
-// answered about some paths (docs/ASSET_PATH_ACTIONS.md §6, §7). What a resolver's commands
+// answered about some paths (docs/done/ASSET_PATH_ACTIONS.md §6, §7). What a resolver's commands
 // use: the login stays in the protocol, and a menu never waits.
 
 #include "usdcc/assets/context.h"

@@ -16,7 +16,7 @@
 
 namespace usdcc::usd {
 
-// The Material Editor's preview of a material on a shape (docs/MATERIAL_EDITOR.md §7.2–§7.6,
+// The Material Editor's preview of a material on a shape (docs/done/MATERIAL_EDITOR.md §7.2–§7.6,
 // §7.9, §7.10).
 // Qt-free.
 //
@@ -186,7 +186,7 @@ private:
 
 // The primvars a material's shaders read, by name: from their definitions, which say what
 // they always read (the primary UV set) and which inputs name a primvar, an interface input's
-// value when that's where the name comes from (docs/MATERIAL_EDITOR.md §7.9).
+// value when that's where the name comes from (docs/done/MATERIAL_EDITOR.md §7.9).
 struct MaterialPrimvar {
     std::string name;
     bool uv = false;       // read as two numbers: a UV set

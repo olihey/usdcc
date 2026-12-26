@@ -191,7 +191,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
             });
     m_panelMaximizer = new PanelMaximizer(this, m_dockManager);
 
-    // The application log (docs/LOGGING.md). Its objectName stays "Log", the
+    // The application log (docs/done/LOGGING.md). Its objectName stays "Log", the
     // name the stand-in it replaced was saved under, so existing layouts
     // still place it. The composition root (main.cpp) establishes the centre
     // dock area itself once USD is available.

@@ -21,7 +21,7 @@ namespace usdcc::usd {
 
 class StageManager;
 
-// Edit > Selection > By Name... (docs/SELECTION_MENU.md §3): selects the prims whose name
+// Edit > Selection > By Name... (docs/done/SELECTION_MENU.md §3): selects the prims whose name
 // contains some text, or matches a regular expression, as the Outliner lists them. Says
 // how many match as you type; Select is greyed while none do. The text and options are
 // remembered for the next time it opens.

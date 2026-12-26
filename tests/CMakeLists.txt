@@ -71,7 +71,7 @@ add_executable(usdcc_tests
     primvar_info_test.cpp
     primvar_visualizers_test.cpp
     curve_normals_example_test.cpp
-    ../src/plugins/curve_normals_example/curve_normals.cpp
+    ../src/plugins/curve_normals_example/src/curve_normals.cpp
     property_categorizer_test.cpp
     renderer_hints_test.cpp
     relationship_targets_test.cpp
@@ -100,7 +100,7 @@ add_executable(usdcc_tests
     version_test.cpp
     install_paths_test.cpp
     release_check_test.cpp
-    ${CMAKE_SOURCE_DIR}/src/cpp/app/release_check.cpp
+    ${CMAKE_SOURCE_DIR}/src/cpp/app/src/release_check.cpp
     view_panel_registry_test.cpp
     xform_math_test.cpp
     xform_stack_test.cpp
@@ -109,20 +109,21 @@ add_executable(usdcc_tests
     anim_paste_test.cpp
 )
 target_link_libraries(usdcc_tests PRIVATE usdcc_tools usdcc_usd usdcc_usd_ui Qt6::Core)
-# The version check (docs/UPDATES.md §9), which is the app's.
-target_include_directories(usdcc_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/cpp/app")
-# The curve normals example plugin's visualizer (docs/PRIMVAR_VISUALIZERS.md §8).
-target_include_directories(usdcc_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/plugins/curve_normals_example")
-# usdcc_node (docs/RENDER_NODE.md): its arguments, trust and keys, and the program itself.
+# The version check (docs/done/UPDATES.md §9), which is the app's.
+target_include_directories(usdcc_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/cpp/app/include")
+# The curve normals example plugin's visualizer (docs/done/PRIMVAR_VISUALIZERS.md §8).
+target_include_directories(usdcc_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/plugins/curve_normals_example/src")
+# usdcc_node (docs/in-progress/RENDER_NODE.md): its arguments, trust and keys, and the program
+# itself.
 target_link_libraries(usdcc_tests PRIVATE usdcc_node_core)
 target_compile_definitions(usdcc_tests PRIVATE USDCC_NODE_EXE="$<TARGET_FILE:usdcc_node>")
 add_dependencies(usdcc_tests usdcc_node)
-# docs/PHYSICS.md: the phase 0 spike drives Jolt directly; the physics tests use the
+# docs/done/PHYSICS.md: the phase 0 spike drives Jolt directly; the physics tests use the
 # plugin's backend library (Jolt's DLL is copied beside them at the end of this file).
-# A feature left out of the build (docs/BUILD_OPTIONS.md) takes its tests with it.
-# The index of optional packs (docs/USD_PLUGINS.md §10), the app's too.
+# A feature left out of the build (docs/in-progress/BUILD_OPTIONS.md) takes its tests with it.
+# The index of optional packs (docs/in-progress/USD_PLUGINS.md §10), the app's too.
 if(USDCC_BUILD_PACKS)
-    target_sources(usdcc_tests PRIVATE pack_index_test.cpp ${CMAKE_SOURCE_DIR}/src/cpp/app/pack_index.cpp)
+    target_sources(usdcc_tests PRIVATE pack_index_test.cpp ${CMAKE_SOURCE_DIR}/src/cpp/app/src/pack_index.cpp)
 endif()
 if(USDCC_BUILD_UV_VIEW)
     target_sources(usdcc_tests PRIVATE uv_layout_test.cpp)
@@ -133,8 +134,8 @@ if(USDCC_BUILD_PHYSICS_JOLT)
     target_link_libraries(usdcc_tests PRIVATE Jolt::Jolt usdcc_physics_jolt_backend)
 endif()
 target_compile_definitions(usdcc_tests PRIVATE USDCC_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/test_data")
-# The FBX file format (docs/MESH_IMPORT.md §8.1), registered by test_main.cpp as the app's
-# plugin manager registers it.
+# The FBX file format (docs/in-progress/MESH_IMPORT.md §8.1), registered by test_main.cpp as the
+# app's plugin manager registers it.
 if(USDCC_BUILD_FBX)
     target_compile_definitions(usdcc_tests PRIVATE USDCC_TESTS_FBX_DIR="${CMAKE_BINARY_DIR}/plugins/fbx/usd")
     add_dependencies(usdcc_tests usdccFbx)
@@ -256,12 +257,12 @@ if(USDCC_BUILD_UV_VIEW)
     target_sources(usdcc_ui_tests PRIVATE uv_view_test.cpp)
     target_link_libraries(usdcc_ui_tests PRIVATE usdcc_uv_view_ui)
 endif()
-# The render queue server and its web page (docs/RENDER_NODE.md §4.4, §4.5).
+# The render queue server and its web page (docs/in-progress/RENDER_NODE.md §4.4, §4.5).
 target_link_libraries(usdcc_ui_tests PRIVATE usdcc_node_core)
 target_compile_definitions(usdcc_ui_tests PRIVATE USDCC_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 # Saving through the asset picker to WebDAV servers inside the test program
 # (asset_picker_save_test.cpp), and sharing a stage on one (shared_stages_server_test.cpp): the protocol plugin, registered at start, and the server's sockets.
-# Only with WebDAV in the build (docs/BUILD_OPTIONS.md).
+# Only with WebDAV in the build (docs/in-progress/BUILD_OPTIONS.md).
 if(USDCC_BUILD_WEBDAV)
     target_sources(usdcc_ui_tests PRIVATE asset_answers_test.cpp asset_picker_save_test.cpp shared_stages_server_test.cpp
                                           package_stage_server_test.cpp)
@@ -273,7 +274,7 @@ if(WIN32)
 endif()
 usdcc_precompile_headers(usdcc_ui_tests ui_pch.h)
 
-#   usdcc_python_tests — the embedded Python (docs/SCRIPTING.md). Its own
+#   usdcc_python_tests — the embedded Python (docs/done/SCRIPTING.md). Its own
 #                    executable because Python can only be started once per
 #                    process; python_test_main.cpp starts it for every test.
 
@@ -313,14 +314,14 @@ target_link_libraries(usdcc_python_tests PRIVATE usdcc_send_to)
 # What a start does with the packs before there is a plugin manager (pack_store_test.cpp).
 target_link_libraries(usdcc_python_tests PRIVATE usdcc_app_core)
 target_compile_definitions(usdcc_python_tests PRIVATE USDCC_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/test_data" USDCC_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
-# Installing an optional pack (docs/USD_PLUGINS.md §10): the app's installer, here because
-# it unpacks with usdcc's Python.
+# Installing an optional pack (docs/in-progress/USD_PLUGINS.md §10): the app's installer, here
+# because it unpacks with usdcc's Python.
 if(USDCC_BUILD_PACKS)
     target_sources(usdcc_python_tests PRIVATE pack_installer_test.cpp app_packs_test.cpp
-        ${CMAKE_SOURCE_DIR}/src/cpp/app/app_packs.cpp
-        ${CMAKE_SOURCE_DIR}/src/cpp/app/pack_installer.cpp ${CMAKE_SOURCE_DIR}/src/cpp/app/pack_installer.h
-        ${CMAKE_SOURCE_DIR}/src/cpp/app/pack_index.cpp)
-    target_include_directories(usdcc_python_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/cpp/app")
+        ${CMAKE_SOURCE_DIR}/src/cpp/app/src/app_packs.cpp
+        ${CMAKE_SOURCE_DIR}/src/cpp/app/src/pack_installer.cpp ${CMAKE_SOURCE_DIR}/src/cpp/app/include/usdcc/app/pack_installer.h
+        ${CMAKE_SOURCE_DIR}/src/cpp/app/src/pack_index.cpp)
+    target_include_directories(usdcc_python_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/cpp/app/include")
     target_link_libraries(usdcc_python_tests PRIVATE Qt6::Network)
 endif()
 
@@ -383,13 +384,13 @@ endif()
 target_sources(usdcc_python_tests PRIVATE rtx_native_stage_test.cpp
     rtx_native_navigation_test.cpp
     rtx_native_panel_test.cpp
-    ../src/plugins/rtx_render_native/stage_bridge.cpp
-    ../src/plugins/rtx_render_native/navigation.cpp
-    ../src/plugins/rtx_render_native/runtime_identity.cpp
-    ../src/plugins/rtx_render_native/rtx_panel.cpp
-    ../src/plugins/rtx_render_native/rtx_final.cpp
+    ../src/plugins/rtx_render_native/src/stage_bridge.cpp
+    ../src/plugins/rtx_render_native/src/navigation.cpp
+    ../src/plugins/rtx_render_native/src/runtime_identity.cpp
+    ../src/plugins/rtx_render_native/src/rtx_panel.cpp
+    ../src/plugins/rtx_render_native/src/rtx_final.cpp
     rtx_native_final_test.cpp)
-target_include_directories(usdcc_python_tests PRIVATE ../src/plugins/rtx_render_native)
+target_include_directories(usdcc_python_tests PRIVATE ../src/plugins/rtx_render_native/src)
 if(TARGET rtx_render_native)
     target_sources(usdcc_python_tests PRIVATE rtx_native_plugin_test.cpp)
     target_compile_definitions(usdcc_python_tests PRIVATE
@@ -482,7 +483,7 @@ else()
 endif()
 
 # The schema tests again, with a codeless schema library registered at startup
-# (docs/SCHEMAS.md). Not for every test: its prim type would land in the Create
+# (docs/done/SCHEMAS.md). Not for every test: its prim type would land in the Create
 # menu's Plugins, which the Create menu tests say USD's own types never do.
 add_test(NAME usdcc_schema_info COMMAND usdcc_tests schema_info)
 get_test_property(usdcc_tests ENVIRONMENT_MODIFICATION _usdcc_schema_info_env)
@@ -550,16 +551,18 @@ if(TARGET blender_mesh_tools)
         COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/blender_mesh_package_test.py")
 endif()
 
-# The release side of the optional packs (docs/USD_PLUGINS.md §10): the folder usdcc installs,
-# its archive and the index, in Python as the tools are.
+# The release side of the optional packs (docs/in-progress/USD_PLUGINS.md §10): the folder usdcc
+# installs, its archive and the index, in Python as the tools are.
 if(USDCC_PYTHON_EXECUTABLE)
     add_test(NAME usdcc_pack_tools COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/pack_tools_test.py")
-    # Cycles' shader nodes as USD definitions (docs/CYCLES_NODES.md §3), as the cycles pack writes them.
+    # Cycles' shader nodes as USD definitions (docs/done/CYCLES_NODES.md §3), as the cycles pack writes them.
     add_test(NAME usdcc_cycles_shaders COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/cycles_shaders_test.py")
-    # Cycles' render settings laid out as Blender's are (docs/RENDERER_HINTS.md §5), tools/cycles_renderer_hints.py.
+    # Cycles' render settings laid out as Blender's are (docs/done/RENDERER_HINTS.md §5), tools/cycles_renderer_hints.py.
     add_test(NAME usdcc_cycles_renderer_hints COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/cycles_renderer_hints_test.py")
     # The check of the comments' form (docs/COMMENTS.md §6), tools/comments.py.
     add_test(NAME usdcc_comment_check COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/comment_check_test.py")
+    # What the configure downloads, when it works and when it doesn't (cmake/modules/UsdccDownload.cmake).
+    add_test(NAME usdcc_download COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/download_test.py")
 endif()
 
 # No Qt module that is GPL-3.0 only in the standard release (docs/RELEASE.md §6): the
@@ -570,7 +573,7 @@ if(USDCC_PYTHON_EXECUTABLE)
     add_test(NAME usdcc_deploy_linux_libraries COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/deploy_linux_libraries_test.py")
 endif()
 
-# The app itself, started and told to quit (docs/STABILITY.md §4): what no test program
+# The app itself, started and told to quit (docs/in-progress/STABILITY.md §4): what no test program
 # runs is main(), with its start-up, the session it restores and its teardown. Each start is
 # offscreen and in a test profile of its own. Needs PySide6, through which a script quits the
 # app, and the environment the UI tests have (OpenUSD's libraries and plugins).
@@ -599,7 +602,7 @@ if(USDCC_BUILD_EDITOR_LINK AND USDCC_DEBUGPY_DIR)
 endif()
 
 # Jolt's DLL beside every test program that links the physics backend, wherever Jolt was
-# found (docs/PHYSICS.md).
+# found (docs/done/PHYSICS.md).
 foreach(_physics_test usdcc_tests usdcc_ui_tests usdcc_python_tests)
     if(TARGET ${_physics_test} AND USDCC_BUILD_PHYSICS_JOLT)
         add_custom_command(TARGET ${_physics_test} POST_BUILD
@@ -608,7 +611,7 @@ foreach(_physics_test usdcc_tests usdcc_ui_tests usdcc_python_tests)
     endif()
 endforeach()
 
-# usdcc_assets (docs/REMOTE_ASSETS.md §14), in a test program of its own, without Qt:
+# usdcc_assets (docs/in-progress/REMOTE_ASSETS.md §14), in a test program of its own, without Qt:
 # the fake:// protocol it resolves through has to be registered before anything asks
 # OpenUSD for its resolver, which the other programs' tests do. The protocol is a
 # plugin as a real one is: a resolver library and its plugInfo.json.
@@ -653,7 +656,8 @@ if(WIN32)
     target_link_libraries(usdcc_assets_tests PRIVATE ws2_32)
 endif()
 # The http://, webdav://, s3:// and usdcc:// protocols, tested against a server inside the test program:
-# those the build has (docs/BUILD_OPTIONS.md); a protocol's tests need its directory defined.
+# those the build has (docs/in-progress/BUILD_OPTIONS.md); a protocol's tests need its directory
+# defined.
 target_compile_definitions(usdcc_assets_tests PRIVATE USDCC_ASSETS_FAKE_PROTOCOL_DIR="${_usdcc_fake_protocol}")
 add_dependencies(usdcc_assets_tests usdccFakeProtocol)
 if(USDCC_BUILD_HTTP)
@@ -705,7 +709,7 @@ else()
             "${_usdcc_library_path}=path_list_prepend:${USD_INSTALL}/lib;PXR_PLUGINPATH_NAME=set:${USD_INSTALL}/plugin/usd")
 endif()
 
-# The S3 spike (docs/S3_RESOLVER.md §8): signed requests to a real S3, run by hand. Not
+# The S3 spike (docs/done/S3_RESOLVER.md §8): signed requests to a real S3, run by hand. Not
 # a test. Beside usdcc_assets_tests, whose copied libraries it uses.
 add_executable(usdcc_s3_spike s3_spike.cpp)
 target_link_libraries(usdcc_s3_spike PRIVATE usdcc_assets pugixml::pugixml)
@@ -716,7 +720,7 @@ if(WIN32)
     add_dependencies(usdcc_s3_spike usdcc_assets_tests_copy_libraries)
 endif()
 
-# usdcc_peers (docs/PEERS.md §15), in a test program of its own: rooms over 127.0.0.1,
+# usdcc_peers (docs/done/PEERS.md §15), in a test program of its own: rooms over 127.0.0.1,
 # with no USD and no widgets, as the library has none. libsodium's DLL is copied beside
 # it by vcpkg's step, as a dependency of usdcc_peers.dll.
 add_executable(usdcc_peers_tests test_harness.h test_harness.cpp test_main.cpp peers_test_support.h peers_test.cpp
@@ -765,10 +769,11 @@ else()
     message(STATUS "No uv: usdcc_peers' Python tests are left out")
 endif()
 
-# The asset server (docs/ASSET_SERVER.md, src/usdcc_assetserver), tested against an S3 store in
-# memory: its signing, its side of the store, its index, its API and its command. A virtual environment of its
-# own, build/assetserver-venv, as usdcc_peers has, from its pinned requirements.txt; it needs
-# Python 3.13, which OpenUSD's is. Against RustFS it's tested by .github/workflows/assetserver.yml.
+# The asset server (docs/in-progress/ASSET_SERVER.md, src/usdcc_assetserver), tested against an S3
+# store in memory: its signing, its side of the store, its index, its API and its command. A virtual
+# environment of its own, build/assetserver-venv, as usdcc_peers has, from its pinned
+# requirements.txt; it needs Python 3.13, which OpenUSD's is. Against RustFS it's tested by
+# .github/workflows/assetserver.yml.
 set(_usdcc_assetserver_dir "${CMAKE_SOURCE_DIR}/src/usdcc_assetserver")
 set(_usdcc_assetserver_venv "${CMAKE_BINARY_DIR}/assetserver-venv")
 if(WIN32)

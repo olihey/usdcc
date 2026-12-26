@@ -1,5 +1,6 @@
-// File > Import's options in the asset picker's Options section (docs/MESH_IMPORT.md §9,
-// docs/ASSET_PICKER.md §3.3): they follow the files chosen. Runs in usdcc_ui_tests (offscreen).
+// File > Import's options in the asset picker's Options section
+// (docs/in-progress/MESH_IMPORT.md §9, docs/in-progress/ASSET_PICKER.md §3.3): they follow the
+// files chosen. Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
 #include "test_settings.h"
 

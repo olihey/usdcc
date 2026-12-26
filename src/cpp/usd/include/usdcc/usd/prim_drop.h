@@ -1,10 +1,10 @@
 #pragma once
 
-// Prims dragged from one stage into another (docs/CROSS_STAGE.md §3 to §6): what a drop of
-// them would do and why it can't, the copy, the reference to the source's file with its
-// placement, the arc on a prim that exists, the move, and the drop menu. Where a drop goes
-// is file_drop.h's Target, as a file's is. Paste Special is here too, as it makes the same
-// things from the clipboard.
+// Prims dragged from one stage into another (docs/in-progress/CROSS_STAGE.md §3 to §6): what a drop
+// of them would do and why it can't, the copy, the reference to the source's file with its
+// placement, the arc on a prim that exists, the move, and the drop menu. Where a drop goes is
+// file_drop.h's Target, as a file's is. Paste Special is here too, as it makes the same things from
+// the clipboard.
 
 #include "usdcc/core/export.h"
 #include "usdcc/usd/file_drop.h"

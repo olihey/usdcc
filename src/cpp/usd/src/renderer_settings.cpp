@@ -74,7 +74,7 @@ std::optional<DelegateInfo> readDelegate(const TfToken& pluginId) {
     info.aovs = delegateAovs(*delegate);
     info.finalAovs = info.aovs;
     if (!info.aovs.empty()) {
-        // A Cryptomatte layer is asked for by its first rank (docs/FINAL_RENDER.md §4.3).
+        // A Cryptomatte layer is asked for by its first rank (docs/done/FINAL_RENDER.md §4.3).
         for (const auto& [name, probe] : {std::pair("cameraDepth", "cameraDepth"), std::pair("albedo", "albedo"),
                                           std::pair("cryptoObject", "cryptoObject00"),
                                           std::pair("cryptoMaterial", "cryptoMaterial00"),
@@ -131,7 +131,7 @@ DelegateInfo laidOut(const TfToken& pluginId, DelegateInfo info) {
 // that rendererSettings() has them in now.
 void regroupDefinedSettings();
 
-// --- What earlier runs read (docs/VIEWPORT_DISPLAY.md §7) ----------------------------
+// --- What earlier runs read (docs/done/VIEWPORT_DISPLAY.md §7) -----------------------
 
 constexpr int kStoreFormat = 2;
 

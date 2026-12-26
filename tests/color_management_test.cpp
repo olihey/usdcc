@@ -1,4 +1,4 @@
-// Color management (docs/COLOR_MANAGEMENT.md): OCIO's built-in config, the working
+// Color management (docs/done/COLOR_MANAGEMENT.md): OCIO's built-in config, the working
 // space, the display and view settings, and what the viewport hands Hydra.
 #include "test_harness.h"
 

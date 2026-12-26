@@ -1,4 +1,4 @@
-// Phase 1 of docs/PHYSICS.md: the stage parsed into plain descriptions (physics_desc), the
+// Phase 1 of docs/done/PHYSICS.md: the stage parsed into plain descriptions (physics_desc), the
 // mass rules (physics_mass), the cache in a session sublayer (SimCache) and the session
 // that drives a backend (PhysicsSession), with a fake backend and with Jolt.
 #include "test_harness.h"

@@ -1,4 +1,4 @@
-"""usdcc.settings: the app's preferences (docs/SETTINGS.md).
+"""usdcc.settings: the app's preferences (docs/done/SETTINGS.md).
 
 The same settings the Settings dialog (Edit > Settings...) shows; a change
 applies immediately, saves to usdcc.ini and updates the dialog if it is open.
@@ -89,7 +89,7 @@ def info(key: str) -> dict[str, Any]:
     description, default, value, applies_at_next_start and hidden (no row in
     the Settings dialog: something else edits it), plus minimum/maximum
     and choices where the setting has them. `locked` says whether a studio
-    config sets it (docs/STUDIO_CONFIG.md), `locked_by` which one, and
+    config sets it (docs/done/STUDIO_CONFIG.md), `locked_by` which one, and
     `default_by` whose default it has ("" for usdcc's own)."""
     return _app().settings_info(key)
 

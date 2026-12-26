@@ -1,7 +1,7 @@
 #pragma once
 
-// The rules a stage can be checked with (docs/VALIDATION.md): OpenUSD's, and those made with
-// usdcc.validation (src/python/usdcc/validation.py). Qt-free.
+// The rules a stage can be checked with (docs/in-progress/VALIDATION.md): OpenUSD's, and those made
+// with usdcc.validation (src/python/usdcc/validation.py). Qt-free.
 
 #include "usdcc/core/signal.h"
 

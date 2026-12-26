@@ -414,7 +414,7 @@ void defineViewportDisplaySettings() {
         .defaultValue = builtIn.hoverHighlight,
     });
 
-    // How Hydra draws the stage (docs/VIEWPORT_DISPLAY.md).
+    // How Hydra draws the stage (docs/done/VIEWPORT_DISPLAY.md).
     std::vector<std::string> complexities;
     for (Complexity complexity : kComplexities) complexities.push_back(complexityLabel(complexity).toStdString());
     settings.define({
@@ -490,7 +490,7 @@ void defineViewportDisplaySettings() {
         .group = "Display",
         .label = "Show colliders",
         .description = "Draw the stage's physics colliders and joint frames as wireframes, where the simulation "
-                       "has them (docs/PHYSICS.md).",
+                       "has them (docs/done/PHYSICS.md).",
         .type = SettingType::Bool,
         .defaultValue = builtIn.showColliders,
     });
@@ -558,7 +558,7 @@ void defineViewportDisplaySettings() {
         .choices = gizmoDisplays,
     });
 
-    // The heads-up display (docs/VIEWPORT_HUD.md).
+    // The heads-up display (docs/done/VIEWPORT_HUD.md).
     const struct {
         const char* key;
         const char* label;
@@ -589,7 +589,7 @@ void defineViewportDisplaySettings() {
         {kViewportHudRolloverKey, "Prim under cursor",
          "Beside the cursor when it rests: the path and type of the prim under it.", builtIn.hudRollover},
     };
-    // The resolution gate and safe frames (docs/VIEWPORT_CAMERA.md §4, §6, §7).
+    // The resolution gate and safe frames (docs/done/VIEWPORT_CAMERA.md §4, §6, §7).
     settings.define({
         .key = kViewportResolutionKey,
         .category = "Viewport",

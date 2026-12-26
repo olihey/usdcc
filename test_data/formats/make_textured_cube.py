@@ -1,5 +1,5 @@
 """Writes test_data/formats/textured_cube.glb, the textured PBR cube the import tests use
-(docs/MESH_IMPORT.md §11): one mesh, one material with base colour, normal and
+(docs/in-progress/MESH_IMPORT.md §11): one mesh, one material with base colour, normal and
 metallic-roughness textures embedded in the file (the base colour is its emissive texture
 too), and checker.png, the base colour as a file of its own for textured_triangle.obj and
 two_materials.fbx. Only the standard library, so no sample asset's licence needs reading.

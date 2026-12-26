@@ -1,7 +1,7 @@
 #pragma once
 
-// Files dragged from the file manager onto a stage (docs/FILE_DROP.md): a USD file gets a
-// reference, any other format an import reads goes through mesh_import first. Where it
+// Files dragged from the file manager onto a stage (docs/done/FILE_DROP.md): a USD file gets
+// a reference, any other format an import reads goes through mesh_import first. Where it
 // lands decides what it means, so there is no dialog: the Outliner and the viewport say
 // where, this says what, and does it as one undo step.
 
@@ -213,8 +213,8 @@ struct WidgetDrop {
 USDCC_USD_UI_API void acceptFiles(QWidget* widget, WidgetDrop handler);
 
 // The same for any drag `takes` says yes to, as prims of another stage
-// (docs/CROSS_STAGE.md §6.2): answered as a copy where the drag offers one, else as what
-// it proposes. The handlers read what they need of the data at once: it's gone afterwards.
+// (docs/in-progress/CROSS_STAGE.md §6.2): answered as a copy where the drag offers one, else as
+// what it proposes. The handlers read what they need of the data at once: it's gone afterwards.
 struct MimeDrop {
     std::function<bool(const QMimeData* mime)> takes;
     std::function<QString(const QMimeData* mime, Qt::KeyboardModifiers modifiers)> whyNot;

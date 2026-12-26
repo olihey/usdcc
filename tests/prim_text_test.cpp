@@ -1,4 +1,4 @@
-// Prims as USDA text for Send to… (docs/PEERS.md §10.3): what the selection writes out, and
+// Prims as USDA text for Send to… (docs/done/PEERS.md §10.3): what the selection writes out, and
 // pasting it into another stage as one undo step. Runs in usdcc_tests.
 #include "test_harness.h"
 

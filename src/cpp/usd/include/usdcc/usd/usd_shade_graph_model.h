@@ -32,7 +32,8 @@ class UndoManager;
 
 // One level of a material, a Material's or a NodeGraph's insides, for QtNodes. Nothing is
 // kept but what readShadeGraph() read: the stage is the only data, and any change to it
-// that shows reads it again. A line or a move goes straight to the stage (docs/MATERIAL_EDITOR.md §4).
+// that shows reads it again. A line or a move goes straight to the stage
+// (docs/done/MATERIAL_EDITOR.md §4).
 class USDCC_USD_UI_API UsdShadeGraphModel : public QtNodes::AbstractGraphModel {
     Q_OBJECT
 
@@ -69,7 +70,8 @@ public:
     // Only these, near where they are (layeredLayoutOf), as one undo step.
     void layoutNodes(const std::vector<QtNodes::NodeId>& only);
 
-    // How Find shows a node (docs/MATERIAL_EDITOR.md §4.1). Only for drawing: it's not in the stage.
+    // How Find shows a node (docs/done/MATERIAL_EDITOR.md §4.1). Only for drawing: it's not in the
+    // stage.
     enum class FindMark {
         None,     // Find isn't open, or has no text
         Dimmed,   // not found

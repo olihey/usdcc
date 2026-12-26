@@ -20,11 +20,11 @@ namespace usdcc::scripting {
 class PythonRuntime;
 
 // What a plugin's manifest has to name in "api" to load. Raised only when
-// something breaks (docs/PLUGINS.md §5).
+// something breaks (docs/done/PLUGINS.md §5).
 inline constexpr int kPluginApiVersion = 1;
 
 // Settings > Plugins > Plugin folders: folders of plugins besides the user's and the
-// shipped ones, which the setting lists fixed (docs/PLUGINS.md §1).
+// shipped ones, which the setting lists fixed (docs/done/PLUGINS.md §1).
 inline constexpr const char* kPluginFoldersKey = "Plugins/folders";
 // Defines it; before PluginManager::defaultOptions(). Needs the Qt application object.
 void definePluginSettings();
@@ -39,15 +39,15 @@ struct PluginManifest {
     std::string pythonModule;
     std::vector<std::string> pythonRequires;  // third-party modules
     // Package indexes besides the usual one, for pythonRequires ("python" "indexes"): https
-    // URLs only, shown to the user before installing from them (docs/PYTHON_PACKAGES.md §4).
+    // URLs only, shown to the user before installing from them (docs/done/PYTHON_PACKAGES.md §4).
     std::vector<std::string> pythonIndexes;
     std::vector<std::string> usdFolders;      // holding plugInfo.json, relative to `folder`
     // "usd_deferred": USD folders the scan leaves alone, as something else registers them
     // with USD when it can (the Arnold pack's plugin/arnold, once Settings names an Arnold:
-    // docs/USD_PLUGINS.md §3). Named so that the plugin still counts as a USD one.
+    // docs/in-progress/USD_PLUGINS.md §3). Named so that the plugin still counts as a USD one.
     std::vector<std::string> usdDeferredFolders;
     // "renderer_hints": JSON files that lay out a render delegate's settings, relative to
-    // `folder` (docs/RENDERER_HINTS.md §3).
+    // `folder` (docs/done/RENDERER_HINTS.md §3).
     std::vector<std::string> rendererHints;
     std::vector<std::string> dependsOn;       // the ids in "requires"
     // The C++ part: bin/<platform>/<library> in `folder`, and what it was built for.
@@ -62,7 +62,7 @@ std::vector<std::string> pluginTypes(const PluginManifest& manifest);
 
 // What a C++ plugin has to have been built with, as usdcc_add_plugin() writes it
 // in the manifest: platform, compiler, qt, usd and usdcc. std:: and Qt types cross
-// the boundary, and USD's symbols carry its version (docs/PLUGINS.md §3.2).
+// the boundary, and USD's symbols carry its version (docs/done/PLUGINS.md §3.2).
 std::map<std::string, std::string> pluginBuildInfo();
 
 enum class PluginState {
@@ -95,12 +95,12 @@ struct PluginInfo {
     // Of the manifest's deferred USD folders, those nothing had registered with USD by
     // the scan: their plugins aren't in use, and `usd` has nothing of them.
     std::vector<std::string> usdNotRegistered;
-    // A pack usdcc downloaded (pack_store.h, docs/USD_PLUGINS.md §10), not a plugin
+    // A pack usdcc downloaded (pack_store.h, docs/in-progress/USD_PLUGINS.md §10), not a plugin
     // someone put in a folder.
     bool pack = false;
 };
 
-// Finds and runs the plugins (docs/PLUGINS.md). Startup has two steps: scan()
+// Finds and runs the plugins (docs/done/PLUGINS.md). Startup has two steps: scan()
 // reads the manifests and registers USD plugin folders, running no plugin code,
 // and has to come before the first stage (§3.1). activate() runs the plugins'
 // code, once the window and registries exist and before the saved layout is
@@ -113,7 +113,7 @@ public:
         std::vector<std::filesystem::path> folders;
         // Ready-made folders of Python packages, for sys.path (§3.10).
         std::vector<std::filesystem::path> pythonPackageFolders;
-        // Where the app installs Python packages (docs/PYTHON_PACKAGES.md); its
+        // Where the app installs Python packages (docs/done/PYTHON_PACKAGES.md); its
         // environment goes on sys.path after the folders above. Empty for none.
         std::filesystem::path packagesRoot;
         // Names the plugin being activated, so that finding it at the next
@@ -128,7 +128,7 @@ public:
         // found: refused with a reason, or marked for removal and not listed at all.
         std::map<std::string, std::string> packsRefused;
         std::set<std::string> packsRemoved;
-        // The plugins a studio config requires (docs/STUDIO_CONFIG.md §7), by id, with the
+        // The plugins a studio config requires (docs/done/STUDIO_CONFIG.md §7), by id, with the
         // config that says so: they can't be turned off, and requiredProblems() says which
         // of them aren't running.
         std::map<std::string, std::string> required;
@@ -151,7 +151,7 @@ public:
     // off in View > Side Panels > Plugins, or after it crashed a start, the last one included,
     // whose marker scan() has yet to read. For what a start decides about a plugin before
     // there is a manager: the Arnold pack's USD plugins, which scan() doesn't register
-    // (pluginOptions() in src/cpp/app/startup.cpp). False where the manifest names no id.
+    // (pluginOptions() in src/cpp/app/src/startup.cpp). False where the manifest names no id.
     static bool turnedOff(const Options& options, const std::filesystem::path& folder);
 
     explicit PluginManager(Options options);
@@ -195,7 +195,7 @@ public:
         std::vector<std::string> notes;  // what the user should know, whichever way it went
         std::string failure;             // why it isn't running, when it isn't
     };
-    // Puts a Python plugin's changes into effect with no restart (docs/PLUGIN_DEV.md):
+    // Puts a Python plugin's changes into effect with no restart (docs/done/PLUGIN_DEV.md):
     // its deactivate(), taking back what it registered, forgetting its modules, reading
     // its manifest and checking its packages again, and activating. Plugins requiring it
     // go with it. Open panels of its view panel types are rebuilt where they are. Why it

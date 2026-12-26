@@ -1,4 +1,4 @@
-// Logging while the process ends (docs/LOGGING.md §2.2): background threads still post after
+// Logging while the process ends (docs/done/LOGGING.md §2.2): background threads still post after
 // main() has returned or exit() was called, the readers of NativeStreamCapture among them. A
 // program of its own, as only a process that ends runs its static destructors. Exit code 0
 // when every late record arrived.

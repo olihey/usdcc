@@ -1,4 +1,4 @@
-"""@TITLE@: a plugin for usdcc (docs/PLUGINS.md)."""
+"""@TITLE@: a plugin for usdcc (docs/done/PLUGINS.md)."""
 
 from PySide6 import QtWidgets
 

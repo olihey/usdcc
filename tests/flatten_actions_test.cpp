@@ -1,7 +1,6 @@
-// Make Local, Flatten Variant Set and Export Flattened (docs/COPY_AND_FLATTEN.md §5.1 and
-// §6): a reference made local keeps what the prim shows and the prim's own overrides, one
-// set baked leaves the others switching, and the exported layer needs no other. Runs in
-// usdcc_ui_tests.
+// Make Local, Flatten Variant Set and Export Flattened (docs/in-progress/COPY_AND_FLATTEN.md §5.1
+// and §6): a reference made local keeps what the prim shows and the prim's own overrides, one set
+// baked leaves the others switching, and the exported layer needs no other. Runs in usdcc_ui_tests.
 #include "stage_shown.h"
 #include "test_harness.h"
 

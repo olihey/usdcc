@@ -1,6 +1,6 @@
 #pragma once
 
-// Remote assets in the app's UI (docs/REMOTE_ASSETS.md §10): Settings > Assets, the
+// Remote assets in the app's UI (docs/in-progress/REMOTE_ASSETS.md §10): Settings > Assets, the
 // login dialog, Open Stage from URL, and what the library does shown in the window.
 
 #include "usdcc/core/export.h"

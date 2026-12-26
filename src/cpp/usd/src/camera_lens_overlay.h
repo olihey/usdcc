@@ -11,7 +11,7 @@ namespace usdcc::usd {
 
 // A lens for a camera another scene index makes from matrices alone, as HVT's frame pass makes
 // the viewport's: its f-stop and focus distance, laid over that camera's prim by Hydra's
-// merging of the scene indices inserted into a render index (docs/VIEWPORT_CAMERA.md §3).
+// merging of the scene indices inserted into a render index (docs/done/VIEWPORT_CAMERA.md §3).
 class CameraLensOverlay {
 public:
     CameraLensOverlay();

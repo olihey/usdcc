@@ -17,7 +17,7 @@ namespace usdcc::usd {
 
 class PrimTreeWidget;
 
-// Show Prims (docs/SHOW_PRIMS.md): a file's prims as a tree that looks like the
+// Show Prims (docs/done/SHOW_PRIMS.md): a file's prims as a tree that looks like the
 // Outliner (a PrimTreeWidget), to look at and nothing else: no menus, and the
 // app's selection stays out of it. A non-modal dialog with a stage of its own, as
 // in Show USDA, loaded behind "Loading stage..." without payloads (Load Payloads

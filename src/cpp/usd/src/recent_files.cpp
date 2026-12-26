@@ -34,7 +34,7 @@ constexpr Qt::CaseSensitivity kPathCase = Qt::CaseSensitive;
 #endif
 
 // A file's path absolute and clean; a server's (webdav://, https://) as written, as it
-// isn't a path on disk (docs/REMOTE_ASSETS.md §10).
+// isn't a path on disk (docs/in-progress/REMOTE_ASSETS.md §10).
 QString normalized(const QString& path) {
     if (!isLocalAssetPath(path.toStdString())) return path.trimmed();
     return QDir::cleanPath(QFileInfo(path).absoluteFilePath());

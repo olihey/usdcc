@@ -1,6 +1,6 @@
 #pragma once
 
-// The words of docs/PEERS.md: a peer, a message, how a channel delivers, who may join.
+// The words of docs/done/PEERS.md: a peer, a message, how a channel delivers, who may join.
 
 #include "usdcc/peers/export.h"
 
@@ -12,21 +12,21 @@
 namespace usdcc::peers {
 
 // The version of the protocol, sent in the first message each way. A member that
-// speaks another is refused with a message naming both (docs/PEERS.md §6).
+// speaks another is refused with a message naming both (docs/done/PEERS.md §6).
 inline constexpr int kProtocolVersion = 1;
 
 // The host's own channel: joining, leaving, keys, shared state. Nobody else may open it.
 inline constexpr char kRoomChannel[] = "room";
 
 // Who a member is. A peer's is its key's fingerprint and its instance, so it stays the
-// same when it reconnects (docs/PEERS.md §4); a guest's is the host's, while it is connected.
+// same when it reconnects (docs/done/PEERS.md §4); a guest's is the host's, while it is connected.
 using PeerId = QString;
 
 struct USDCC_PEERS_API Peer {
     enum class Kind {
         Host,   // The one that hosts the room and orders its messages
         Peer,   // A program or usdcc instance with a key pair
-        Guest,  // A web page, or a program invited with the guests' secret (docs/PEERS.md §6.1)
+        Guest,  // A web page, or a program invited with the guests' secret (docs/done/PEERS.md §6.1)
     };
     PeerId id;
     QString name;
@@ -44,14 +44,14 @@ struct USDCC_PEERS_API Peer {
     bool operator==(const Peer&) const = default;
 };
 
-// How a channel delivers (docs/PEERS.md §7.1).
+// How a channel delivers (docs/done/PEERS.md §7.1).
 enum class Delivery {
     Ordered,     // Everyone gets every message, in the host's order. Comes back to its sender too
     LatestOnly,  // A newer message replaces an older one still waiting, of the same type and sender
     Direct,      // To one member; with no one named, to the host
 };
 
-// Who may send on a channel the host has opened, or write a map (docs/PEERS.md §6). The
+// Who may send on a channel the host has opened, or write a map (docs/done/PEERS.md §6). The
 // host may always.
 enum class Senders {
     Everyone,  // Every member the channel reaches (the default)
@@ -59,22 +59,22 @@ enum class Senders {
     Named,     // The members the host named
 };
 
-// Who may join without the room's secret (docs/PEERS.md §6). With it, anyone invited may.
+// Who may join without the room's secret (docs/done/PEERS.md §6). With it, anyone invited may.
 enum class Admission {
     Invited,  // Only with the secret from a link. Not announced on the network
     Ask,      // Found on this machine or network: the host is asked (joinRequested())
     Open,     // Found on this machine or network: in at once. A public room, until there's a hub
 };
 
-// What a room is for (docs/PEERS.md §5.5). The host says, in its welcome and announcement; a
+// What a room is for (docs/done/PEERS.md §5.5). The host says, in its welcome and announcement; a
 // room that doesn't say (an older host) is a chat room.
 enum class RoomType {
     Chat,         // People talking: the Peers panel's
     Broadcast,    // A viewport shown to watchers
-    RenderQueue,  // Instances rendering each other's jobs (docs/FINAL_RENDER.md §7)
+    RenderQueue,  // Instances rendering each other's jobs (docs/done/FINAL_RENDER.md §7)
 };
 
-// One message: the frame of docs/PEERS.md §7.1.
+// One message: the frame of docs/done/PEERS.md §7.1.
 struct USDCC_PEERS_API Message {
     QString channel;
     QString type;     // The channel's own
@@ -88,7 +88,7 @@ struct USDCC_PEERS_API Message {
     bool sealed = false;
 };
 
-// A channel's name (docs/PEERS.md §7): letters, digits and `.`, `_`, `-`, `/`, at most
+// A channel's name (docs/done/PEERS.md §7): letters, digits and `.`, `_`, `-`, `/`, at most
 // 128 characters, starting with a letter or digit, not `room`. Names without a dot are
 // usdcc's own (`chat`, `presence`, `stage/<id>`); a plugin's start with its id. Maps
 // (StateMap, PeerState) are named the same way.

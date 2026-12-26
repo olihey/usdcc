@@ -1,4 +1,4 @@
-# The plain http:// and https:// protocol of remote assets (docs/HTTP_RESOLVER.md).
+# The plain http:// and https:// protocol of remote assets (docs/done/HTTP_RESOLVER.md).
 usdcc_add_asset_protocol(usdccHttpProtocol
     ID org.usdcc.http-assets
     NAME "HTTP Assets"
@@ -6,5 +6,5 @@ usdcc_add_asset_protocol(usdccHttpProtocol
     DESCRIPTION "Loads USD assets from http:// and https:// URLs, read-only, through the asset cache."
     RESOLVER UsdccHttpResolver
     SCHEMES http https
-    SOURCES http_protocol.cpp
+    SOURCES src/http_protocol.cpp
     OUTPUT_DIR "${CMAKE_BINARY_DIR}/plugins/http")

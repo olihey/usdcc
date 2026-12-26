@@ -1,4 +1,4 @@
-// Reloading a Python plugin (docs/PLUGIN_DEV.md): files are rewritten between
+// Reloading a Python plugin (docs/done/PLUGIN_DEV.md): files are rewritten between
 // reloads, and everything it registered has to follow. Needs PySide6 for the panels.
 #include "python_test_app.h"
 #include "test_harness.h"

@@ -179,10 +179,10 @@ void DependenciesViewPanel::refresh() {
         QStringList state;
         if (file.missing) state << tr("missing");
         if (file.resolving) state << tr("resolving...");
-        // With an overlay, which server's file it is (docs/REMOTE_ASSETS.md §5).
+        // With an overlay, which server's file it is (docs/in-progress/REMOTE_ASSETS.md §5).
         if (!file.origin.empty()) state << tr("from %1").arg(qs(file.origin));
         if (!file.unloaded.empty()) state << tr("%1 unloaded").arg(file.unloaded.size());
-        // A conversion whose source has changed since (docs/MESH_IMPORT.md §7).
+        // A conversion whose source has changed since (docs/in-progress/MESH_IMPORT.md §7).
         if (!file.missing && !file.resolving && (file.kinds & (Dependency::Reference | Dependency::Payload))) {
             const mesh_import::Provenance from = mesh_import::provenanceOf(file.resolvedPath);
             if (from.imported && mesh_import::sourceState(from) == mesh_import::SourceState::Changed) {
@@ -190,7 +190,7 @@ void DependenciesViewPanel::refresh() {
             }
         }
         item->setText(State, state.join(QStringLiteral(", ")));
-        // Which revision, for a server's file that has them (docs/ASSET_PATH_ACTIONS.md §4.2).
+        // Which revision, for a server's file that has them (docs/done/ASSET_PATH_ACTIONS.md §4.2).
         // From the path as written: no sites needed.
         AssetPathContext pinned = pickedPathContext(file.assetPath);
         pinned.resolvedPath = file.resolvedPath;
@@ -317,7 +317,8 @@ void DependenciesViewPanel::populateFileMenu(QMenu* menu, int index) {
         });
         unload->setEnabled(!loaded.empty());
     }
-    // Every arc to the file made the other kind, as one undo step (docs/COMPOSITION_ARCS.md §9).
+    // Every arc to the file made the other kind, as one undo step
+    // (docs/done/COMPOSITION_ARCS.md §9).
     if (m_undoManager && (file.kinds & (Dependency::Reference | Dependency::Payload))) {
         menu->addSeparator();
         const Dependency row = file;
@@ -328,7 +329,7 @@ void DependenciesViewPanel::populateFileMenu(QMenu* menu, int index) {
         });
     }
 
-    // The file's block and commands (docs/ASSET_PATH_ACTIONS.md §5.4): a rewrite changes every
+    // The file's block and commands (docs/done/ASSET_PATH_ACTIONS.md §5.4): a rewrite changes every
     // place in the stage's layers that writes it, each in its own spelling, as one undo step.
     AssetPathContext context = dependencyPathContext(stage->usdStage(), file);
     context.environment = stageAssetEnvironment(stage->usdStage());
@@ -357,7 +358,7 @@ void DependenciesViewPanel::populateFilesMenu(QMenu* menu, const std::vector<int
     select->setEnabled(!prims.empty() && stage);
 
     // The commands every file has, run on them all, their rewrites one undo step
-    // (docs/ASSET_PATH_ACTIONS.md §5.2).
+    // (docs/done/ASSET_PATH_ACTIONS.md §5.2).
     if (!stage) return;
     std::vector<AssetPathContext> contexts;
     for (int index : files) {

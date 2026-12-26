@@ -1,5 +1,5 @@
-// usdcc.usd.import_asset() (docs/MESH_IMPORT.md §10): a .glb into an open stage, converted
-// beside it, as one undo step named after the file, and the errors it raises. Runs in
+// usdcc.usd.import_asset() (docs/in-progress/MESH_IMPORT.md §10): a .glb into an open stage,
+// converted beside it, as one undo step named after the file, and the errors it raises. Runs in
 // usdcc_python_tests. Skipped, with a line saying so, without the glTF plugin.
 #include "python_test_app.h"
 #include "test_harness.h"

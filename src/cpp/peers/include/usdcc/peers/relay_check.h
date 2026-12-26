@@ -1,6 +1,6 @@
 #pragma once
 
-// Whether a relay takes this program as a host (docs/PEERS.md §5.4). It connects as a room
+// Whether a relay takes this program as a host (docs/done/PEERS.md §5.4). It connects as a room
 // hosted through the relay does (docs/PEERS_PROTOCOL.md §11), with the token, and leaves as soon
 // as the relay gave a room id: what a host needs is then known to work, the address, TLS,
 // the WebSocket getting through whatever is in front of the relay, and the token.

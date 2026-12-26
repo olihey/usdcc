@@ -1,4 +1,4 @@
-// A debugger attached through the editor link (docs/VSCODE.md §5): a small debug adapter
+// A debugger attached through the editor link (docs/done/VSCODE.md §5): a small debug adapter
 // protocol client on a thread, as VS Code would be. Loading debugpy stays for the rest of
 // the process, so this has a CTest of its own, usdcc_editor_debug, and does nothing in the
 // others. That the process then ends with code 0 is part of the test.

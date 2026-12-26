@@ -1,4 +1,4 @@
-// Phase 2 of docs/PHYSICS.md: the timeline drives the simulation (Simulate, Reset, the
+// Phase 2 of docs/done/PHYSICS.md: the timeline drives the simulation (Simulate, Reset, the
 // cached band, stale marking, the playback rule of §4.3), the Physics menu's actions, the
 // session file and the Layer Editor's entry. Runs in usdcc_ui_tests, with Jolt.
 #include "test_harness.h"

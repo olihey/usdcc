@@ -24,7 +24,7 @@ class PropertyEditor;
 }
 class ValueTypePicker;
 
-// What a new input of a Material, NodeGraph or Shader is (docs/MATERIAL_EDITOR.md §4): its
+// What a new input of a Material, NodeGraph or Shader is (docs/done/MATERIAL_EDITOR.md §4): its
 // name, type, default value (in the Attribute Editor's own editor for that type), allowed
 // tokens, connectability, display name and group, and documentation. Opened from the Material
 // Editor's node menu and the + on an Attribute Editor's Inputs header; nothing is authored
@@ -53,7 +53,7 @@ public:
     QCheckBox* arrayCheck() const;
     QCheckBox* setDefaultCheck() const { return m_setDefault; }
     properties::PropertyEditor* valueEditor() const { return m_value; }
-    // Copy Value and Paste Value for the default (docs/VALUE_CLIPBOARD.md §6): the menu of its
+    // Copy Value and Paste Value for the default (docs/done/VALUE_CLIPBOARD.md §6): the menu of its
     // label and of the field's own background.
     void populateValueMenu(QMenu* menu);
     QLineEdit* allowedTokensField() const { return m_allowedTokens; }

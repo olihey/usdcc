@@ -14,7 +14,7 @@ class QToolButton;
 
 namespace usdcc::usd::properties {
 
-// A shader output's row in the Attribute Editor (docs/ATTRIBUTE_EDITOR.md §4.3): a
+// A shader output's row in the Attribute Editor (docs/done/ATTRIBUTE_EDITOR.md §4.3): a
 // pill for each input connected to it, showing the input relative to the material,
 // which selects that prim, with an × that disconnects it; "Not connected" when
 // there are none. The row's last control connects another input.

@@ -1,8 +1,8 @@
-// A render delegate's own settings (docs/VIEWPORT_DISPLAY.md §7): what Embree lists, the
+// A render delegate's own settings (docs/done/VIEWPORT_DISPLAY.md §7): what Embree lists, the
 // Settings > Renderers defaults, a viewport's overrides of them (kept when a default
 // changes, followed otherwise), carried by a duplicate and a session, the Renderer
 // Settings dialog, and the file the lists are kept in between runs. With hints
-// (docs/RENDERER_HINTS.md): the list group by group, the dialog's and the form's sections,
+// (docs/done/RENDERER_HINTS.md): the list group by group, the dialog's and the form's sections,
 // and what the user folds. The viewports are never shown, so there's no engine: what
 // reaches one is checked in the app. Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
@@ -492,7 +492,7 @@ USDCC_TEST(renderer_settings_groups) {
           "and Settings > Renderers has it under the renderer (%s)", headingOf(kAoSamples).c_str());
 }
 
-// The settings form (docs/RENDER_VIEW_PANEL.md §9): a heading for each group, or with
+// The settings form (docs/done/RENDER_VIEW_PANEL.md §9): a heading for each group, or with
 // setSections() a collapsible section, a group inside another in that one's section.
 USDCC_TEST(render_settings_form_groups) {
     TestSettings testSettings;

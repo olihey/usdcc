@@ -1,5 +1,5 @@
-// Flattening that keeps variant sets (docs/COPY_AND_FLATTEN.md §6): every combination of
-// variants shows the same after it as before.
+// Flattening that keeps variant sets (docs/in-progress/COPY_AND_FLATTEN.md §6): every combination
+// of variants shows the same after it as before.
 
 #include "stage_shown.h"
 #include "test_harness.h"

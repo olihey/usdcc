@@ -1,4 +1,4 @@
-// Deleting prims (docs/PRIM_DELETE.md): what the edit target can remove, deactivating
+// Deleting prims (docs/done/PRIM_DELETE.md): what the edit target can remove, deactivating
 // what it can't, removing from every layer, what points at a deleted prim, the default
 // prim and child order, each as one undo step. Runs in usdcc_tests.
 #include "test_harness.h"

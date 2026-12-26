@@ -1,4 +1,4 @@
-"""usdcc.toast: toast notifications in the main window (docs/NOTIFICATIONS.md).
+"""usdcc.toast: toast notifications in the main window (docs/done/NOTIFICATIONS.md).
 
     import usdcc.toast as toast
     toast.show("Exported", "3 prims written to\\nC:/out/scene.usda", kind="success")

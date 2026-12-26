@@ -121,7 +121,7 @@ using properties::PropertyRow;
 namespace {
 
 // The context of an asset path the sheet shows, for its field's ⋮ menu
-// (docs/ASSET_PATH_ACTIONS.md §5.4): made when the menu opens, from what's written then, with
+// (docs/done/ASSET_PATH_ACTIONS.md §5.4): made when the menu opens, from what's written then, with
 // the stage's environment, and its rewrites one undo step on the sheet's stage. Nothing once
 // the stage has closed.
 std::function<AssetPathContext()> pathContextMaker(const StageRefPtr& stage, const std::shared_ptr<UndoManager>& undo,
@@ -598,7 +598,7 @@ void PropertySheet::rebuild() {
             section->addHeaderWidget(show);
         }
         if (interfaceInputs && category.key == "inputs") addInputButton(section, prim);
-        // Properties no schema defines: they can become one (docs/SCHEMAS.md §6).
+        // Properties no schema defines: they can become one (docs/done/SCHEMAS.md §6).
         if (category.key == "custom" || TfStringStartsWith(category.key, "ns:")) {
             QStringList names;
             for (const UsdProperty& property : category.properties) names << qs(property.GetName().GetString());
@@ -1106,7 +1106,7 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
     const SdfPath path = prim.GetPath();
     const SdfLayerHandle editTarget = m_stage->usdStage()->GetEditTarget().GetLayer();
 
-    // A file dropped on the section is an arc on this prim (docs/FILE_DROP.md §2): a
+    // A file dropped on the section is an arc on this prim (docs/done/FILE_DROP.md §2): a
     // reference, a payload with Shift. A file field inside it takes its own drops.
     file_drop::WidgetDrop arcDrop;
     arcDrop.whyNot = [this, path](const std::vector<std::string>& files, Qt::KeyboardModifiers) {
@@ -1127,7 +1127,7 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
     };
     file_drop::acceptFiles(section, std::move(arcDrop));
     // A prim of another stage dropped on it is a reference to that prim, on the prim shown
-    // (docs/CROSS_STAGE.md §6.2). This stage's own rows aren't taken.
+    // (docs/in-progress/CROSS_STAGE.md §6.2). This stage's own rows aren't taken.
     file_drop::MimeDrop primDrop;
     const auto primsOf = [this](const QMimeData* mime) {
         prim_drop::Source source = prim_drop::sourceOf(mime, m_stageManager);
@@ -1188,7 +1188,7 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
     };
     // One button at the row's right edge, its menu the arc's actions: Remove (an arc authored
     // here) and Re-import (a file File > Import converted), then the file's block and commands
-    // (docs/ASSET_PATH_ACTIONS.md §5.4). Made each time it opens: a plugin may have added one.
+    // (docs/done/ASSET_PATH_ACTIONS.md §5.4). Made each time it opens: a plugin may have added one.
     auto actionsButton = [this, path](const ArcInfo& arc, PropertyRow* row, bool removable) {
         const bool file = !arc.assetPath.empty() &&
                           (arc.type == ArcInfo::Type::Reference || arc.type == ArcInfo::Type::Payload);
@@ -1208,11 +1208,11 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
                         Qt::QueuedConnection);
                 });
             }
-            // Reference and payload each become the other (docs/COMPOSITION_ARCS.md §9): greyed
-            // out, with why, for an arc another layer writes.
+            // Reference and payload each become the other (docs/done/COMPOSITION_ARCS.md §9):
+            // greyed out, with why, for an arc another layer writes.
             arc_convert::addEntry(menu, this, m_undoManager.get(), m_stage, path, arc, this);
             // A file's reference or payload replaced by what it brings in
-            // (docs/COPY_AND_FLATTEN.md §5.1).
+            // (docs/in-progress/COPY_AND_FLATTEN.md §5.1).
             flatten_actions::addMakeLocalEntry(menu, this, m_undoManager.get(), m_stage, path, arc, this);
             if (!file) return;
             if (!arc.missing && !arc.resolving) {
@@ -1467,12 +1467,12 @@ void PropertySheet::addArcInteractively(int typeValue) {
         // Relative to the layer being edited, when it's a file, as an asset
         // field makes it.
         const SdfLayerHandle layer = m_stage->usdStage()->GetEditTarget().GetLayer();
-        // The asset picker (docs/ASSET_PICKER.md): a file on disk or on a server, written
-        // relative to the layer when asked (absolute in a .usdz, where a relative path is
+        // The asset picker (docs/in-progress/ASSET_PICKER.md): a file on disk or on a server,
+        // written relative to the layer when asked (absolute in a .usdz, where a relative path is
         // anchored inside it).
         AssetPickerOptions options;
         options.title = tr("Add %1").arg(typeName);
-        // A .glb or .obj too, referenced through its plugin (docs/MESH_IMPORT.md §3).
+        // A .glb or .obj too, referenced through its plugin (docs/in-progress/MESH_IMPORT.md §3).
         options.filters = mesh_import::fileFilters();
         const std::string identifier = layer && !layer->IsAnonymous() ? layer->GetIdentifier() : std::string();
         options.start = isLocalAssetPath(identifier) ? properties::layerFileFolder(layer)
@@ -1709,7 +1709,7 @@ void PropertySheet::updateRowState(Row& row) {
         const bool editable = prim_actions::isEditable(attr.GetPrim());
         row.row->setUnauthored(!authored);
         row.row->setResettable(authored && editable);
-        // Time samples or a spline: an edit sets a key (docs/ANIMATION.md §4.5).
+        // Time samples or a spline: an edit sets a key (docs/done/ANIMATION.md §4.5).
         row.row->setAnimated(anim::isAnimated(attr));
         row.timeVarying = attr.ValueMightBeTimeVarying();
         updateKeyState(row);
@@ -1988,7 +1988,7 @@ void PropertySheet::wireKeys(Row& row) {
             [act]() { act(tr("Remove Animation"), &anim::removeAnimation); });
 }
 
-// --- The clipboard (docs/VALUE_CLIPBOARD.md §7) ------------------------------------------------
+// --- The clipboard (docs/done/VALUE_CLIPBOARD.md §7) -------------------------------------------
 
 namespace {
 

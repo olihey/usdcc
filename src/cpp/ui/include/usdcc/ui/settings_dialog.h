@@ -22,7 +22,7 @@ class QTreeWidgetItem;
 
 namespace usdcc::ui {
 
-// Edit > Settings… (docs/SETTINGS.md): one page per category of
+// Edit > Settings… (docs/done/SETTINGS.md): one page per category of
 // usdcc::core::Settings, listed down the left as a tree under a few headings
 // (General, Viewport & Rendering, …). A category with several groups lists them
 // under it while it is the one shown: picking one scrolls the page to it. A search
@@ -58,7 +58,7 @@ public:
     QString filterText() const;
     void setFilterText(const QString& text);
 
-    // What a locked setting's row says (docs/STUDIO_CONFIG.md §5), as rich text: whose it is
+    // What a locked setting's row says (docs/done/STUDIO_CONFIG.md §5), as rich text: whose it is
     // (`source`, a studio config's name), with that config's own line and Help link. Also for
     // what edits a hidden setting (the relays' editor).
     static QString lockedText(const QString& source);

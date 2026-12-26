@@ -1,4 +1,4 @@
-// Packaging a stage (docs/STAGE_PACKAGE.md, phase 1): a shot using ../../assets in each
+// Packaging a stage (docs/done/STAGE_PACKAGE.md, phase 1): a shot using ../../assets in each
 // layout, a texture outside the package root, a UDIM set, a reference back to the root
 // layer, a name in another case than the disk's, unsaved edits, a missing file, a cancel,
 // and every package opened from inside itself (checkPackage()). And phase 3's .usdz: the

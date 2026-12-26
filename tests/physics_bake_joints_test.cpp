@@ -1,4 +1,4 @@
-// Phases 3 and 4 of docs/PHYSICS.md, with Jolt: Bake Simulation (the cache's frames as
+// Phases 3 and 4 of docs/done/PHYSICS.md, with Jolt: Bake Simulation (the cache's frames as
 // local transform samples in the edit target, one undo step), joints with limits, drives
 // and break forces, filtered pairs and collision groups, and Check Physics.
 #include "test_harness.h"

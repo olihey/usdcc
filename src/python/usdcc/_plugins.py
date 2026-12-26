@@ -1,4 +1,4 @@
-"""The Python side of plugins (docs/PLUGINS.md): usdcc::scripting::PluginManager
+"""The Python side of plugins (docs/done/PLUGINS.md): usdcc::scripting::PluginManager
 calls check_modules(), activate() and deactivate(). Plugins see the Plugin
 object handed to their activate(plugin).
 
@@ -40,13 +40,13 @@ _PROTECTED_MODULES = {"PySide6", "shiboken6", "pxr", "usdcc", "PySide2", "PyQt5"
 # PySide6 come from builds without dist-info.
 _PROVIDED_BY_APP = {"pyside6", "pyside6-essentials", "pyside6-addons", "shiboken6", "usd-core", "pxr", "usdcc"}
 # The app won't install these, even for a package that pulls one in: a second Qt
-# or USD in the process takes it down (docs/PYTHON_PACKAGES.md).
+# or USD in the process takes it down (docs/done/PYTHON_PACKAGES.md).
 _NEVER_INSTALLED = _PROVIDED_BY_APP | {"pyside2", "pyqt5", "pyqt5-qt5", "pyqt6", "pyqt6-qt6"}
 
 _active = {}
 _current = None
 _failures = {}  # plugin id: where its activate() failed
-# What reloading needs (docs/PLUGIN_DEV.md).
+# What reloading needs (docs/done/PLUGIN_DEV.md).
 _undo = {}  # plugin id: what to call to take back what it registered, oldest first
 _owners = {}  # top-level module name: plugin id
 _panel_types = {}  # plugin id: the view panel type ids it has ever registered
@@ -216,7 +216,7 @@ def deactivate(id):
         _log.log_exception(type(error), error, error.__traceback__, "plugin", "plugin:" + id)
 
 
-# --- Reloading (docs/PLUGIN_DEV.md) -------------------------------------------
+# --- Reloading (docs/done/PLUGIN_DEV.md) --------------------------------------
 
 
 def has_deactivate(id):
@@ -264,7 +264,7 @@ def unload(id, module, folder):
     _forget_modules(module, folder)
 
 
-# --- Third-party modules (docs/PLUGINS.md section 3.10) ----------------------
+# --- Third-party modules (docs/done/PLUGINS.md section 3.10) -----------------
 
 
 def _canonical(name):
@@ -362,7 +362,7 @@ def check_modules(plugins, shared_folder=""):
     satisfies them all. An installed copy refuses the plugins it doesn't suit.
     When no bundled copy suits them all, the last plugin needing it is refused
     and the rest are looked at again. `shared_folder` is the environment the app
-    installs into, whose versions can change (docs/PYTHON_PACKAGES.md).
+    installs into, whose versions can change (docs/done/PYTHON_PACKAGES.md).
     """
     from usdcc._vendor.packaging.requirements import InvalidRequirement, Requirement
     from usdcc._vendor.packaging.version import InvalidVersion, Version
@@ -491,7 +491,7 @@ def check_modules(plugins, shared_folder=""):
     return refused
 
 
-# --- Installing packages (docs/PYTHON_PACKAGES.md) ----------------------------
+# --- Installing packages (docs/done/PYTHON_PACKAGES.md) -----------------------
 
 
 def package_requests(plugins, user_packages, extra_folders):

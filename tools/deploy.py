@@ -5,7 +5,7 @@ into a self-contained folder that runs on a machine without the dev environment:
 
     <destination>\\
       usdcc.exe     starts bin\\usdcc.exe; what the installer's shortcuts start
-                    and Velopack runs for its hooks (docs/UPDATES.md section 3),
+                    and Velopack runs for its hooks (docs/done/UPDATES.md section 3),
                     when the build has Velopack
       usdcc.cmd     starts bin\\usdcc.exe
       LICENSE.txt   usdcc's licence (BSD-3-Clause)
@@ -24,8 +24,8 @@ into a self-contained folder that runs on a machine without the dev environment:
                     python\\Lib\\site-packages: usdcc, pxr, PySide6, shiboken6
       plugins\\      V-Ray Render and, when enabled, native RTX Render
       resources\\preview\\  the shapes and HDRIs the Material Editor's preview
-                    ships with (docs/MATERIAL_EDITOR.md section 7)
-      resources\\workspaces\\  the shipped workspaces (docs/WORKSPACES.md section 5)
+                    ships with (docs/done/MATERIAL_EDITOR.md section 7)
+      resources\\workspaces\\  the shipped workspaces (docs/done/WORKSPACES.md section 5)
       examples\\plugins\\   the example plugins, loaded with --plugin-path or
                     added in Settings > Plugins
       sdk\\          headers, import libraries and CMake files for C++ plugins
@@ -33,7 +33,7 @@ into a self-contained folder that runs on a machine without the dev environment:
                     Format and Ruff Check (the build's pinned version)
       tools\\debugpy\\  debugpy, for attaching a debugger to its Python
       tools\\usdcc_peers\\  the Peers package for other programs and the studio's
-                    hub (docs/PEERS.md section 9), to pip install where it runs
+                    hub (docs/done/PEERS.md section 9), to pip install where it runs
       tools\\uv\\     uv.exe and its licenses, which install the Python packages
                     plugins ask for (the build's pinned version)
 
@@ -74,7 +74,7 @@ pack in it instead, checked and signed as one, so each of the pack's binaries ha
 its own signature when --pack-folders takes them from it.
 
 --pack-folders DIR: each of those packs also as the folder usdcc installs when it
-downloads one, DIR/<pack>/ (docs/USD_PLUGINS.md section 10). And the packs of the local
+downloads one, DIR/<pack>/ (docs/in-progress/USD_PLUGINS.md section 10). And the packs of the local
 set whose pin says "publish": true (Arnold) or lists this platform there (RenderMan):
 plugins built against an SDK that isn't theirs to ship, which load only once the user
 names their own copy of it. Those too are a download in the app and nothing else, made
@@ -137,9 +137,9 @@ BUILD_ONLY_FILES = ["*.pdb", "*.lib", "*.exp", "*.ilk"]
 # PySide6's headers, typesystems and import libraries, only for building bindings.
 PYSIDE_BUILD_ONLY = ["__pycache__", "include", "typesystems", "glue", "lib", "doc", "scripts"]
 # Built ones, from build/plugins: Jolt Physics, with Jolt's library and licence in its
-# folder (docs/PHYSICS.md section 4.1). MIT, so in every artifact. And the protocols of
-# remote assets, http, webdav, s3 and assetserver (docs/REMOTE_ASSETS.md section 11): a usd/ folder each,
-# and fbx, the FBX file format with ufbx in it and ufbx's licence (docs/MESH_IMPORT.md 8.1),
+# folder (docs/done/PHYSICS.md section 4.1). MIT, so in every artifact. And the protocols of
+# remote assets, http, webdav, s3 and assetserver (docs/in-progress/REMOTE_ASSETS.md section 11): a usd/ folder each,
+# and fbx, the FBX file format with ufbx in it and ufbx's licence (docs/in-progress/MESH_IMPORT.md 8.1),
 # on bin's usdcc_assets, libcurl, zlib and pugixml. Not beside the plugin: OpenUSD loads
 # a plugin's library with plain LoadLibraryW, which doesn't look there.
 SHIPPED_NATIVE_PLUGINS = ["physics_jolt", "http", "webdav", "s3", "assetserver", "fbx", "viewport_broadcast", "uv_view"]
@@ -179,16 +179,16 @@ def check_no_gpl_only_qt(root, args):
 
 
 def _build_features():
-    """build/features.json, which the configure writes (docs/BUILD_OPTIONS.md section 4):
+    """build/features.json, which the configure writes (docs/in-progress/BUILD_OPTIONS.md section 4):
     each feature, whether this build has it, and its plugin folders."""
     path = BUILD_DIR / "features.json"
     if not path.is_file():
-        fail(f"No {path}: configure the build again (docs/BUILD_OPTIONS.md).")
+        fail(f"No {path}: configure the build again (docs/in-progress/BUILD_OPTIONS.md).")
     return json.loads(path.read_text(encoding="utf-8"))["features"]
 
 
 def _has_feature(name):
-    """Whether this build has the feature `name` (docs/BUILD_OPTIONS.md)."""
+    """Whether this build has the feature `name` (docs/in-progress/BUILD_OPTIONS.md)."""
     return any(feature["name"] == name and feature["included"] for feature in _build_features())
 
 
@@ -277,7 +277,7 @@ USD_PACKS_DIR = "usd-plugins"
 # The packs the GPL-3.0 configuration (--with-blender-mesh-tools) ships, when the
 # OpenUSD install has them: reviewed for it, by the exact build, in
 # docs/BLENDER_DISTRIBUTION_REVIEW.md and BLENDER_LINUX_DISTRIBUTION_REVIEW.md
-# (docs/USD_PLUGINS.md section 5). The standard set isn't among them: that review
+# (docs/in-progress/USD_PLUGINS.md section 5). The standard set isn't among them: that review
 # doesn't cover it.
 GPL_CONFIGURATION_PACKS = ("gatling",)
 
@@ -296,7 +296,7 @@ def _openusd_plugins(source, destination, copier):
 
 
 def _usd_packs(usd_install):
-    """The USD plugin packs unzipped over the OpenUSD install (docs/USD_PLUGINS.md),
+    """The USD plugin packs unzipped over the OpenUSD install (docs/in-progress/USD_PLUGINS.md),
     by name: each one's usd-plugins/<pack>.json, which tools/build_usd_plugin.py writes."""
     folder = usd_install / USD_PACKS_DIR
     if not folder.is_dir():
@@ -322,7 +322,7 @@ def _app_only(pack, manifest, platform=ASSET_PLATFORM):
     """Whether the pack is one of the local set that a release offers all the same: its pin
     says "publish": true, or lists `platform` there. Its plugins need an SDK usdcc can't ship
     (Arnold's core), so it is built where that SDK is, never loads in a deploy by itself, and
-    ships only as a download in the app (docs/USD_PLUGINS.md sections 5 and 10)."""
+    ships only as a download in the app (docs/in-progress/USD_PLUGINS.md sections 5 and 10)."""
     pin = _pack_pin(pack)
     return manifest.get("set") == "local" and bool(pin) and pack_published(pin, platform)
 
@@ -381,7 +381,7 @@ def _deploy_usd_pack(pack, manifest, usd_install, deploy_dir, sources, libraries
 
 
 def _pack_folder(pack, source_root, names, target, version, windows):
-    """Writes an optional pack as usdcc installs one it downloads (docs/USD_PLUGINS.md
+    """Writes an optional pack as usdcc installs one it downloads (docs/in-progress/USD_PLUGINS.md
     section 10): `target`, a plugin folder laid out as an install, which
     tools/ci/pack_index.py archives. `names` are the pack's files under `source_root`,
     placed as a deploy has them.
@@ -398,7 +398,7 @@ def _pack_folder(pack, source_root, names, target, version, windows):
     if in_lib:
         fail(f"The {pack} pack has files in lib/, where an installed pack has the link to usdcc's own libraries: "
              f"{', '.join(in_lib[:5])}. Its build has to keep them under plugin/usd/ (deps/usd-plugins/{pack}.*), "
-             "as MoonRay's does (docs/USD_PLUGINS.md section 10).")
+             "as MoonRay's does (docs/in-progress/USD_PLUGINS.md section 10).")
     # plugin/usd is what usdcc registers at its start. A pack that keeps its plugins in a
     # folder of its own (plugin/arnold) has usdcc register them itself, when it can: the
     # manifest names that folder as deferred, so the Plugins panel shows the pack as a USD one.
@@ -426,7 +426,7 @@ def _pack_folder(pack, source_root, names, target, version, windows):
                 "description": shown.get("description", ""), "api": 1, "usd": usd_folders}
     if deferred:
         manifest["usd_deferred"] = deferred
-    # How a delegate's settings are laid out (docs/RENDERER_HINTS.md section 3): a file of
+    # How a delegate's settings are laid out (docs/done/RENDERER_HINTS.md section 3): a file of
     # this name in a pack is one usdcc reads.
     hints = sorted(name for name in names if name.startswith("plugin/") and name.endswith("/rendererHints.json"))
     if hints:
@@ -477,11 +477,11 @@ def main(argv=None):
     parser.add_argument("--optional-packs", metavar="DIR",
                         help="also deploy the optional set's USD plugin packs, each into DIR/<pack>/<name>/: on Linux "
                              "its checked files, on macOS a usdcc.app with it, signed; neither is shipped, "
-                             "--pack-folders takes the packs from them (docs/USD_PLUGINS.md section 5)")
+                             "--pack-folders takes the packs from them (docs/in-progress/USD_PLUGINS.md section 5)")
     parser.add_argument("--pack-folders", metavar="DIR",
                         help="also write the optional set's packs, and the published ones of the local set (Arnold), "
                              "as usdcc installs one it downloads, DIR/<pack>/, for tools/ci/pack_index.py "
-                             "(docs/USD_PLUGINS.md section 10); on Linux and macOS with --optional-packs, whose "
+                             "(docs/in-progress/USD_PLUGINS.md section 10); on Linux and macOS with --optional-packs, whose "
                              "checked files they are")
     parser.add_argument("--with-blender-mesh-tools", action="store_true",
                         help="include the GPL-linked mesh tools configuration; excludes proprietary renderer integrations")
@@ -617,7 +617,7 @@ def main(argv=None):
     # The app's DLLs win where both have one (z.dll, libpng16.dll, ...), as they
     # do when the build runs: its folder comes before OpenUSD's on the DLL path.
 
-    # The USD plugin packs in the install (docs/USD_PLUGINS.md). The standard set is
+    # The USD plugin packs in the install (docs/in-progress/USD_PLUGINS.md). The standard set is
     # shipped, file by file from each pack's list; the others' files stay behind.
     # The Blender configuration ships only the packs its review covers (Gatling).
     usd_packs = _usd_packs(usd_install)
@@ -653,7 +653,7 @@ def main(argv=None):
               exclude_dirs=["site-packages", "__pycache__", "test", "idlelib", "tkinter", "turtledemo", "ensurepip"])
     copy_tree(python_home / "DLLs", python_dir / "DLLs", exclude_files=BUILD_ONLY_FILES)
     # uv can't work without an interpreter, not even to resolve. Its DLLs are in
-    # bin, which the app puts on PATH when it runs uv (docs/PYTHON_PACKAGES.md).
+    # bin, which the app puts on PATH when it runs uv (docs/done/PYTHON_PACKAGES.md).
     copy_file(python_home / "python.exe", python_dir)
     if (python_home / "LICENSE.txt").is_file():
         copy_file(python_home / "LICENSE.txt", python_dir)
@@ -743,17 +743,17 @@ def main(argv=None):
         from blender_mesh_package import include_candidate
         include_candidate(deploy_dir, BUILD_DIR, args.blender_source_bundle)
 
-    # --- Material Editor preview (docs/MATERIAL_EDITOR.md section 7) ----------
+    # --- Material Editor preview (docs/done/MATERIAL_EDITOR.md section 7) -----
 
     # Next to bin\, where shippedPreviewFolder() looks: the shapes and HDRIs that
     # tools/gen_preview_assets.py made.
     print("  Material preview shapes and HDRIs", flush=True)
     copy_tree(REPO / "resources/preview", deploy_dir / "resources/preview")
-    # Next to bin\, where WorkspaceLibrary::shippedFolder() looks (docs/WORKSPACES.md section 5).
+    # Next to bin\, where WorkspaceLibrary::shippedFolder() looks (docs/done/WORKSPACES.md section 5).
     print("  Workspaces", flush=True)
     copy_tree(REPO / "resources/workspaces", deploy_dir / "resources/workspaces")
     # Next to bin\, where hvtResourceFolder() looks: the shaders of Autodesk's Hydra Viewport
-    # Toolbox, which it reads at run time (docs/HYDRA_VIEWPORT_TOOLBOX.md).
+    # Toolbox, which it reads at run time (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md).
     print("  Hydra Viewport Toolbox shaders", flush=True)
     copy_tree(HVT_RESOURCES, deploy_dir / "resources/hvt")
 
@@ -863,14 +863,14 @@ def main(argv=None):
 
     required = [
         "bin/usdcc.exe", "bin/usdcc_node.exe", "bin/node-web/index.html", "bin/node-web/usdcc.css", "bin/usdcc_render.dll", "bin/usd_plug.dll", "bin/QtNodes.dll", "bin/platforms/qwindows.dll", "bin/usd/plugInfo.json",
-        # What plugins on usdcc_peers load (docs/PEERS.md section 13).
+        # What plugins on usdcc_peers load (docs/done/PEERS.md section 13).
         "bin/usdcc_peers.dll", "bin/Qt6Network.dll", "bin/Qt6WebSockets.dll",
         f"bin/libcrypto-3-{VS_ARCH.lower()}.dll", "bin/imageformats/qjpeg.dll", "bin/jpeg62.dll",
         "bin/libsodium.dll", "bin/tls/qschannelbackend.dll",
         "plugin/usd/hdStorm.dll", "python/python.exe", "python/Lib/encodings/__init__.py",
         "python/Lib/site-packages/usdcc/__init__.py", "python/Lib/site-packages/pxr/__init__.py",
         "python/Lib/site-packages/usdcc/_vendor/packaging/version.py",
-        # Generating codeless schemas (docs/SCHEMAS.md section 5.3): usdGenSchema needs jinja2.
+        # Generating codeless schemas (docs/done/SCHEMAS.md section 5.3): usdGenSchema needs jinja2.
         "python/Lib/site-packages/usdcc/_vendor/jinja2/__init__.py",
         "python/Lib/site-packages/usdcc/_vendor/markupsafe/__init__.py",
         "python/Lib/site-packages/usdcc/_schema_check.py",
@@ -911,7 +911,7 @@ def main(argv=None):
 
 
 def _deploy_debugpy(debugpy_dir, deploy_dir, args):
-    """tools/debugpy, for attaching a debugger (docs/VSCODE.md section 5). Not with Blender mesh
+    """tools/debugpy, for attaching a debugger (docs/done/VSCODE.md section 5). Not with Blender mesh
     tools, whose configuration's review it isn't in (docs/BLENDER_DISTRIBUTION_REVIEW.md)."""
     if args.with_blender_mesh_tools:
         return
@@ -925,7 +925,7 @@ def _deploy_debugpy(debugpy_dir, deploy_dir, args):
 
 def _deploy_peers_package(deploy_dir):
     """tools/usdcc_peers: the Python package other programs join rooms with, and the hub
-    (docs/PEERS.md section 9). The app doesn't use it; it is there to pip install on a
+    (docs/done/PEERS.md section 9). The app doesn't use it; it is there to pip install on a
     studio's server or a render farm. Its source only: it needs websockets and PyNaCl where
     it runs, not here."""
     source = REPO / "src/usdcc_peers"
@@ -935,7 +935,7 @@ def _deploy_peers_package(deploy_dir):
 
 
 def _deploy_stubs(deploy_dir, args):
-    """python/stubs, the types editors get (docs/VSCODE.md section 4). Not with Blender mesh tools, as debugpy."""
+    """python/stubs, the types editors get (docs/done/VSCODE.md section 4). Not with Blender mesh tools, as debugpy."""
     if args.with_blender_mesh_tools:
         return
     stubs = cache_value(BUILD_DIR, "USDCC_STUBS_PATH")
@@ -988,7 +988,7 @@ def _pyside_licences(pyside_dir, python_exe, licenses_dir, sources):
 
 
 def _velopack_licence(licenses_dir, sources):
-    """Velopack's, built into usdcc on macOS and Linux (docs/UPDATES.md section 7)."""
+    """Velopack's, built into usdcc on macOS and Linux (docs/done/UPDATES.md section 7)."""
     licence = cache_value(BUILD_DIR, "USDCC_VELOPACK_LICENSE_PATH")
     if not licence or not os.path.isfile(licence) or not _has_feature("UPDATES"):
         return
@@ -1230,7 +1230,7 @@ def deploy_linux(args):
     print("  usdcc", flush=True)
     bin_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(exe, bin_dir / "usdcc")
-    # The render node (docs/RENDER_NODE.md), and its queue's page, which it looks for beside it.
+    # The render node (docs/in-progress/RENDER_NODE.md), and its queue's page, which it looks for beside it.
     node = app_dir / "usdcc_node"
     if not node.is_file():
         fail(f"No usdcc_node in {app_dir}; build it with tools/build.py.")
@@ -1307,11 +1307,11 @@ def deploy_linux(args):
         include_candidate(deploy_dir, BUILD_DIR, args.blender_source_bundle)
     print("  Material preview shapes and HDRIs", flush=True)
     copy_tree(REPO / "resources/preview", deploy_dir / "resources/preview")
-    # Next to bin\, where WorkspaceLibrary::shippedFolder() looks (docs/WORKSPACES.md section 5).
+    # Next to bin\, where WorkspaceLibrary::shippedFolder() looks (docs/done/WORKSPACES.md section 5).
     print("  Workspaces", flush=True)
     copy_tree(REPO / "resources/workspaces", deploy_dir / "resources/workspaces")
     # Next to bin\, where hvtResourceFolder() looks: the shaders of Autodesk's Hydra Viewport
-    # Toolbox, which it reads at run time (docs/HYDRA_VIEWPORT_TOOLBOX.md).
+    # Toolbox, which it reads at run time (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md).
     print("  Hydra Viewport Toolbox shaders", flush=True)
     copy_tree(HVT_RESOURCES, deploy_dir / "resources/hvt")
 
@@ -1477,7 +1477,7 @@ def deploy_linux(args):
                 parent = parent.parent
         size = sum(file.stat().st_size for file in target.rglob("*") if file.is_file() and not file.is_symlink())
         print(f"  {pack}: {target} ({size / 2**20:,.0f} MB), checked in the deploy and moved out of it")
-        # And as usdcc installs it when it downloads it itself (docs/USD_PLUGINS.md section 10).
+        # And as usdcc installs it when it downloads it itself (docs/in-progress/USD_PLUGINS.md section 10).
         if args.pack_folders:
             _pack_folder(pack, target, names, Path(_full(args.pack_folders)) / pack, optional_packs[pack].get("version", ""),
                          windows=False)
@@ -1914,7 +1914,7 @@ def deploy_macos(args):
     for pack, manifest in optional_packs.items():
         print(f"  USD plugin pack, a download of its own: {pack} {manifest.get('version', '')}".rstrip(), flush=True)
         _macos_optional_pack(pack, manifest, usd_install, app, optional_dir / pack / deploy_dir.name / "usdcc.app", args.sign)
-        # And as usdcc installs it when it downloads it itself (docs/USD_PLUGINS.md section 10):
+        # And as usdcc installs it when it downloads it itself (docs/in-progress/USD_PLUGINS.md section 10):
         # from that bundle, where each of its binaries got its own signature.
         if args.pack_folders:
             with_pack = optional_dir / pack / deploy_dir.name / "usdcc.app/Contents/Resources"

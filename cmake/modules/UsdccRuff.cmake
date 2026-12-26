@@ -1,6 +1,6 @@
 # Ruff (https://docs.astral.sh/ruff/), which the Script Editor's Ruff Format
 # and Ruff Check run, bundled at a pinned version so formatting is the same
-# for everyone (docs/SCRIPTING.md §7). Downloaded once at configure time from
+# for everyone (docs/done/SCRIPTING.md §7). Downloaded once at configure time from
 # PyPI's wheel for this platform (Windows x64 or arm64, Linux x86_64 or aarch64, macOS arm64), checked
 # against its SHA-256, and unpacked into build/ruff (ruff[.exe] and its MIT
 # LICENSE); tools/deploy.py copies that into the deploy's tools/ruff. Offline,
@@ -12,6 +12,8 @@
 #
 # Sets:
 #   USDCC_RUFF_EXE   build/ruff/ruff[.exe], or empty when it isn't there
+
+include(UsdccDownload)
 
 option(USDCC_BUNDLE_RUFF "Download the pinned ruff for the Script Editor" ON)
 
@@ -51,15 +53,13 @@ if(USDCC_RUFF_URL AND USDCC_BUNDLE_RUFF)
         string(STRIP "${_usdcc_ruff_have}" _usdcc_ruff_have)
     endif()
     if(NOT _usdcc_ruff_have STREQUAL USDCC_RUFF_VERSION OR NOT EXISTS "${_usdcc_ruff_dir}/${_usdcc_ruff_name}")
-        message(STATUS "Downloading ruff ${USDCC_RUFF_VERSION}")
         file(REMOVE_RECURSE "${_usdcc_ruff_dir}")
         # A wheel is a zip; the .zip name makes that plain to the extractor.
         set(_usdcc_ruff_archive "${CMAKE_BINARY_DIR}/ruff-${USDCC_RUFF_VERSION}.zip")
-        file(DOWNLOAD "${USDCC_RUFF_URL}" "${_usdcc_ruff_archive}"
-             EXPECTED_HASH SHA256=${USDCC_RUFF_SHA256}
-             STATUS _usdcc_ruff_status TLS_VERIFY ON)
-        list(GET _usdcc_ruff_status 0 _usdcc_ruff_code)
-        if(_usdcc_ruff_code EQUAL 0)
+        usdcc_download(_usdcc_ruff_downloaded NAME "ruff ${USDCC_RUFF_VERSION}"
+            URL "${USDCC_RUFF_URL}" FILE "${_usdcc_ruff_archive}" SHA256 ${USDCC_RUFF_SHA256}
+            WITHOUT "the Script Editor will use a ruff on PATH, if there is one.")
+        if(_usdcc_ruff_downloaded)
             set(_usdcc_ruff_unpacked "${CMAKE_BINARY_DIR}/ruff-unpacked")
             file(REMOVE_RECURSE "${_usdcc_ruff_unpacked}")
             file(ARCHIVE_EXTRACT INPUT "${_usdcc_ruff_archive}" DESTINATION "${_usdcc_ruff_unpacked}"
@@ -70,10 +70,6 @@ if(USDCC_RUFF_URL AND USDCC_BUNDLE_RUFF)
             file(COPY "${_usdcc_ruff_data}.dist-info/licenses/LICENSE" DESTINATION "${_usdcc_ruff_dir}")
             file(WRITE "${_usdcc_ruff_stamp}" "${USDCC_RUFF_VERSION}\n")
             file(REMOVE_RECURSE "${_usdcc_ruff_unpacked}")
-        else()
-            list(GET _usdcc_ruff_status 1 _usdcc_ruff_error)
-            message(WARNING "Couldn't download ruff ${USDCC_RUFF_VERSION} (${_usdcc_ruff_error}); "
-                            "the Script Editor will use a ruff on PATH, if there is one.")
         endif()
         file(REMOVE "${_usdcc_ruff_archive}")
     endif()

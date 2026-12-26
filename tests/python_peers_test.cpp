@@ -1,4 +1,4 @@
-// usdcc.peers (docs/PEERS.md §8.2): a script in the app hosts a room, and a member in C++
+// usdcc.peers (docs/done/PEERS.md §8.2): a script in the app hosts a room, and a member in C++
 // (another usdcc, as far as the room can tell) joins it. Messages, maps, per-peer state and
 // notifications both ways; a connection that is disconnected hears nothing more; and a
 // closed room's calls raise. Runs in usdcc_python_tests.
@@ -137,7 +137,7 @@ USDCC_TEST(python_peers_rooms_from_a_script) {
           "a notification with an action not on the list was sent");
     CHECK(!python("room.notify('x', to='nobody')\n"), "a notification to nobody didn't raise");
 
-    // Files (docs/PEERS.md §7.3), on a plugin's own channel: from the script to Ben, and back.
+    // Files (docs/done/PEERS.md §7.3), on a plugin's own channel: from the script to Ben, and back.
     QTemporaryDir files;
     {
         QFile out(files.filePath("notes.json"));
@@ -208,7 +208,7 @@ struct RelayDoor {
 
 }  // namespace
 
-// usdcc.peers with several relays (docs/PEERS.md §8.2): relays() lists them without their
+// usdcc.peers with several relays (docs/done/PEERS.md §8.2): relays() lists them without their
 // tokens, and host(through_relay=) takes the first or one by its name.
 USDCC_TEST(python_peers_host_through_a_named_relay) {
     auto& app = pythonTestApp();

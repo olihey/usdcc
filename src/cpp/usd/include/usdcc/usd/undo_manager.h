@@ -74,7 +74,7 @@ private:
 // SdfLayerStateDelegate installed on the layer, which every authoring call
 // goes through; undo replays the inverses newest first, and records their own
 // inverses as the redo list. The cost is proportional to what changed, not to
-// the layer's size (see docs/ATTRIBUTE_EDITOR.md §3.1).
+// the layer's size (see docs/done/ATTRIBUTE_EDITOR.md §3.1).
 //
 // Two ways to record a step:
 //   - apply(): one discrete edit, done inside the callback. A callback that returns
@@ -91,7 +91,7 @@ private:
 //
 // A global edit spans every stage: one session on each stage open when it
 // begins and on each stage opened before it ends. A script run is one, so it
-// becomes one undo step on every stage it changed (docs/SCRIPTING.md §4.2).
+// becomes one undo step on every stage it changed (docs/done/SCRIPTING.md §4.2).
 //
 // The selection is part of the history once trackSelection() is called:
 //   - A selection change is a step of its own ("Select Chair"). Changes that
@@ -142,7 +142,7 @@ public:
 
     bool apply(const StageRefPtr& stage, const QString& description, const std::function<bool()>& edit);
     // The same, recording the edits to `layer` rather than the edit target:
-    // e.g. a parent layer's sublayer list (docs/LAYER_EDITOR.md §4). `keep`
+    // e.g. a parent layer's sublayer list (docs/done/LAYER_EDITOR.md §4). `keep`
     // stays referenced for as long as the step is on the stack, so an
     // in-memory layer the edit adds or removes survives undo and redo. If
     // `layer` is already being recorded (it's the target of an open
@@ -151,7 +151,7 @@ public:
                const std::function<bool()>& edit, std::vector<PXR_NS::SdfLayerRefPtr> keep = {});
     // The same, recording all of `layers`, for an edit that can reach beyond the edit
     // target: UsdNamespaceEditor rewrites every layer with an opinion on the prim
-    // (docs/OUTLINER_REPARENT.md §3.1). A layer an open session is recording stays with
+    // (docs/done/OUTLINER_REPARENT.md §3.1). A layer an open session is recording stays with
     // it. Undoing and redoing play them all as one change, then call `replayed`, with
     // whether it was an undo.
     bool applyAcrossLayers(const StageRefPtr& stage, const std::vector<PXR_NS::SdfLayerHandle>& layers,
@@ -182,7 +182,7 @@ public:
     // called when the stage is closed.
     void removeStage(const StageRefPtr& stage);
 
-    // docs/SHARED_STAGE.md §4: `observer` sees every change to `layer` as an op, just
+    // docs/done/SHARED_STAGE.md §4: `observer` sees every change to `layer` as an op, just
     // before it is made, whatever makes it (an edit, undo and redo, a script). Empty
     // stops. The layer records through this class's recorder from now on.
     static void observeLayer(const PXR_NS::SdfLayerHandle& layer,

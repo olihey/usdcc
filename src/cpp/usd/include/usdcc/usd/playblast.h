@@ -1,6 +1,6 @@
 #pragma once
 
-// A viewport playblast (docs/ANIMATION.md phase 5): the viewport's picture at each frame of a
+// A viewport playblast (docs/done/ANIMATION.md phase 5): the viewport's picture at each frame of a
 // range, written as an image sequence. Each frame is drawn at its time and grabbed once the
 // renderer has converged (Storm at once, a path tracer when it's done), as grabFrame() has
 // it: the scene with the grid and the selection outline, without the HUD.

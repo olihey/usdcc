@@ -1,6 +1,6 @@
-// usdcc.usd.package_stage() (docs/STAGE_PACKAGE.md §6): a stage opened in the app, packaged
-// in both layouts and as a .usdz, and a layout or a container it doesn't know refused. Runs
-// in usdcc_python_tests.
+// usdcc.usd.package_stage() (docs/done/STAGE_PACKAGE.md §6): a stage opened in the app,
+// packaged in both layouts and as a .usdz, and a layout or a container it doesn't know refused.
+// Runs in usdcc_python_tests.
 #include "python_test_app.h"
 #include "test_harness.h"
 

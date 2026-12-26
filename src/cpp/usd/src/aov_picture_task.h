@@ -1,6 +1,6 @@
 #pragma once
 
-// Shows an AOV in place of the color (docs/VIEWPORT_DISPLAY.md §8): reads its render buffer,
+// Shows an AOV in place of the color (docs/done/VIEWPORT_DISPLAY.md §8): reads its render buffer,
 // makes aovPicture() of it and hands that on as the frame's color, with the frame's depth as it
 // is. Read on the CPU, so every delegate's formats look the same on every graphics API.
 

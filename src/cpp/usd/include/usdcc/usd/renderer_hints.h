@@ -1,6 +1,6 @@
 #pragma once
 
-// How a render delegate's settings are laid out (docs/RENDERER_HINTS.md): the groups they
+// How a render delegate's settings are laid out (docs/done/RENDERER_HINTS.md): the groups they
 // are shown in, and a label, a help text and a range for those that need one. Hydra's
 // descriptors have none of it, so it comes from a JSON file that a plugin names in its
 // manifest. rendererSettings() applies it to what the delegate lists. The file can also
@@ -82,7 +82,7 @@ std::vector<RendererSettingInfo> applyRendererHints(const RendererHints& hints, 
                                                     std::vector<RendererSettingGroup>* groups = nullptr);
 
 // What applyRendererHints() couldn't place or use, for a check of a hints file against
-// the keys a delegate lists (docs/RENDERER_HINTS.md §5).
+// the keys a delegate lists (docs/done/RENDERER_HINTS.md §5).
 struct RendererHintsDrift {
     std::vector<std::string> ungrouped;  // keys no group names
     std::vector<std::string> unused;     // group keys and "settings" keys that name no key

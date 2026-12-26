@@ -1,4 +1,4 @@
-// What the viewport HUD counts (docs/VIEWPORT_HUD.md §2.3): the prims, meshes, faces and
+// What the viewport HUD counts (docs/done/VIEWPORT_HUD.md §2.3): the prims, meshes, faces and
 // points of the stage or the selection, as the viewport draws them.
 #include "test_harness.h"
 
@@ -190,7 +190,7 @@ USDCC_TEST(scene_counts_stage) {
     CHECK(countScene(nullptr, {}, kDefaultPurposes) == SceneCounts{}, "no stage: nothing");
 }
 
-// The axis triad's snap (docs/VIEWPORT_HUD.md §2.2): the camera ends up on the side the
+// The axis triad's snap (docs/done/VIEWPORT_HUD.md §2.2): the camera ends up on the side the
 // axis points to, looking back.
 USDCC_TEST(orbit_angles_looking_from) {
     using PXR_NS::GfVec3d;

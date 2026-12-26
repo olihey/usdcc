@@ -1,6 +1,6 @@
 #pragma once
 
-// Who this profile is (docs/PEERS.md §4): an Ed25519 key pair, made on first use. A peer is
+// Who this profile is (docs/done/PEERS.md §4): an Ed25519 key pair, made on first use. A peer is
 // known by its public key's fingerprint, plus an instance per running program, so two
 // instances of one profile are two peers.
 
