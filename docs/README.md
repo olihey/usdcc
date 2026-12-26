@@ -119,7 +119,7 @@ Step by step, in [guides](guides/README.md):
 | Page | What it covers |
 |---|---|
 | [MESH_IMPORT.md](in-progress/MESH_IMPORT.md) | File > Import for glTF, OBJ, PLY, STL, FBX and Alembic |
-| [FILE_DROP.md](in-progress/FILE_DROP.md) | Dropping files onto a viewport or the Outliner: a reference, or an import; the drop menu and the other panels are planned |
+| [FILE_DROP.md](done/FILE_DROP.md) | Dropping files onto a viewport, the Outliner, the Attribute Editor or the Layer Editor: a reference, an import, an arc, a path, a sublayer; the ⌥ drop menu |
 | [BLENDER_MESH_TOOLS.md](done/BLENDER_MESH_TOOLS.md) | The Mesh menu, in builds from source |
 
 ### Assets on servers
@@ -221,7 +221,6 @@ What isn't built yet of the pages in [in-progress](in-progress):
 | [BUILD_OPTIONS.md](in-progress/BUILD_OPTIONS.md) | Leaving Peers out of a build (phase 4) |
 | [COPY_AND_FLATTEN.md](in-progress/COPY_AND_FLATTEN.md) | Make Local, Extract to File, flattening variant sets (phases 5 to 7) |
 | [CROSS_STAGE.md](in-progress/CROSS_STAGE.md) | Dragging between Outliners, referencing, and what follows (phases 3 to 8) |
-| [FILE_DROP.md](in-progress/FILE_DROP.md) | The drop menu, and drops on the other panels (phases 3 and 4) |
 | [HYDRA_VIEWPORT_TOOLBOX.md](in-progress/HYDRA_VIEWPORT_TOOLBOX.md) | HVT's outline in place of usdcc's own: it is behind a setting until it matches (phase 3) |
 | [MESH_IMPORT.md](in-progress/MESH_IMPORT.md) | The MCP tool, which waits for [MCP.md](planned/MCP.md) |
 | [PRISMRT.md](in-progress/PRISMRT.md) | PrismRT's cache folder in usdcc (phase 4) |

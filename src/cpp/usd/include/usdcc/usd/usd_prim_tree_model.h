@@ -118,7 +118,7 @@ public:
     bool canDropMimeData(const QMimeData* data, Qt::DropAction action, int row, int column, const QModelIndex& parent) const override;
     bool dropMimeData(const QMimeData* data, Qt::DropAction action, int row, int column, const QModelIndex& parent) override;
 
-    // A drop of something other than this tree's rows: files (docs/in-progress/FILE_DROP.md §6).
+    // A drop of something other than this tree's rows: files (docs/done/FILE_DROP.md §6).
     // The model doesn't know what they mean, so it asks: while hovering with `perform` false,
     // for whether it can be dropped and a note saying what it would do or why not, and at
     // the drop with `perform` true, to do it.

@@ -83,6 +83,11 @@ public:
         Existing
     };
     std::string addLayer(AddKind kind, const std::string& parent, const QString& file = QString());
+    // Files dropped on the tree (docs/done/FILE_DROP.md §2): each a sublayer of `parent`, the
+    // root layer when empty, from `index` on among its sublayers in the files' order, or
+    // after them for -1. One undo step each. Returns how many were added; the others are
+    // named in a notification with why.
+    int addLayerFiles(const std::vector<std::string>& files, const std::string& parent, int index);
 
     // Saving (§5): Save writes a file layer (an in-memory one goes to Save
     // As); Save As writes it to `file`, or one asked for, see

@@ -113,7 +113,7 @@ All checked.
   ([ASSET_PICKER.md](../in-progress/ASSET_PICKER.md) §9).
 - **What a browser needs and isn't there:** a New Material or Assign Material command (a binding
   is only a relationship row in the Attribute Editor), and drops onto the viewport and the
-  Outliner ([FILE_DROP.md](../in-progress/FILE_DROP.md): built since for files dragged from the file manager).
+  Outliner ([FILE_DROP.md](../done/FILE_DROP.md): built since for files dragged from the file manager).
 
 ## 3. The layers
 
@@ -307,7 +307,7 @@ One widget, `AssetBrowserView`, over a `QAbstractItemModel`.
 - **It asks the thumbnail service** for the rows on screen, nothing else.
 - **Roles** a model gives: name, kind, size, modified, origin, path or URL, version, badges,
   whether it's a folder.
-- **Dragging out** carries the path and the kind, for the drops in [FILE_DROP.md](../in-progress/FILE_DROP.md).
+- **Dragging out** carries the path and the kind, for the drops in [FILE_DROP.md](../done/FILE_DROP.md).
 - **Its mode, size and sort order are kept per host:** the dialog's aren't the panel's.
 
 ## 6. The Open dialog
@@ -374,7 +374,7 @@ A side panel, not bound to a stage; it acts on the current one.
   USD file its default prim, read once and kept with the thumbnail (§14 #3).
 - **A selection of several kinds** offers only what they share.
 - **Every action is one undo step.**
-- **Dragging** onto the viewport or the Outliner does what [FILE_DROP.md](../in-progress/FILE_DROP.md) says for
+- **Dragging** onto the viewport or the Outliner does what [FILE_DROP.md](../done/FILE_DROP.md) says for
   the file; a material dropped on a prim is bound to it. Until that's built, the buttons and the
   context menu are the way.
 
@@ -836,7 +836,7 @@ Checked online on 2026-12-06 unless it says otherwise.
 
 No phase needs an asset server. Phases 1 to 5 use only §3.1.
 
-Phases 1 and 2 give the Open dialog its icons and are useful alone. [FILE_DROP.md](../in-progress/FILE_DROP.md)
+Phases 1 and 2 give the Open dialog its icons and are useful alone. [FILE_DROP.md](../done/FILE_DROP.md)
 phase 1 gives the panel its drags whenever it comes.
 
 ## 14. Open questions

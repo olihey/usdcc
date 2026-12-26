@@ -24,6 +24,7 @@
 #include <QJsonArray>
 #include <QAction>
 #include <QApplication>
+#include <QCursor>
 #include <QCheckBox>
 #include <QDropEvent>
 #include <QEvent>
@@ -106,7 +107,7 @@ protected:
         scheduleFit();
     }
 
-    // A drag of files is taken as a copy whatever its source offers (docs/in-progress/FILE_DROP.md
+    // A drag of files is taken as a copy whatever its source offers (docs/done/FILE_DROP.md
     // §6): Explorer offers a move with Shift held, and would delete the file it dragged. The
     // view accepts the action proposed, so it's put right after each event.
     void dragEnterEvent(QDragEnterEvent* event) override {
@@ -220,7 +221,7 @@ OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr sta
     usdcc::ui::scaled::iconSize(m_treeView, 16, 16);
     m_treeView->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_treeView->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
-    // DragDrop: its own rows, which move, and files from outside (docs/in-progress/FILE_DROP.md
+    // DragDrop: its own rows, which move, and files from outside (docs/done/FILE_DROP.md
     // §6). The drop only asks (dropRequested, and the model's foreign drop).
     m_treeView->setDragEnabled(true);
     m_treeView->setAcceptDrops(true);
@@ -275,7 +276,7 @@ OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr sta
         m_dropNote->setVisible(!note.isEmpty());
     });
     // Files from the file manager: a reference under the row, or at the position between
-    // two rows, and an import for another format (docs/in-progress/FILE_DROP.md §2).
+    // two rows, and an import for another format (docs/done/FILE_DROP.md §2).
     m_model->setForeignDrop({QStringLiteral("text/uri-list")}, [this](const UsdPrimTreeModel::ForeignDrop& drop, QString* note) {
         const StageRefPtr current = currentStage();
         const std::vector<std::string> files = file_drop::droppedFiles(drop.data);
@@ -288,10 +289,17 @@ OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr sta
         if (!plan.ok() || !drop.perform) return plan.ok();
         // Queued: it rebuilds the tree, from inside the view's drop.
         const Qt::KeyboardModifiers modifiers = drop.modifiers;
+        // A drop on a row is on that prim, for the menu's "to Chair" entries.
+        const PXR_NS::SdfPath onto = drop.row < 0 && !drop.parent.IsAbsoluteRootPath() ? drop.parent : PXR_NS::SdfPath();
         QMetaObject::invokeMethod(
             this,
-            [this, current, files, target, modifiers]() {
+            [this, current, files, target, modifiers, onto]() {
                 // this->: the constructor parameter `stageManager` shadows the accessor here.
+                if (modifiers.testFlag(Qt::AltModifier)) {
+                    // The drop menu (docs/done/FILE_DROP.md §5), where the files were let go.
+                    file_drop::showMenu(*this->stageManager(), *m_undoManager, current, files, target, onto, QCursor::pos(), this);
+                    return;
+                }
                 file_drop::dropInteractively(*this->stageManager(), *m_undoManager, current, files, target, modifiers, this);
             },
             Qt::QueuedConnection);

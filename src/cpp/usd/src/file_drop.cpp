@@ -2,11 +2,16 @@
 
 #include "usdcc/core/log.h"
 #include "usdcc/core/qt_text.h"
+#include "usdcc/usd/composition_arcs.h"
+#include "usdcc/usd/layer_actions.h"
 #include "usdcc/usd/prim_actions.h"
+#include "usdcc/usd/prim_context_menu.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
 
 #include <pxr/base/gf/plane.h>
+#include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/primSpec.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/bboxCache.h>
@@ -14,13 +19,21 @@
 #include <pxr/usd/usdGeom/tokens.h>
 #include <pxr/usd/usdGeom/xformable.h>
 
+#include <QAction>
+#include <QCursor>
+#include <QDropEvent>
 #include <QFileInfo>
+#include <QFont>
+#include <QMenu>
 #include <QMimeData>
+#include <QToolTip>
 #include <QUrl>
+#include <QWidget>
 
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <utility>
 
 namespace usdcc::usd::file_drop {
 
@@ -197,7 +210,7 @@ std::vector<std::string> droppedFiles(const QMimeData* data) {
 }
 
 Plan plan(const StageRefPtr& stage, const std::vector<std::string>& files, const Target& target,
-          Qt::KeyboardModifiers modifiers) {
+          Qt::KeyboardModifiers modifiers, Way way) {
     Plan result;
     if (!stage) {
         result.refusal = tr("Can't drop here: there's no stage");
@@ -219,7 +232,12 @@ Plan plan(const StageRefPtr& stage, const std::vector<std::string>& files, const
         if (mesh_import::isUsdFile(path)) {
             file.kind = File::Kind::Reference;
         } else if (mesh_import::canImport(path)) {
-            switch (mesh_import::suggestedMode(path, result.options.mode)) {
+            // The menu's "Import" converts where the settings would only reference.
+            mesh_import::Mode preferred = result.options.mode;
+            if (way == Way::Import && preferred == mesh_import::Mode::Reference) preferred = mesh_import::Mode::Convert;
+            const mesh_import::Mode mode =
+                way == Way::Live ? mesh_import::Mode::Reference : mesh_import::suggestedMode(path, preferred);
+            switch (mode) {
                 case mesh_import::Mode::Reference:
                     file.kind = File::Kind::Live;
                     break;
@@ -229,9 +247,15 @@ Plan plan(const StageRefPtr& stage, const std::vector<std::string>& files, const
                     break;
                 case mesh_import::Mode::Convert:
                     file.folder = mesh_import::defaultFolder(editLayer, path);
-                    // A stage that isn't saved has no folder to convert into, and a drop asks
-                    // nothing.
-                    file.kind = file.folder.empty() ? File::Kind::Live : File::Kind::Convert;
+                    if (!file.folder.empty()) {
+                        file.kind = File::Kind::Convert;
+                    } else if (way == Way::Import) {
+                        file.why = tr("the stage isn't saved, so there's no folder to convert into");
+                    } else {
+                        // A stage that isn't saved has no folder to convert into, and a drop
+                        // asks nothing.
+                        file.kind = File::Kind::Live;
+                    }
                     break;
             }
         } else {
@@ -246,6 +270,12 @@ Plan plan(const StageRefPtr& stage, const std::vector<std::string>& files, const
         const File& first = result.files.front();
         result.refusal = files.size() == 1 ? tr("Can't drop %1: %2").arg(qs(fileName(first.path)), first.why)
                                            : tr("Can't drop these %1 files: %2").arg(files.size()).arg(first.why);
+        return result;
+    }
+    if (modifiers.testFlag(Qt::AltModifier)) {
+        // The menu comes after the drop, and each of its entries says why it can't apply.
+        result.note = readable == 1 && files.size() == 1 ? tr("Choose what to do with \"%1\" → %2").arg(qs(fileName(files.front())), where)
+                                                         : tr("Choose what to do with %1 files → %2").arg(readable).arg(where);
         return result;
     }
     if (editLayer && !editLayer->PermissionToEdit()) {
@@ -317,8 +347,9 @@ Target viewportTarget(const StageRefPtr& stage, const std::optional<PXR_NS::GfVe
 }
 
 Dropped drop(StageManager& stageManager, UndoManager& undo, const StageRefPtr& stage, const std::vector<std::string>& files,
-             const Target& target, Qt::KeyboardModifiers modifiers) {
-    const Plan planned = plan(stage, files, target, modifiers);
+             const Target& target, Qt::KeyboardModifiers modifiers, Way way) {
+    // The menu is the caller's: here Alt means nothing.
+    const Plan planned = plan(stage, files, target, modifiers & ~Qt::KeyboardModifiers(Qt::AltModifier), way);
     if (!planned.ok()) {
         Dropped refused;
         refused.sources = files;
@@ -331,8 +362,8 @@ Dropped drop(StageManager& stageManager, UndoManager& undo, const StageRefPtr& s
 
 void dropInteractively(StageManager& stageManager, UndoManager& undo, const StageRefPtr& stage,
                        const std::vector<std::string>& files, const Target& target, Qt::KeyboardModifiers modifiers,
-                       QWidget* parent) {
-    const Plan planned = plan(stage, files, target, modifiers);
+                       QWidget* parent, Way way) {
+    const Plan planned = plan(stage, files, target, modifiers & ~Qt::KeyboardModifiers(Qt::AltModifier), way);
     if (!planned.ok()) {
         USDCC_LOG_WARNING("usdcc.stage", "{}", planned.refusal.toStdString());
         return;
@@ -359,6 +390,380 @@ void dropInteractively(StageManager& stageManager, UndoManager& undo, const Stag
     if (!mesh_import::convertInBackground(jobs, parent, finish)) {
         USDCC_LOG_WARNING("usdcc.import", "An import is running: drop the files again when it's done");
     }
+}
+
+ArcSource arcSource(const std::string& file) {
+    ArcSource source;
+    source.file = file;
+    if (!mesh_import::isUsdFile(file)) {
+        if (!mesh_import::canImport(file)) {
+            source.problem = isImage(file) ? tr("an image goes onto a texture's field, in the Attribute Editor") : tr("no plugin reads it");
+        }
+        return source;
+    }
+    const PXR_NS::SdfLayerRefPtr layer = PXR_NS::SdfLayer::FindOrOpen(file);
+    if (!layer) {
+        source.problem = tr("it can't be opened");
+        return source;
+    }
+    if (layer->HasDefaultPrim()) {
+        // Its spec may be in a sublayer: then the type isn't known, and nothing is warned of.
+        if (const PXR_NS::SdfPrimSpecHandle spec = layer->GetPrimAtPath(layer->GetDefaultPrimAsPath())) source.type = spec->GetTypeName();
+        return source;
+    }
+    const auto roots = layer->GetRootPrims();
+    if (roots.empty()) {
+        source.problem = tr("it has no default prim and no root prim to point at");
+        return source;
+    }
+    const PXR_NS::SdfPrimSpecHandle first = *roots.begin();
+    source.prim = first->GetPath();
+    source.type = first->GetTypeName();
+    return source;
+}
+
+QString whyNotAddArcs(const StageRefPtr& stage, const PXR_NS::SdfPath& onto, const std::vector<std::string>& files) {
+    if (!stage) return tr("There's no stage");
+    const PXR_NS::UsdStageRefPtr& usdStage = stage->usdStage();
+    const PXR_NS::UsdPrim prim = usdStage->GetPrimAtPath(onto);
+    if (!prim || prim.IsPseudoRoot()) return tr("There's no prim to add to");
+    if (!prim_actions::isEditable(prim)) {
+        return tr("%1 can't be edited: it's part of an instance, or outside the variant being edited").arg(qs(prim.GetName().GetString()));
+    }
+    const PXR_NS::SdfLayerHandle editLayer = usdStage->GetEditTarget().GetLayer();
+    if (editLayer && !editLayer->PermissionToEdit()) {
+        return tr("The layer %1 can't be edited").arg(qs(editLayer->GetDisplayName()));
+    }
+    if (files.empty()) return tr("These aren't files on this computer");
+    QString first;
+    for (const std::string& file : files) {
+        const ArcSource source = arcSource(file);
+        if (source.problem.isEmpty()) return {};
+        if (first.isEmpty()) first = tr("Can't add %1: %2").arg(qs(fileName(file)), source.problem);
+    }
+    return first;
+}
+
+QString typeClash(const StageRefPtr& stage, const PXR_NS::SdfPath& onto, const ArcSource& source) {
+    if (!stage || source.type.IsEmpty()) return {};
+    const PXR_NS::UsdPrim prim = stage->usdStage()->GetPrimAtPath(onto);
+    if (!prim || prim.GetTypeName().IsEmpty() || prim.GetTypeName() == source.type) return {};
+    const QString name = qs(prim.GetName().GetString());
+    const QString has = qs(prim.GetTypeName().GetString());
+    const QString brings = qs(source.type.GetString());
+    // The strongest opinion on the type: one of the stage's own layers beats any arc.
+    for (const PXR_NS::SdfPrimSpecHandle& spec : prim.GetPrimStack()) {
+        if (spec->GetTypeName().IsEmpty()) continue;
+        if (stage->usdStage()->HasLocalLayer(spec->GetLayer())) {
+            return tr("%1 stays a %2: the type written here is stronger than the file's %3").arg(name, has, brings);
+        }
+        break;
+    }
+    return tr("The types differ: %1 is a %2 from another arc, the file's prim a %3. The stronger arc decides").arg(name, has, brings);
+}
+
+int addArcs(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& onto, const std::vector<std::string>& files,
+            bool payload, QStringList* notes) {
+    if (!whyNotAddArcs(stage, onto, files).isEmpty()) return 0;
+    const PXR_NS::SdfLayerHandle editLayer = stage->usdStage()->GetEditTarget().GetLayer();
+    std::vector<ArcSource> sources;
+    for (const std::string& file : files) {
+        ArcSource source = arcSource(file);
+        if (!source.problem.isEmpty()) {
+            if (notes) *notes << tr("%1: %2").arg(qs(fileName(file)), source.problem);
+            continue;
+        }
+        if (notes && !source.prim.IsEmpty()) *notes << tr("%1: as %2, as it has no default prim").arg(qs(fileName(file)), qs(source.prim.GetString()));
+        sources.push_back(std::move(source));
+    }
+    if (sources.empty()) return 0;
+    const QString name = qs(onto.GetName());
+    const QString description =
+        sources.size() == 1 ? (payload ? tr("Add Payload to %1") : tr("Add Reference to %1")).arg(name)
+                            : (payload ? tr("Add %1 Payloads to %2") : tr("Add %1 References to %2")).arg(sources.size()).arg(name);
+    int added = 0;
+    undo.beginEdit(stage, description);
+    // Each goes after the prepended entries there are, so the files keep their order.
+    for (const ArcSource& source : sources) {
+        const std::string assetPath = mesh_import::assetPathFor(editLayer, source.file);
+        if (prim_actions::addArc(undo, stage, onto, payload ? ArcInfo::Type::Payload : ArcInfo::Type::Reference, assetPath, source.prim)) {
+            ++added;
+        }
+    }
+    undo.endEdit(stage);
+    return added;
+}
+
+namespace {
+// "as child" under the prim dropped on, "under World" under another, "at the root".
+QString childText(const Target& target, const PXR_NS::SdfPath& onto) {
+    if (target.parent.IsAbsoluteRootPath()) return tr("at the root");
+    if (onto.IsEmpty() || onto == target.parent) return tr("as child");
+    return tr("under %1").arg(qs(target.parent.GetName()));
+}
+
+void toast(bool warned, const QString& title, const QStringList& lines) {
+    const core::ToastRequest request{.kind = warned ? core::ToastKind::Warning : core::ToastKind::Success, .title = title.toStdString()};
+    USDCC_LOG_TOAST_AS(warned ? core::LogLevel::Warning : core::LogLevel::Info, "usdcc.stage", request, "{}",
+                       lines.join(QLatin1Char('\n')).toStdString());
+}
+
+// Why `files` can't be sublayers of the stage's root layer, empty when they can.
+QString whyNotSublayers(const StageRefPtr& stage, const std::vector<std::string>& files) {
+    const PXR_NS::UsdStageRefPtr& usdStage = stage->usdStage();
+    if (!usdStage->GetRootLayer()->PermissionToEdit()) {
+        return tr("The root layer %1 can't be edited").arg(qs(usdStage->GetRootLayer()->GetDisplayName()));
+    }
+    for (const std::string& file : files) {
+        const PXR_NS::SdfLayerHandle open = PXR_NS::SdfLayer::Find(file);
+        if (open && usdStage->HasLocalLayer(open)) return tr("%1 is in the layer stack already").arg(qs(fileName(file)));
+    }
+    return {};
+}
+}  // namespace
+
+Choices choices(const StageRefPtr& stage, const std::vector<std::string>& files, const Target& target, const PXR_NS::SdfPath& onto) {
+    Choices result;
+    if (!stage || files.empty()) return result;
+    int usd = 0;
+    int other = 0;
+    for (const std::string& file : files) {
+        if (mesh_import::isUsdFile(file)) {
+            ++usd;
+        } else if (mesh_import::canImport(file)) {
+            ++other;
+        }
+    }
+    const QString what = files.size() == 1 ? tr("\"%1\"").arg(qs(fileName(files.front()))) : tr("%1 files").arg(files.size());
+    result.title = onto.IsEmpty() ? tr("Drop %1 in %2").arg(what, parentText(target.parent)) : tr("Drop %1 on %2").arg(what, qs(onto.GetString()));
+    if (usd + other == 0) return result;
+
+    const QString child = childText(target, onto);
+    auto add = [&result](Choice::Kind kind, const QString& label, const QString& why) {
+        Choice choice;
+        choice.kind = kind;
+        choice.label = label;
+        choice.tip = why;
+        choice.enabled = why.isEmpty();
+        result.entries.push_back(choice);
+        return &result.entries.back();
+    };
+    auto childEntry = [&](Choice::Kind kind, const QString& label, Qt::KeyboardModifiers modifiers, Way way) {
+        return add(kind, label, plan(stage, files, target, modifiers, way).refusal);
+    };
+    if (other == 0) {
+        childEntry(Choice::Kind::ReferenceChild, tr("Reference %1").arg(child), Qt::NoModifier, Way::Settings)->plain = true;
+        childEntry(Choice::Kind::PayloadChild, tr("Payload %1").arg(child), Qt::ShiftModifier, Way::Settings);
+    } else if (usd == 0) {
+        // Which of the two the plain drop is: what the settings say, for these files.
+        const Plan plain = plan(stage, files, target, Qt::NoModifier, Way::Settings);
+        const bool live = std::all_of(plain.files.begin(), plain.files.end(), [](const File& file) {
+            return file.kind == File::Kind::Live || file.kind == File::Kind::Refused;
+        });
+        childEntry(Choice::Kind::ImportChild, tr("Import %1").arg(child), Qt::NoModifier, Way::Import)->plain = !live;
+        childEntry(Choice::Kind::LiveChild, tr("Reference live %1").arg(child), Qt::NoModifier, Way::Live)->plain = live;
+    } else {
+        childEntry(Choice::Kind::ReferenceChild, tr("Reference or import %1").arg(child), Qt::NoModifier, Way::Settings)->plain = true;
+        childEntry(Choice::Kind::PayloadChild, tr("Payload %1").arg(child), Qt::ShiftModifier, Way::Settings);
+    }
+
+    if (!onto.IsEmpty()) {
+        const QString name = qs(onto.GetName());
+        const QString why = whyNotAddArcs(stage, onto, files);
+        // One file says where its arc points and whether the types agree; several say it
+        // in the notification.
+        const ArcSource source = files.size() == 1 ? arcSource(files.front()) : ArcSource();
+        const QString as = source.prim.IsEmpty() ? QString() : tr(" (as %1)").arg(qs(source.prim.GetString()));
+        const QString clash = why.isEmpty() ? typeClash(stage, onto, source) : QString();
+        const QString warn = clash.isEmpty() ? QString() : QString::fromUtf8("\xE2\x9A\xA0 ");
+        for (const bool payload : {false, true}) {
+            Choice* entry = add(payload ? Choice::Kind::PayloadOnto : Choice::Kind::ReferenceOnto,
+                                warn + (payload ? tr("Add payload to %1%2") : tr("Add reference to %1%2")).arg(name, as), why);
+            if (why.isEmpty()) entry->tip = clash;
+            entry->separated = !payload;
+        }
+    }
+
+    if (other == 0) {
+        add(Choice::Kind::Sublayer, tr("Add as sublayer"), whyNotSublayers(stage, files))->separated = true;
+    }
+    Choice* open = add(Choice::Kind::Open, files.size() == 1 ? tr("Open as stage") : tr("Open as stages"), QString());
+    open->separated = other != 0;
+    return result;
+}
+
+void choose(StageManager& stageManager, UndoManager& undo, const StageRefPtr& stage, const std::vector<std::string>& files,
+            const Target& target, const PXR_NS::SdfPath& onto, Choice::Kind kind, QWidget* parent) {
+    if (!stage) return;
+    switch (kind) {
+        case Choice::Kind::ReferenceChild:
+            dropInteractively(stageManager, undo, stage, files, target, Qt::NoModifier, parent, Way::Settings);
+            return;
+        case Choice::Kind::PayloadChild:
+            dropInteractively(stageManager, undo, stage, files, target, Qt::ShiftModifier, parent, Way::Settings);
+            return;
+        case Choice::Kind::ImportChild:
+            dropInteractively(stageManager, undo, stage, files, target, Qt::NoModifier, parent, Way::Import);
+            return;
+        case Choice::Kind::LiveChild:
+            dropInteractively(stageManager, undo, stage, files, target, Qt::NoModifier, parent, Way::Live);
+            return;
+        case Choice::Kind::ReferenceOnto:
+        case Choice::Kind::PayloadOnto: {
+            const bool payload = kind == Choice::Kind::PayloadOnto;
+            QStringList notes;
+            const int added = addArcs(undo, stage, onto, files, payload, &notes);
+            if (added > 0) stageManager.setCurrentStage(stage);
+            QStringList lines;
+            if (added > 0) {
+                lines << (added == 1 ? (payload ? tr("1 payload on %1") : tr("1 reference on %1")).arg(qs(onto.GetString()))
+                                     : (payload ? tr("%1 payloads on %2") : tr("%1 references on %2")).arg(added).arg(qs(onto.GetString())));
+            }
+            toast(added < int(files.size()), added > 0 ? (payload ? tr("Payload added") : tr("Reference added")) : tr("Nothing was added"),
+                  lines + notes);
+            return;
+        }
+        case Choice::Kind::Sublayer: {
+            const std::string root = stage->usdStage()->GetRootLayer()->GetIdentifier();
+            QStringList lines;
+            int added = 0;
+            // Each becomes the strongest: the last first, so the files keep their order.
+            for (auto file = files.rbegin(); file != files.rend(); ++file) {
+                QString error;
+                if (layer_actions::addExistingLayer(undo, stage, root, *file, &error).empty()) {
+                    lines << error;
+                } else {
+                    ++added;
+                }
+            }
+            if (added > 0) lines.prepend(added == 1 ? tr("1 sublayer of the root layer") : tr("%1 sublayers of the root layer").arg(added));
+            toast(added < int(files.size()), added > 0 ? tr("Sublayer added") : tr("Nothing was added"), lines);
+            return;
+        }
+        case Choice::Kind::Open:
+            openFiles(files);
+            return;
+    }
+}
+
+QString whyNotOpen(const std::vector<std::string>& files) {
+    if (files.empty()) return tr("Can't open these: they aren't files on this computer");
+    for (const std::string& file : files) {
+        if (mesh_import::isUsdFile(file) || mesh_import::canImport(file)) return {};
+    }
+    const QString why = isImage(files.front()) ? tr("an image goes onto a texture's field, in the Attribute Editor") : tr("no plugin reads it");
+    return files.size() == 1 ? tr("Can't open %1: %2").arg(qs(fileName(files.front())), why)
+                             : tr("Can't open these %1 files: %2").arg(files.size()).arg(why);
+}
+
+QString openNote(const std::vector<std::string>& files) {
+    int readable = 0;
+    const std::string* first = nullptr;
+    for (const std::string& file : files) {
+        if (!mesh_import::isUsdFile(file) && !mesh_import::canImport(file)) continue;
+        if (!first) first = &file;
+        ++readable;
+    }
+    if (readable == 0) return {};
+    return readable == 1 ? tr("Open \"%1\" as a stage").arg(qs(fileName(*first))) : tr("Open %1 files as stages").arg(readable);
+}
+
+int openFiles(const std::vector<std::string>& files) {
+    int opened = 0;
+    for (const std::string& file : files) {
+        if ((mesh_import::isUsdFile(file) || mesh_import::canImport(file)) && openStageFile(qs(file))) ++opened;
+    }
+    return opened;
+}
+
+void populateMenu(QMenu* menu, StageManager& stageManager, UndoManager& undo, const StageRefPtr& stage,
+                  const std::vector<std::string>& files, const Target& target, const PXR_NS::SdfPath& onto, QWidget* parent) {
+    const Choices all = choices(stage, files, target, onto);
+    menu->setToolTipsVisible(true);
+    menu->addAction(all.title)->setEnabled(false);
+    for (const Choice& choice : all.entries) {
+        if (choice.separated) menu->addSeparator();
+        const Choice::Kind kind = choice.kind;
+        QAction* action = menu->addAction(choice.label, menu, [&stageManager, &undo, stage, files, target, onto, kind, parent]() {
+            choose(stageManager, undo, stage, files, target, onto, kind, parent);
+        });
+        action->setEnabled(choice.enabled);
+        action->setToolTip(choice.tip);
+        if (choice.plain) {
+            QFont bold = action->font();
+            bold.setBold(true);
+            action->setFont(bold);
+        }
+    }
+}
+
+void showMenu(StageManager& stageManager, UndoManager& undo, const StageRefPtr& stage, const std::vector<std::string>& files,
+              const Target& target, const PXR_NS::SdfPath& onto, const QPoint& globalPos, QWidget* parent) {
+    auto* menu = new QMenu(parent);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    populateMenu(menu, stageManager, undo, stage, files, target, onto, parent);
+    menu->popup(globalPos);
+}
+
+namespace {
+// What acceptFiles() installs.
+class WidgetDropFilter : public QObject {
+public:
+    WidgetDropFilter(QWidget* widget, WidgetDrop handler) : QObject(widget), m_handler(std::move(handler)) {
+        widget->setAcceptDrops(true);
+        widget->installEventFilter(this);
+    }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        switch (event->type()) {
+            case QEvent::DragEnter:
+            case QEvent::DragMove: {
+                auto* drag = static_cast<QDragMoveEvent*>(event);
+                const std::vector<std::string> files = droppedFiles(drag->mimeData());
+                if (files.empty()) return false;
+                const QString why = m_handler.whyNot ? m_handler.whyNot(files, drag->modifiers()) : QString();
+                // Accepted either way, so a refusal here isn't offered to the widget's
+                // parent, which means something else by a file: refused by its action.
+                drag->setDropAction(why.isEmpty() ? Qt::CopyAction : Qt::IgnoreAction);
+                drag->accept();
+                if (why.isEmpty()) {
+                    QToolTip::hideText();
+                } else {
+                    QToolTip::showText(QCursor::pos(), why, qobject_cast<QWidget*>(watched));
+                }
+                return true;
+            }
+            case QEvent::DragLeave:
+                QToolTip::hideText();
+                return false;
+            case QEvent::Drop: {
+                auto* drop = static_cast<QDropEvent*>(event);
+                const std::vector<std::string> files = droppedFiles(drop->mimeData());
+                if (files.empty()) return false;
+                QToolTip::hideText();
+                if (m_handler.whyNot && !m_handler.whyNot(files, drop->modifiers()).isEmpty()) {
+                    drop->setDropAction(Qt::IgnoreAction);
+                    drop->accept();
+                    return true;
+                }
+                drop->setDropAction(Qt::CopyAction);
+                drop->accept();
+                if (m_handler.dropped) m_handler.dropped(files, drop->modifiers());
+                return true;
+            }
+            default:
+                return false;
+        }
+    }
+
+private:
+    WidgetDrop m_handler;
+};
+}  // namespace
+
+void acceptFiles(QWidget* widget, WidgetDrop handler) {
+    if (widget) new WidgetDropFilter(widget, std::move(handler));
 }
 
 }  // namespace usdcc::usd::file_drop

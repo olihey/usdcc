@@ -616,7 +616,7 @@ void UsdPrimTreeModel::setForeignDrop(const QStringList& mimeTypes, ForeignDropF
 // Its own rows are only ever moved.
 Qt::DropActions UsdPrimTreeModel::supportedDragActions() const { return Qt::MoveAction; }
 
-// A copy as well: what a drop of files is accepted as (docs/in-progress/FILE_DROP.md §6).
+// A copy as well: what a drop of files is accepted as (docs/done/FILE_DROP.md §6).
 Qt::DropActions UsdPrimTreeModel::supportedDropActions() const { return Qt::MoveAction | Qt::CopyAction; }
 
 bool UsdPrimTreeModel::canDropMimeData(const QMimeData* data, Qt::DropAction action, int row, int, const QModelIndex& parent) const {

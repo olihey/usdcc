@@ -1,14 +1,14 @@
-# Dropping Files into usdcc (plan)
+# Dropping Files into usdcc
 
 Drag a file from Finder or Explorer onto a viewport, the Outliner, the Attribute Editor, the
-Layer Editor or the tab bar. What happens depends on where it lands, never on a dialog. A USD file
-gets a reference. Any other format goes through the import in [MESH_IMPORT.md](MESH_IMPORT.md)
+Layer Editor or the window. What happens depends on where it lands, never on a dialog. A USD file
+gets a reference. Any other format goes through the import in [MESH_IMPORT.md](../in-progress/MESH_IMPORT.md)
 first.
 
-**Status:** planned 2026-11-29. Built: phase 1, USD files onto the Outliner and a viewport, and
-phase 2, other formats through the import (§8.1). The drop menu and the other targets
-(phases 3 and 4) aren't built. "Checked" below means read in this repository; everything else
-is an assumption until it's tried.
+**Status:** planned 2026-11-29, all four phases built: USD files onto the Outliner and a
+viewport, other formats through the import (§8.1), the drop menu and the other targets
+(§8.2). §8.1 and §8.2 say what the code does where it differs from the plan above them. A
+real drag from the file manager hasn't been tried: every test sends the drag's events.
 
 ## 1. Decisions
 
@@ -37,12 +37,12 @@ is an assumption until it's tried.
 | The Composition section of the Attribute Editor | Adds the arc **to the prim being shown**, no new prim |
 | An asset field (a texture, a reference's file) | Sets that path |
 | The Layer Editor | Adds the file as a **sublayer**, at the drop indicator's position |
-| The tab bar, or a viewport with no stage | **Opens** the file as a stage, as File > Open Stage does |
+| The window where no panel takes it, or a viewport with no stage | **Opens** the file as a stage, as File > Open Stage does |
 
 The rows that make a new prim follow the Outliner's drag-to-move rules
-([OUTLINER_REPARENT.md](../done/OUTLINER_REPARENT.md) §1): onto a row, between rows, onto the empty space.
+([OUTLINER_REPARENT.md](OUTLINER_REPARENT.md) §1): onto a row, between rows, onto the empty space.
 Composition (adding to an existing prim) has its own target in the Attribute Editor, where the
-prim's arcs are already listed ([COMPOSITION_ARCS.md](../done/COMPOSITION_ARCS.md) §4). From the Outliner
+prim's arcs are already listed ([COMPOSITION_ARCS.md](COMPOSITION_ARCS.md) §4). From the Outliner
 it's the ⌥ menu's "Add reference to <prim>".
 
 Files that aren't stages or meshes have their own meaning:
@@ -61,7 +61,7 @@ The stage's `defaultPrim`, or the root when it has none. Not the selection, beca
   inside the table.
 - A wrong parent is one drag to fix in the Outliner. A drop into a surprising place isn't.
 
-In variant edit mode the Create menu's rule applies ([CREATE_MENU.md](../done/CREATE_MENU.md) §3): the
+In variant edit mode the Create menu's rule applies ([CREATE_MENU.md](CREATE_MENU.md) §3): the
 default prim if it's inside the variant being edited, otherwise the variant's prim.
 
 ### 3.2 The position
@@ -72,14 +72,14 @@ default prim if it's inside the variant being edited, otherwise the variant's pr
 - **A miss:** the ground plane through the origin, for the stage's `upAxis`.
 - **Looking at the horizon,** with no hit on the ground plane either: the origin.
 - The position is a `xformOp:translate` on the new prim, in its parent's space. It's authored
-  before the import's units/axis correction op ([MESH_IMPORT.md](MESH_IMPORT.md) §5), so moving
+  before the import's units/axis correction op ([MESH_IMPORT.md](../in-progress/MESH_IMPORT.md) §5), so moving
   the prim later doesn't fight the correction.
 - **Several files at once** land at the same point, each one stepped by the previous one's
   extent along the view's right axis, so they don't overlap.
 
 ### 3.3 The overlay
 
-While a drag is over the viewport, the HUD ([VIEWPORT_HUD.md](../done/VIEWPORT_HUD.md)) shows a small
+While a drag is over the viewport, the HUD ([VIEWPORT_HUD.md](VIEWPORT_HUD.md)) shows a small
 marker at the drop point and a line near the cursor:
 
 ```
@@ -117,9 +117,9 @@ does with them and not that each system's drag reaches a native child window (§
     meanings during a drag. Shift is free in Finder.
   - In Explorer, Shift asks for a move, which is why the drop is always accepted as a copy (§6).
 - **Converting a file** to a payload, or back, after the drop: the Composition section's ⋮ menu
-  ([COMPOSITION_ARCS.md](../done/COMPOSITION_ARCS.md) §9).
+  ([COMPOSITION_ARCS.md](COMPOSITION_ARCS.md) §9).
 - **A non-USD file** follows the import's default mode (convert or live,
-  [MESH_IMPORT.md](MESH_IMPORT.md) §3). Shift makes its arc a payload either way.
+  [MESH_IMPORT.md](../in-progress/MESH_IMPORT.md) §3). Shift makes its arc a payload either way.
 
 ## 5. The drop menu (⌥ / Alt)
 
@@ -153,20 +153,20 @@ Drop "chair_model.usd" on /World/Chair
 - **Clashing types:** if `/World/Chair` is a `Mesh` and the file's root is an `Xform`, the
   stronger opinion wins without a word. The menu entry gets a ⚠ and the tooltip says which type
   will win.
-- **The edit target** gets the arc, through `prim_actions::addArc()` (`prim_actions.cpp:1169`),
-  at the front of the prepend list, as the Composition section's + does.
+- **The edit target** gets the arc, through `prim_actions::addArc()`, after the prepended
+  entries there are, as the Composition section's + does.
 
 ## 6. Accepting a drop
 
 - **What's accepted:** `QMimeData::hasUrls()` with local files. A remote URL (`http`, `s3`) is
-  accepted when one of the asset sources ([ASSET_SOURCES.md](ASSET_SOURCES.md)) handles it.
+  accepted when one of the asset sources ([ASSET_SOURCES.md](../in-progress/ASSET_SOURCES.md)) handles it.
 - **The action:** `event->setDropAction(Qt::CopyAction)` and `accept()`, whatever the source
   offered. A `MoveAction` from Explorer would delete the dragged file.
 - **The path:** written relative to the edit target's layer when that layer is saved and the file
   is on the same volume, as the Composition section's + does. Otherwise absolute.
 - **The Outliner** uses `InternalMove` today (`outliner_view_panel.cpp:101`), so external drops
   are refused. It moves to `DragDrop`, and its `dropEvent` tells its own rows (a move,
-  [OUTLINER_REPARENT.md](../done/OUTLINER_REPARENT.md)) from files (this plan). Its existing drop note
+  [OUTLINER_REPARENT.md](OUTLINER_REPARENT.md)) from files (this plan). Its existing drop note
   (`m_dropNote`) says what a file drop will do.
 - **The Layer Editor's tree** refuses everything but a reorder (`layer_editor_view_panel.cpp:145`).
   It accepts files too.
@@ -191,9 +191,9 @@ step.
 | Phase | Work | Tests |
 |---|---|---|
 | **1. Viewport and Outliner, USD files** | §3 and §6 for `.usd*`: the viewport's drag events (§3.4, checked first), `pickPoint`, the overlay; the Outliner's `DragDrop`; reference and Shift for payload; names, undo, selection | Drops onto a row, between rows, onto empty space; the viewport's parent and position on a hit, on a miss, at the horizon; Shift; a refused target; undo |
-| **2. Other formats** | Non-USD files through `importAsset()` ([MESH_IMPORT.md](MESH_IMPORT.md) phase 2), with the settings' defaults | A `.glb` dropped onto a row converts and references |
+| **2. Other formats** | Non-USD files through `importAsset()` ([MESH_IMPORT.md](../in-progress/MESH_IMPORT.md) phase 2), with the settings' defaults | A `.glb` dropped onto a row converts and references |
 | **3. The drop menu** | §5 with §5.1's checks | Each entry; the missing defaultPrim and the clashing type |
-| **4. The other targets** | The Attribute Editor's Composition section and asset fields, the Layer Editor, the tab bar | A sublayer at the indicator's position; an asset field set; a stage opened |
+| **4. The other targets** | The Attribute Editor's Composition section and asset fields, the Layer Editor, the window | A sublayer at the indicator's position; an asset field set; a stage opened |
 
 ### 8.1 What phases 1 and 2 have
 
@@ -237,7 +237,7 @@ direction the next files step along.
 - **The drop note** says what a drop of files will do, not only why one is refused.
 - **The keys** are given to the model by the view's drag events (`setDropModifiers()`), not
   read from the keyboard, so a test gives them.
-- **A drag of rows now says which stage it is of** ([CROSS_STAGE.md](CROSS_STAGE.md) §3):
+- **A drag of rows now says which stage it is of** ([CROSS_STAGE.md](../in-progress/CROSS_STAGE.md) §3):
   `InternalMove` kept another stage's rows out, `DragDrop` doesn't. Rows of another stage
   or another usdcc are refused, with a note to copy and paste, until that plan's phase 3
   copies them.
@@ -251,7 +251,7 @@ events through a `DropHandler` its panel sets, and finds the place
 - **The note and the marker** are the HUD's (`HudInput::dropNote`, `dropMarker`): the note in
   place of the rollover beside the cursor, shown with the HUD's text off too, and a ring
   where the prim will land. A refusal is in another color.
-- **A viewport with no stage** refuses the drop until phase 4 opens the file there.
+- **A viewport with no stage** opens the file (§8.2).
 
 Not built, or not as planned:
 
@@ -262,13 +262,76 @@ Not built, or not as planned:
   tested drop lands on the ground plane.
 - **A real drag from the file manager** hasn't been tried on any of the three systems.
 
+### 8.2 What phases 3 and 4 have
+
+**The drop menu** (§5; `tests/file_drop_test.cpp`, `tests/outliner_drag_test.cpp`). With
+⌥ / Alt held the hover's note is "Choose what to do with "chair.usd" → /World/Chair", and the
+drop opens the menu where the files were let go. `file_drop::choices()` is the menu as data,
+`choose()` does an entry, `populateMenu()` and `showMenu()` are the popup.
+
+- **The prim dropped on** is the Outliner's row, or in a viewport the prim under the cursor.
+  Between rows and on the empty space there is none, and the "to Chair" pair isn't offered.
+- **The first entries name where the new prim goes:** "as child" under the row, "under World"
+  in a viewport, where the parent is the default prim and not the prim under the cursor, and
+  "at the root".
+- **Other formats** get "Import" and "Reference live". Whichever Settings > Import makes the
+  plain drop is the bold one. "Import" converts even where the setting is to reference, and
+  is disabled in a stage that isn't saved, which has no folder to convert into.
+- **USD files and other formats together** get "Reference or import" and "Payload" for the
+  children, and no "Add as sublayer".
+- **"Add reference to Chair"** takes any file a plugin reads, as the Composition section's +
+  does: another format is referenced as it is, and not opened to look for its prims.
+- **"Add as sublayer"** is the root layer's strongest sublayer, as the Layer Editor's + adds
+  one. Several files keep their order. A file in the layer stack already disables the entry.
+- **A clashing type** (§5.1) is told from the prim's strongest opinion on its type. One of
+  the stage's own layers beats any arc, and the tooltip says the prim stays what it is.
+  Where the type comes from another arc the tooltip says only that the stronger arc decides,
+  as the new arc's strength against it isn't worked out.
+- **Several files onto one prim** are one undo step, "Add 3 References to Chair". The entry
+  carries no "(as /First)" and no ⚠ then: the notification names each file that was added
+  by its first prim.
+
+**The Attribute Editor** (`tests/file_drop_targets_test.cpp`). The Composition section takes
+files anywhere on it: a reference on the prim shown, a payload with Shift, through
+`file_drop::addArcs()`. A file field takes one file and writes its path as Browse does,
+relative to the layer where it can be, on the reference's and the payload's file too. Two
+files, or a field that can't be edited, are refused with the reason as a tooltip.
+
+**The Layer Editor.** The tree is `DragDrop` now, and its own rows still only move. Files
+become sublayers through `LayerEditorViewPanel::addLayerFiles()`:
+
+| Dropped | Where the sublayer goes |
+|---|---|
+| On a layer | Its strongest sublayer |
+| Above or below a sublayer | That position in its parent |
+| On the empty space | The root layer's weakest |
+| Above or below the root or the session layer | Refused: there's no list they're in |
+
+Each file is its own undo step, "Add anim.usda", as from the + menu. A file that can't be a
+sublayer (in the stack already, not a layer) is named in a notification, and the others go
+in.
+
+**Opening.** There's no tab bar to drop on: stages switch through the Stages menu. A
+viewport with no stage opens the file, with "Open "chair.usd" as a stage" beside the cursor,
+and so does the main window wherever no panel takes the drop. Both go through
+`openStageFile()`, so a file that is open already comes forward.
+
+`file_drop::acceptFiles()` is what the section, the field and the window share: an event
+filter that answers a drag of files as a copy, shows a refusal as a tooltip, and leaves any
+other drag to the widget.
+
+Not checked:
+
+- **The main window's drop** has no test: the tests build panels, not the application.
+- **The menu's place on screen** and a second drop while it's open.
+
 ## 9. Open questions
 
 1. **Drops onto a viewport of another stage** than the current one: that viewport's stage is the
-   target, and it becomes the current stage ([CURRENT_STAGE.md](../done/CURRENT_STAGE.md)). Recommended.
+   target, and it becomes the current stage ([CURRENT_STAGE.md](CURRENT_STAGE.md)). Recommended.
 2. **Dragging out:** an Outliner row or a Dependencies row dragged into Finder, as a file. Later.
 3. **Dropping between usdcc windows or stages:** a prim dragged from one stage's Outliner into
-   another's. Planned in [CROSS_STAGE.md](CROSS_STAGE.md): a plain drop copies, and the drop menu
+   another's. Planned in [CROSS_STAGE.md](../in-progress/CROSS_STAGE.md): a plain drop copies, and the drop menu
    of §5 offers the reference.
 4. **Scripts:** a `.py` onto the Script Editor opens it, or runs it with ⌥? Later, with the
    Script Editor's own owners.

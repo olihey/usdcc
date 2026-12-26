@@ -14,6 +14,7 @@
 #include "usdcc/usd/asset_settings.h"
 #include "usdcc/usd/close_stage_dialog.h"
 #include "usdcc/usd/current_stage_ui.h"
+#include "usdcc/usd/file_drop.h"
 #include "usdcc/usd/layer_actions.h"
 #include "usdcc/usd/mesh_import_actions.h"
 #include "usdcc/usd/open_stage_options_panel.h"
@@ -257,6 +258,14 @@ void buildFileMenu(AppContext& ctx) {
         }
         stageOpener->open(path);
     });
+    // A file dropped on the window where no panel takes it is opened as a stage, as
+    // File > Open Stage does (docs/done/FILE_DROP.md §2).
+    usdcc::usd::file_drop::WidgetDrop openDrop;
+    openDrop.whyNot = [](const std::vector<std::string>& files, Qt::KeyboardModifiers) {
+        return usdcc::usd::file_drop::whyNotOpen(files);
+    };
+    openDrop.dropped = [](const std::vector<std::string>& files, Qt::KeyboardModifiers) { usdcc::usd::file_drop::openFiles(files); };
+    usdcc::usd::file_drop::acceptFiles(&window, std::move(openDrop));
 
     // File > Save Stage and Save Stage As..., above Close Stage. With one stage open each is
     // a plain action for it; with more, a submenu of the open stages, as Close Stage's, since

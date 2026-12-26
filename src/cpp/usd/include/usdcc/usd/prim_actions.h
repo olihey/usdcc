@@ -91,7 +91,7 @@ QString movePrims(UndoManager& undo, const StageRefPtr& stage, const std::vector
 
 // Inside an undo step: puts `names`, children of `parent` already, before `row` of its other
 // children, in the order given, by writing the whole child order in the edit target. For
-// prims a drop made (docs/in-progress/FILE_DROP.md §2). A `row` of -1 leaves them where they are.
+// prims a drop made (docs/done/FILE_DROP.md §2). A `row` of -1 leaves them where they are.
 bool orderChildren(const PXR_NS::UsdStageRefPtr& stage, const PXR_NS::SdfPath& parent,
                    const std::vector<PXR_NS::TfToken>& names, int row);
 

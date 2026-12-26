@@ -65,7 +65,7 @@ In the prim context menu, after Variants, for a single prim with any arcs:
   "(unloaded)" or "(missing)" when that applies. Nested arcs come after a "via <asset>:" line.
 - Each entry's submenu shows the details as disabled lines, then, for a file, the block every
   menu of an asset path has (Open as Stage, Show USDA, Show Prims, Show in Explorer, Copy Path,
-  Copy Resolved Path, then plugins' commands: [ASSET_PATH_ACTIONS.md](../done/ASSET_PATH_ACTIONS.md)
+  Copy Resolved Path, then plugins' commands: [ASSET_PATH_ACTIONS.md](ASSET_PATH_ACTIONS.md)
   §5.4); Copy Prim Path for an internal reference, an inherit or a specialize.
 - A missing asset says "(missing)" (a menu can't colour one entry), with the reason in the
   entry's tooltip.
@@ -207,7 +207,7 @@ As built (`dependencies.h` in usdcc_usd, `DependenciesViewPanel` in usdcc_usd_ui
 
 A file brought in as a reference often turns out to be heavy, and one brought in as a payload
 sometimes needs to be loaded everywhere. Today that means removing the arc and adding the other
-kind by hand, retyping the file, prim and offset. Dropping a file ([FILE_DROP.md](../in-progress/FILE_DROP.md)
+kind by hand, retyping the file, prim and offset. Dropping a file ([FILE_DROP.md](FILE_DROP.md)
 §4) makes this common: a plain drop references, Shift payloads, and the user may change their
 mind later.
 
