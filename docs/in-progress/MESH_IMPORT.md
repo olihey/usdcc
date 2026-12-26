@@ -10,8 +10,8 @@ how it is asked for. Dropping a file from Finder or Explorer, for any file type 
 one file or several, with their textures, the units/axis correction and Settings > Import;
 `usdcc.usd.import_asset()` does the same from Python; re-import; Draco-compressed glTF and
 Alembic; FBX through usdcc's own plugin with ufbx. Phase 6, 2026-12-25: Copy into the stage,
-which builds the file's prims in the stage itself (§3.1). Not built: the MCP tool (there's no MCP server
-yet). "Checked" below means read in this repository or a dependency's source, "measured" means
+which builds the file's prims in the stage itself (§3.1). Not built: the MCP tool (the MCP server
+only reads so far). "Checked" below means read in this repository or a dependency's source, "measured" means
 tried on macOS arm64 with OpenUSD 26.08 and Adobe's 2026.07 pack.
 
 ## 1. Decisions
@@ -397,7 +397,7 @@ empty, and it needs `folder` only when the stage isn't saved and the file has te
 step, the same code path as the dialog (`UndoManager.import_asset` in the app module). Without
 `parent` it goes where File > Import... would; the options left out come from Settings > Import.
 It converts on the calling thread. An Alembic file is referenced unless `mode` says otherwise.
-*Not built:* the MCP tool `import_asset`, which waits for the MCP server ([MCP.md](../planned/MCP.md) §5.4);
+*Not built:* the MCP tool `import_asset`, which waits for phase 2 of the MCP server ([MCP.md](MCP.md) §8), as it edits;
 it will call this.
 
 ## 11. Phases

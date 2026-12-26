@@ -13,7 +13,7 @@ looked up on one of those days; everything else is expected, and §9 says what w
 - A small extension comes right after the link, not last, and there are more phases (§7).
 - More features: starting usdcc with F5, templates, manifest checking, Problems, a Plugins view,
   Stop (§6.2). Later ones are in §6.3.
-- The part shared with [MCP.md](../planned/MCP.md) is named (§3.4), and the link has a build option (§3.1).
+- The part shared with [MCP.md](../in-progress/MCP.md) is named (§3.4), and the link has a build option (§3.1).
 - Completion needs stubs of our own for `pxr` and PySide6 (§4).
 - Phase 0 changed four things: VS Code must not be pointed into the installed app (§4, §9 #8),
   `pxr` stubs can't be generated with types (§4), the link gets a thread of its own (§3.3), and the
@@ -142,8 +142,8 @@ instead of a result: `busy` (a script is running), `dialog` (the app is showing 
 
 ### 3.4 What MCP shares
 
-[MCP.md](../planned/MCP.md) §4 needs most of what a run over the link needs, and isn't built either. Whichever
-comes first builds it, in `usdcc_scripting_app`, for both:
+[MCP.md](../in-progress/MCP.md) §4 needs most of what a run over the link needs. The link
+came first and built it, in `usdcc_scripting_app`, for both:
 
 - **`ScriptRunner` returning what happened:** output, error, undo steps, time.
 - **`RunCapture`, moved out of the Script Editor** (it's in `script_editor_side_panel.cpp`; *checked*).
@@ -328,7 +328,7 @@ Not designed yet, each on its own:
 - **Packaging a plugin** as a zip, with its requirements checked.
 - **C++ plugins:** CMake presets for the SDK, and starting the app under a C++ debugger.
 - **USD helpers:** insert the selected prim's path, select the path under the cursor, show the stage.
-- **AI setup:** write the MCP client's configuration, once MCP exists.
+- **AI setup:** write the MCP client's configuration ([MCP.md](../in-progress/MCP.md) §6).
 
 ### 6.4 Shipping
 

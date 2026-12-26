@@ -1,10 +1,12 @@
-# MCP Server (plan)
+# MCP Server
 
 An MCP server inside usdcc, so an AI client (Claude Code, Claude Desktop, Cursor, …) can see and
 drive the running app: read its stages, look at the viewport, and edit, with every edit undoable.
 
-**Status:** investigated 2026-11-16. Nothing is built yet. Facts about the code were read in this
-checkout; facts about MCP come from the specification's 2026-07-28 revision (§10).
+**Status:** investigated 2026-11-16. Phase 1 of §8, the server and the reading tools, was built
+2026-12-26: §12 says what is there, what differs from the plan and what wasn't checked. **An AI
+client can look, and can't change anything:** `run_python` and everything else that edits come with
+phase 2. Facts about MCP come from the specification's 2026-07-28 revision (§10).
 
 ## 1. Goal
 
@@ -12,8 +14,8 @@ checkout; facts about MCP come from the specification's 2026-07-28 revision (§1
   picture of the window or a viewport.
 - **Do:** run Python in the app's interpreter, where `pxr` and `usdcc.*` already reach everything a
   script can ([SCRIPTING.md](../done/SCRIPTING.md) §4.1). One call is one undo step, like one Run.
-- **Stay in control:** off until turned on, this machine only, a token, an access level, and every
-  call visible in the Log panel.
+- **Stay in control:** off until turned on, this machine only, an access level, and every call
+  visible in the Log panel. A token may come later (§7).
 - **Also for building usdcc itself.** An agent working on this repository can start the app with a
   test profile and check its change by state and screenshot. Several plans here end with "the
   Windows session was locked, so it wasn't looked at"; a capture through the app doesn't need the
@@ -40,7 +42,8 @@ smaller than it was a year ago:
 - **Deprecated or moved out,** so not built: Logging, Sampling, Roots, HTTP+SSE. Tasks, for long
   jobs, are now an extension.
 - **Older clients** (2025-11-25 and before) open with `initialize`. A server may serve both; a
-  server that doesn't just fails for them, with no fallback.
+  server that doesn't just fails for them, with no fallback. Claude Code 2.1.355 opens with
+  `server/discover`, in the 2026-07-28 form (*measured 2026-12-26*).
 
 There is **no official C++ SDK** (TypeScript, Python, Go, Kotlin, Swift, Java, C#, Ruby, Rust and
 PHP have one). The Python SDK is `mcp` 2.3.0, which needs pydantic, starlette, uvicorn, anyio,
@@ -71,8 +74,10 @@ httpx2, pyjwt, opentelemetry-api, jsonschema, sse-starlette, and pywin32 on Wind
    ([VSCODE.md](../done/VSCODE.md)): `ScriptRunner::execute()` takes the step's name and returns a
    `Result` with the error and the number of undo steps, and `RunCapture` is shared. The last
    expression's value is still missing.
-4. **Python can't yet ask for** a picture, the log's records, the menu's actions, or whether a
-   dialog is open. Four small bindings in `_usdcc_app`.
+4. **Python couldn't ask for** a picture, the log's records, the menu's actions, or whether a
+   dialog is open. *Built in phase 1:* `usdcc.app`'s `window_picture()`, `Viewport.picture()`,
+   `panel_picture()`, `panels()`, `menu_actions()` and `open_dialog()`, and `usdcc.log.records()`
+   (`look_module.cpp`).
 5. **Stopping a script.** There is none ([SCRIPTING.md](../done/SCRIPTING.md) §10), and an AI will write a
    loop that doesn't end. `PyErr_SetInterrupt()` can't be used: the runtime starts Python with
    `install_signal_handlers = 0`. `PyThreadState_SetAsyncExc()` on the main thread's state, from
@@ -88,7 +93,7 @@ httpx2, pyjwt, opentelemetry-api, jsonschema, sse-starlette, and pywin32 on Wind
 ### 5.1 The server is C++, the tools are Python
 
 **`usdcc_mcp`** (new, static, in the exe like the scripting libraries; Qt Network): the endpoint,
-JSON-RPC, the checks of §2, the token, the queue. It is small because of §2: a POST in, a JSON
+JSON-RPC, the checks of §2, the queue. It is small because of §2: a POST in, a JSON
 object out.
 
 **Not the Python SDK,** although it is the official one:
@@ -131,7 +136,9 @@ client ──POST──▶ server thread ──queued──▶ main thread: one 
 
 - **The server has its own thread,** so it still answers while the main thread runs a script:
   `server/discover` and `tools/list` at once, and a second call with "busy: running <name>".
-- **One call at a time.** A call that arrives inside another (a script pumping events) is refused.
+- **One call at a time.** One that arrives while another MCP call runs waits for it, up to 32 of
+  them, as Claude Code sends several reading calls at once. One that arrives inside a running script
+  (a script pumping events) is refused as busy.
 - **A timeout** (`timeout_s`, 60 by default): the reply says the call is still running. It isn't
   killed; closing the connection asks for the interrupt of §4 item 5.
 - **Dialogs.** Queued calls are also delivered while a modal dialog runs its own event loop, where
@@ -177,20 +184,20 @@ after changing something, ask `python_api` before guessing a function.
 
 - **`http://127.0.0.1:47811/mcp`** (the port is a setting). A second usdcc finds it taken and uses
   the next free one.
-- **Each running app writes** `%LOCALAPPDATA%/usdcc_config/mcp/<pid>.json`: port, pid, version, started.
+- **Each running app writes** (phase 4) `%LOCALAPPDATA%/usdcc_config/mcp/<pid>.json`: port, pid, version, started.
   A test profile has its own folder, so test runs and the real app don't find each other.
 - **Both eras.** The 2026-07-28 form, and the older `initialize` opening without a session, which
-  is a few more replies. Which form today's clients send is to be checked (§11 #3).
+  is a few more replies (§11 #3).
 - **Clients that speak HTTP,** such as Claude Code:
 
   ```bash
-  claude mcp add --transport http usdcc http://127.0.0.1:47811/mcp --header "Authorization: Bearer <token>"
+  claude mcp add --transport http usdcc http://127.0.0.1:47811/mcp
   ```
 
 - **Clients that only start a program** (Claude Desktop's local servers are stdio): a small
   console program, **`usdcc-mcp.exe`**, since `usdcc.exe` is a GUI program without standard
   streams. It passes lines between stdin/stdout and the app's endpoint, finds the app through the
-  files above, reads the token itself, and can start usdcc when none runs. It also outlives a
+  files above, and can start usdcc when none runs. It also outlives a
   crash of the app, so the client is told "usdcc isn't running" instead of losing its server.
 
 ## 7. Safety
@@ -204,10 +211,15 @@ can hold text written to steer it. Nothing in the app can rule that out, so:
   setting, for test runs.
 - **Two access levels:** **Read only**, the default (the phase 1 tools), and **Full** (everything).
   Tools are marked read-only or not in `tools/list`, so a client can ask before the others.
-- **Loopback only, and a token.** Another user of the same machine can reach 127.0.0.1, and so can
-  a web page in a browser. So: `Origin` checked, `Content-Type: application/json` required, and a
-  bearer token, made once per profile, with **Copy** and **New Token** in the settings, and
-  **Copy Client Setup** for the line in §6.
+- **Loopback only.** A web page in a browser can reach 127.0.0.1 too. So `Origin` has to be this
+  machine's when there is one, `Host` has to name this machine (a page whose own name was pointed at
+  127.0.0.1 passes every check but this), and `Content-Type: application/json` is required. **Copy
+  Client Setup** in the settings copies the line of §6.
+- **No token, for now** (*decided 2026-12-26*). **So any program on this machine can read what is
+  open in usdcc, one of another user's too;** the setting's description says so. **A token may be
+  added later:** a bearer token, made once per profile, with **Copy** and **New Token** in the
+  settings, and a `--header` in the line of §6. Decide it again before phase 2 offers Full access,
+  where the same program could run Python with the user's rights.
 - **Seen:** every call is a record with the source `mcp` in the Log panel (tool, client name,
   time taken); a mark in the status bar while a client has called in the last minute; a toast
   the first time a client connects in a run.
@@ -217,7 +229,7 @@ can hold text written to steer it. Nothing in the app can rule that out, so:
 
 | Phase | Builds | Exit |
 |---|---|---|
-| **1. Server, reading** | `usdcc_mcp`, both eras, token and `Origin`, the queue, settings and `--mcp`, `usdcc.mcp`, the bindings of §4 item 4, the phase 1 tools | Claude Code describes an open stage and shows its viewport, with the screen locked |
+| **1. Server, reading** *(done, §12)* | `usdcc_mcp`, both eras, `Origin` and `Host`, the queue, settings and `--mcp`, `usdcc.mcp`, the bindings of §4 item 4, the phase 1 tools | Claude Code describes an open stage and shows its viewport, with the screen locked (*not checked locked*) |
 | **2. Editing** | `ScriptRunner` results, `run_python`, undo and redo, access levels, the dialog rule, timeout, the interrupt, the status-bar mark | §1's exit criterion |
 | **3. Menu and plugins** | `list_actions`, `invoke_action`; tools from plugins, shown in View > Side Panels > Plugins | A plugin's tool is called; Mesh > Triangulate runs from a client |
 | **4. stdio bridge** | `usdcc-mcp.exe`, the instance files, starting the app, the deploy | Claude Desktop drives a deployed usdcc |
@@ -234,12 +246,12 @@ change notices; structured edit tools.
   `src/cpp/mcp_bridge/`. `tools/deploy.py` adds Qt's network DLLs.
 - **Tests,** in `usdcc_python_tests`, posting JSON to the server in the same process:
   - both openings; a header that doesn't match (400, -32020); an unknown method (404); a wrong
-    `Origin` (403); no token (401); GET (405);
+    `Origin` or `Host` (403); GET (405);
   - Read only doesn't list or run `run_python`;
   - `run_python` is one named undo step, and a raising one is a "(failed)" step with its traceback
     in the result;
   - `screenshot` returns a PNG of the offscreen window;
-  - a call during another is refused, and one during a dialog follows §5.2;
+  - calls during another and during a script, and one during a dialog, follow §5.2;
   - a plugin's tool appears, and leaves on reload.
 - **The official conformance suite** against `usdcc --mcp`, and the MCP Inspector by hand.
 - **In the app,** with a test profile: §1's exit criterion from Claude Code.
@@ -254,14 +266,68 @@ change notices; structured edit tools.
 
 ## 11. Open questions
 
-| # | Question | Recommendation |
+| # | Question | Answer |
 |---|---|---|
-| 1 | The server in C++, or the Python SDK in the interpreter? | C++ (§5.1). The stateless revision made it small, and the SDK's packages would sit in the plugins' environment |
-| 2 | Qt's `QHttpServer` (the vcpkg port `qthttpserver`, a new module to build), or HTTP by hand on `QTcpServer`? | By hand: Qt HttpServer is GPL-3.0 only, which the BSD-3-Clause release can't ship ([RELEASE.md](../RELEASE.md) §6). About 200 lines, as only POST with a JSON body is needed; Peers' `PageServer` ([PEERS.md](../done/PEERS.md) §6.1) does the same for GET |
-| 3 | Serve the older `initialize` opening too? | Yes, without sessions. First check with the Inspector what Claude Code and Claude Desktop send today; drop it if both are on 2026-07-28 |
-| 4 | A token on loopback, or none for ease? | A token. Other users and web pages can reach loopback |
-| 5 | The access level when first turned on | Read only. Full is chosen by the user, or by `--mcp=full` |
-| 6 | `run_python`'s variables | Fresh for each call; `keep_variables` uses a namespace of the server's own, not the Script Editor's |
-| 7 | Structured edit tools (`set_attribute`, …)? | Not at first (§5.4) |
-| 8 | Built in, or a plugin? | Built in. The queue, the access level and the status bar belong to the app, and a plugin shouldn't be able to open this door |
-| 9 | The default port | 47811 here is a placeholder; any fixed number not in common use |
+| 1 | The server in C++, or the Python SDK in the interpreter? | C++ (§5.1). The stateless revision made it small, and the SDK's packages would sit in the plugins' environment. *Built so* |
+| 2 | Qt's `QHttpServer` (the vcpkg port `qthttpserver`, a new module to build), or HTTP by hand on `QTcpServer`? | By hand: Qt HttpServer is GPL-3.0 only, which the BSD-3-Clause release can't ship ([RELEASE.md](../RELEASE.md) §6). *Built so* |
+| 3 | Serve the older `initialize` opening too? | Yes, without sessions: 2025-11-25 and 2025-06-18. Claude Code no longer needs it; Cursor and others weren't checked. Drop it once nobody does. *The recommendation, not confirmed by the user* |
+| 4 | A token on loopback, or none for ease? | **None for now** (*decided 2026-12-26*), maybe later (§7) |
+| 5 | The access level when first turned on | Read only, the only one in phase 1. *The recommendation, not confirmed by the user* |
+| 6 | `run_python`'s variables | Open, for phase 2. Recommended: fresh for each call; `keep_variables` uses a namespace of the server's own, not the Script Editor's |
+| 7 | Structured edit tools (`set_attribute`, …)? | Open, for phase 2. Recommended: not at first (§5.4) |
+| 8 | Built in, or a plugin? | Built in. The queue, the access level and the status bar belong to the app, and a plugin shouldn't be able to open this door. A studio can leave it out of its build (`USDCC_BUILD_MCP`) |
+| 9 | The default port | 47811, a setting. macOS's `/etc/services` has nobody there, and Viewport Broadcast has 47810. It is inside Linux's range for outgoing connections, so it can be taken there by chance; then the next one is used. *The recommendation, not confirmed by the user* |
+
+## 12. Phase 1 as built
+
+**Turning it on:** Edit > Settings > AI > **Let AI clients connect**, or `usdcc --mcp` for one run.
+Then **Copy Client Setup**, and the line it copies in a terminal, once.
+
+| Piece | Where | Notes |
+|---|---|---|
+| HTTP | `src/cpp/mcp/src/http_server.h` | One request per connection, then it's closed. Limits: 16 KB of headers, 4 MB of body, 10 s to send it, 64 connections waiting. Tries 16 ports from the setting's |
+| The protocol | `protocol.h` | Request in, reply out, with no state and no sockets. Both openings |
+| Calling Python | `python_tools.h` | The list of tools is kept as text for the server's thread, and told again when it changes |
+| The server | `usdcc/mcp/mcp_server.h` | Its own thread for the above; calls are queued to the main one. A call whose client has gone by the time it would run is dropped |
+| Settings and `--mcp` | `usdcc/mcp/mcp_service.h` | `Mcp/enabled`, `Mcp/port`, and Copy Client Setup, whose line says where it listens. Turning it on or off applies at once |
+| Tools | `src/python/usdcc/mcp.py`, `_mcp_tools.py` | `usdcc.mcp.tool`, `Image`, `ToolError` (a message for the model without a traceback), `tools()`, `remove_tool()`; the seven tools of phase 1 |
+| Left out of a build | `USDCC_BUILD_MCP`, on by default | [BUILD_OPTIONS.md](BUILD_OPTIONS.md): no server, no Settings > AI, no `--mcp`. `usdcc.mcp` can still be imported, so a plugin with tools loads |
+| Tests | `tests/mcp_server_test.cpp` | Over real HTTP, in `usdcc_python_tests` |
+
+**What differs from the plan:**
+
+- **No token,** and `Host` is checked as well as `Origin` (§7).
+- **Calls wait for each other** instead of being refused (§5.2).
+- **Only tools marked `read_only` are offered,** wherever they come from: another is neither listed nor
+  run. `--mcp=full` is refused with an error in the log, and `--mcp` doesn't beat a studio that has
+  locked the setting off ([STUDIO_CONFIG.md](../done/STUDIO_CONFIG.md)).
+- **A plugin's tools already work,** and go when it is reloaded. Showing them in View > Side Panels >
+  Plugins is still phase 3, as are the tools over `menu_actions()`.
+- **Every open stage has an id,** which each tool takes as `stage`.
+- **Answers are JSON as text,** without `structuredContent` and an output schema.
+- **An error in the arguments is a result with `isError`,** which the specification asks for so that the
+  model can correct itself.
+
+**Not there yet,** and listed under later phases: the timeout, the interrupt and the status-bar mark
+(2), the files that say which apps run (4).
+
+**Checked in the app** (macOS arm64, 2026-12-26, a test profile, Claude Code 2.1.355):
+
+- **The exit criterion, but for the locked screen:** asked to, Claude Code described
+  `cube_and_sphere.usda`, took the viewport's picture and said what was in it.
+- **With the app's window on another Space, behind a full-screen app:** the pictures of the viewport
+  and of the whole window are complete, and a color changed by a script after that is in the next
+  picture. Phase 2 needs just that.
+- **A second usdcc** gets port 47812, and each answers for its own stages.
+- **`--mcp=full`** is refused in the log, and the app quits cleanly while the server runs.
+
+**Not checked:**
+
+- **A locked screen.** A viewport whose window isn't exposed doesn't draw: its picture is its last
+  frame, and `finished` in `screenshot`'s answer says whether the renderer was done. In a picture of
+  the window such a viewport is left black (`captureWindowPreview()`).
+- **The official conformance suite and the MCP Inspector:** both need Node.js, which that machine
+  doesn't have.
+- **Windows and Linux,** and any client but Claude Code.
+- **A build with `USDCC_BUILD_MCP=OFF`** was only compiled, the app's own sources, not linked or
+  started. CI builds one after a merge.

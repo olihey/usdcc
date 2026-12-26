@@ -99,6 +99,8 @@ void bindPrimvarVisualizers(pybind11::module_& m);
 void removeScriptedPrimvarVisualizers();
 // usdcc.peers (peers_module.cpp).
 void bindPeers(pybind11::module_& m);
+// Pictures, the menu, an open dialog and the log (look_module.cpp).
+void bindLook(pybind11::module_& m);
 void endPeersConnections();
 void removeScriptedPrimvarViews();
 #endif
@@ -689,6 +691,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
     bindPrimvarViews(m);
     bindPrimvarVisualizers(m);
     bindPeers(m);
+    bindLook(m);
     m.def(
         "open_view_panel",
         [](const std::string& id, long cacheId) -> py::object {

@@ -105,7 +105,7 @@ was built with.
 | Packs | `USDCC_BUILD_PACKS` | In the app (`app_packs.cpp`) | On | Nothing should be downloaded into a studio's seats, or it copies packs there itself. A pack that is in the store is still loaded ([USD_PLUGINS.md](USD_PLUGINS.md) §10) | Done: sources and `#if USDCC_FEATURE_PACKS` in the app's startup steps (`src/cpp/app/src/app_setup.h`) and `app_updates.cpp` |
 | Peers | `USDCC_BUILD_PEERS` | A library (`usdcc_peers`), linked by `usdcc_usd`, `usdcc_ui`, `usdcc_app` and `usdcc_node` (*checked*) | On | A build that never opens a connection | **Large:** the shared stage, rendering with peers, the render queue and the Peers panel all build on it. Its own plan when it's wanted |
 | Editor link | `USDCC_BUILD_EDITOR_LINK` | In a library (`usdcc_scripting_app`) | On | Other programs running scripts in the app ([VSCODE.md](../done/VSCODE.md)) | Done with its first phase |
-| MCP | to come with it | | | | Has an option from its first phase |
+| MCP server | `USDCC_BUILD_MCP` | A library (`usdcc_mcp`), linked by the app | On | Other programs on the machine looking at what is open ([MCP.md](MCP.md)) | Done with its first phase |
 
 Not candidates: Python scripting and the plugin SDK. Plugins, settings and much of the UI rely on
 them.
