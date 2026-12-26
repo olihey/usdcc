@@ -39,7 +39,7 @@ release changed.
 - **Several stages open at once**, each with its own viewports and panels.
 - **[Layer Editor](docs/done/LAYER_EDITOR.md):** add, reorder, mute and save layers, and pick the
   layer your edits go to.
-- **[Composition arcs](docs/in-progress/COMPOSITION_ARCS.md):** see and edit a prim's references,
+- **[Composition arcs](docs/done/COMPOSITION_ARCS.md):** see and edit a prim's references,
   payloads, inherits and specializes, open a referenced file as a stage, and list every asset
   a stage uses.
 - **[Variants](docs/done/VARIANT_EDITOR.md):** create variant sets, and edit into a variant with

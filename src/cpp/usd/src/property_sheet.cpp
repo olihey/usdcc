@@ -9,8 +9,12 @@
 #include "usdcc/assets/no_wait.h"
 #include "usdcc/usd/asset_answers.h"
 #include "usdcc/usd/add_shade_input_dialog.h"
+#include "usdcc/usd/arc_convert.h"
 #include "usdcc/usd/anim_edit.h"
 #include "usdcc/usd/composition_arcs.h"
+#include "usdcc/usd/file_drop.h"
+#include "usdcc/usd/flatten_actions.h"
+#include "usdcc/usd/prim_drop.h"
 #include "usdcc/usd/applied_schemas.h"
 #include "usdcc/usd/apply_schema_ui.h"
 #include "usdcc/usd/mesh_import.h"
@@ -1102,6 +1106,52 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
     const SdfPath path = prim.GetPath();
     const SdfLayerHandle editTarget = m_stage->usdStage()->GetEditTarget().GetLayer();
 
+    // A file dropped on the section is an arc on this prim (docs/done/FILE_DROP.md §2): a
+    // reference, a payload with Shift. A file field inside it takes its own drops.
+    file_drop::WidgetDrop arcDrop;
+    arcDrop.whyNot = [this, path](const std::vector<std::string>& files, Qt::KeyboardModifiers) {
+        return file_drop::whyNotAddArcs(m_stage, path, files);
+    };
+    arcDrop.dropped = [this, path](const std::vector<std::string>& files, Qt::KeyboardModifiers modifiers) {
+        const bool payload = modifiers.testFlag(Qt::ShiftModifier);
+        // Queued: adding rebuilds this panel, the section dropped on included.
+        QMetaObject::invokeMethod(
+            this,
+            [this, path, files, payload]() {
+                if (!m_stage || !m_undoManager) return;
+                QStringList notes;
+                file_drop::addArcs(*m_undoManager, m_stage, path, files, payload, &notes);
+                if (!notes.isEmpty()) USDCC_LOG_WARNING("usdcc.stage", "{}", notes.join(QLatin1Char('\n')).toStdString());
+            },
+            Qt::QueuedConnection);
+    };
+    file_drop::acceptFiles(section, std::move(arcDrop));
+    // A prim of another stage dropped on it is a reference to that prim, on the prim shown
+    // (docs/in-progress/CROSS_STAGE.md §6.2). This stage's own rows aren't taken.
+    file_drop::MimeDrop primDrop;
+    const auto primsOf = [this](const QMimeData* mime) {
+        prim_drop::Source source = prim_drop::sourceOf(mime, m_stageManager);
+        if (!m_stage || !source.usd || source.usd == m_stage->usdStage()) source.paths.clear();
+        return source;
+    };
+    primDrop.takes = [primsOf](const QMimeData* mime) { return !primsOf(mime).paths.empty(); };
+    primDrop.whyNot = [this, path, primsOf](const QMimeData* mime, Qt::KeyboardModifiers) {
+        return prim_drop::plan(primsOf(mime), m_stage, {}, prim_drop::Kind::ReferenceOnto, prim_copy::Place::World, path).refusal;
+    };
+    primDrop.dropped = [this, path, primsOf](const QMimeData* mime, Qt::KeyboardModifiers) {
+        const prim_drop::Source source = primsOf(mime);
+        // Queued: adding rebuilds this panel, the section dropped on included.
+        QMetaObject::invokeMethod(
+            this,
+            [this, path, source]() {
+                if (!m_stage || !m_undoManager || !m_stageManager) return;
+                prim_drop::dropInteractively(*m_stageManager, *m_undoManager, source, m_stage, {}, prim_drop::Kind::ReferenceOnto,
+                                             prim_copy::Place::World, path, this);
+            },
+            Qt::QueuedConnection);
+    };
+    file_drop::acceptDrops(section, std::move(primDrop));
+
     if (editablePrim) {
         QToolButton* add = properties::iconButton(QStringLiteral(":/usdcc/theme/plus.png"), tr("Add a composition arc"));
         add->setPopupMode(QToolButton::InstantPopup);
@@ -1158,6 +1208,12 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
                         Qt::QueuedConnection);
                 });
             }
+            // Reference and payload each become the other (docs/done/COMPOSITION_ARCS.md §9):
+            // greyed out, with why, for an arc another layer writes.
+            arc_convert::addEntry(menu, this, m_undoManager.get(), m_stage, path, arc, this);
+            // A file's reference or payload replaced by what it brings in
+            // (docs/in-progress/COPY_AND_FLATTEN.md §5.1).
+            flatten_actions::addMakeLocalEntry(menu, this, m_undoManager.get(), m_stage, path, arc, this);
             if (!file) return;
             if (!arc.missing && !arc.resolving) {
                 const mesh_import::Provenance from = mesh_import::provenanceOf(arc.resolvedPath);

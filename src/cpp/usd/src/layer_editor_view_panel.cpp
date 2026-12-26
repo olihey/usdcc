@@ -1,8 +1,10 @@
 #include "usdcc/usd/layer_editor_view_panel.h"
+#include "usdcc/core/log.h"
 #include "usdcc/core/qt_text.h"
 #include "usdcc/usd/asset_answers.h"
 #include "usdcc/usd/asset_path_menu.h"
 #include "usdcc/usd/asset_settings.h"
+#include "usdcc/usd/file_drop.h"
 
 #include "usdcc/ui/app_settings.h"
 #include "usdcc/ui/file_manager.h"
@@ -147,21 +149,57 @@ private:
 };
 
 // A drop above or below a sibling reorders the sublayers (through
-// `onMove`); every other drop is refused. The tree itself never moves an
-// item: the edit's change notice rebuilds it.
+// `onMove`), and dropped files become sublayers where the indicator is
+// (through `onFiles`, docs/done/FILE_DROP.md §2); every other drop is refused.
+// The tree itself never moves an item: the edit's change notice rebuilds it.
 class LayerTree : public QTreeWidget {
 public:
     using QTreeWidget::QTreeWidget;
     std::function<void(QTreeWidgetItem* dragged, int index)> onMove;
+    // `parent` is the layer's item the files go under, null for the root layer; `index`
+    // their place among its sublayers, -1 for after them.
+    std::function<void(const std::vector<std::string>& files, QTreeWidgetItem* parent, int index)> onFiles;
 
 protected:
+    // Files beside its own rows, which the view asks the model about before it shows an
+    // indicator.
+    QStringList mimeTypes() const override { return QTreeWidget::mimeTypes() << QStringLiteral("text/uri-list"); }
+    Qt::DropActions supportedDropActions() const override { return Qt::MoveAction | Qt::CopyAction; }
+
+    void dragEnterEvent(QDragEnterEvent* event) override {
+        QTreeWidget::dragEnterEvent(event);
+        acceptFiles(event);
+    }
+    void dragMoveEvent(QDragMoveEvent* event) override {
+        QTreeWidget::dragMoveEvent(event);
+        acceptFiles(event);
+        // Where the files can't be sublayers the cursor says so.
+        if (event->source() == this || file_drop::droppedFiles(event->mimeData()).empty()) return;
+        QTreeWidgetItem* under = nullptr;
+        int index = -1;
+        if (!placeFor(itemAt(event->position().toPoint()), dropIndicatorPosition(), &under, &index)) event->ignore();
+    }
+
     void dropEvent(QDropEvent* event) override {
         QTreeWidgetItem* dragged = currentItem();
         QTreeWidgetItem* target = itemAt(event->position().toPoint());
         const DropIndicatorPosition position = dropIndicatorPosition();
+        const std::vector<std::string> files = file_drop::droppedFiles(event->mimeData());
+        const bool own = event->source() == this;
         event->ignore();
         setState(NoState);  // ends the drag without QTreeWidget's own move
         viewport()->update();
+        if (!files.empty() && !own) {
+            QTreeWidgetItem* under = nullptr;
+            int index = -1;
+            if (!placeFor(target, position, &under, &index)) return;
+            event->setDropAction(Qt::CopyAction);
+            event->accept();
+            if (onFiles) onFiles(files, under, index);
+            return;
+        }
+        // Rows of another tree aren't this stage's layers.
+        if (!own) return;
         if (!dragged || !target || target == dragged || !dragged->parent() || target->parent() != dragged->parent() ||
             (position != AboveItem && position != BelowItem)) {
             return;
@@ -170,6 +208,30 @@ protected:
         int to = parent->indexOfChild(target) + (position == BelowItem ? 1 : 0);
         if (to > parent->indexOfChild(dragged)) --to;
         if (onMove) onMove(dragged, to);
+    }
+
+private:
+    // Where dropped files go. On a layer: its strongest sublayer, as + adds one. Between
+    // two sublayers: there. Below everything: the root layer's weakest, `under` null.
+    // False beside the root or the session layer, which have no place among sublayers.
+    static bool placeFor(QTreeWidgetItem* target, DropIndicatorPosition position, QTreeWidgetItem** under, int* index) {
+        if (!target) return true;
+        if (position == OnItem) {
+            *under = target;
+            *index = 0;
+            return true;
+        }
+        if (!target->parent() || (position != AboveItem && position != BelowItem)) return false;
+        *under = target->parent();
+        *index = (*under)->indexOfChild(target) + (position == BelowItem ? 1 : 0);
+        return true;
+    }
+
+    // A drag of files is a copy, whatever it offers: a move would delete the file dragged.
+    static void acceptFiles(QDragMoveEvent* event) {
+        if (file_drop::droppedFiles(event->mimeData()).empty()) return;
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
     }
 };
 }  // namespace
@@ -227,8 +289,18 @@ LayerEditorViewPanel::LayerEditorViewPanel(StageManager* stageManager, StageRefP
             this, [this, identifier, index]() { layer_actions::moveLayer(*m_undoManager, currentStage(), identifier, index); },
             Qt::QueuedConnection);
     };
+    // Not named `parent`, as the constructor's parameter is.
+    tree->onFiles = [this](const std::vector<std::string>& files, QTreeWidgetItem* under, int index) {
+        const std::string parentId = under ? under->data(Name, kIdentifierRole).toString().toStdString() : std::string();
+        // Queued: the change notice rebuilds this tree, from inside its drop.
+        QMetaObject::invokeMethod(
+            this, [this, files, parentId, index]() { addLayerFiles(files, parentId, index); }, Qt::QueuedConnection);
+    };
     m_tree = tree;
-    m_tree->setDragDropMode(QAbstractItemView::InternalMove);
+    // DragDrop and not InternalMove, which refuses a drag from outside: the tree's own rows
+    // still only move.
+    m_tree->setDragDropMode(QAbstractItemView::DragDrop);
+    m_tree->setDefaultDropAction(Qt::MoveAction);
     m_tree->setDragEnabled(true);
     m_tree->setColumnCount(ColumnCount);
     m_tree->setHeaderLabels({tr("Layer"), tr("Target"), tr("Mute")});
@@ -709,6 +781,33 @@ std::string LayerEditorViewPanel::addLayer(AddKind kind, const std::string& pare
         currentStage()->setEditTargetLayer(PXR_NS::SdfLayer::Find(added));
     }
     m_selectAfterRefresh = added;
+    return added;
+}
+
+int LayerEditorViewPanel::addLayerFiles(const std::vector<std::string>& files, const std::string& parent, int index) {
+    const StageRefPtr stage = currentStage();
+    if (!stage || !m_undoManager) return 0;
+    const std::string parentId = parent.empty() ? stage->usdStage()->GetRootLayer()->GetIdentifier() : parent;
+    const PXR_NS::SdfLayerHandle parentLayer = PXR_NS::SdfLayer::Find(parentId);
+    int at = index < 0 && parentLayer ? static_cast<int>(parentLayer->GetNumSubLayerPaths()) : std::max(index, 0);
+    QStringList errors;
+    int added = 0;
+    for (const std::string& file : files) {
+        QString error;
+        const std::string layer = layer_actions::addExistingLayer(*m_undoManager, stage, parentId, file, &error, at);
+        if (layer.empty()) {
+            errors << error;
+            continue;
+        }
+        ++added;
+        ++at;  // the next one after it: the files keep their order
+        m_selectAfterRefresh = layer;
+    }
+    if (!errors.isEmpty()) {
+        const core::ToastRequest toast{.kind = core::ToastKind::Warning,
+                                       .title = (added > 0 ? tr("Some files weren't added") : tr("No sublayer was added")).toStdString()};
+        USDCC_LOG_TOAST_AS(core::LogLevel::Warning, "usdcc.stage", toast, "{}", errors.join(QLatin1Char('\n')).toStdString());
+    }
     return added;
 }
 

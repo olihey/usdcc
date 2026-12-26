@@ -1711,7 +1711,7 @@ void HydraViewportWindow::dragMoved(QDragMoveEvent* event) {
         return;
     }
     m_cursorPos = event->position();
-    // The pick is a draw of its own: not on every event (docs/in-progress/FILE_DROP.md §3.3).
+    // The pick is a draw of its own: not on every event (docs/done/FILE_DROP.md §3.3).
     if (!m_dropPlace || !m_dropPlaceAge.isValid() || m_dropPlaceAge.elapsed() >= 50) {
         m_dropPlace = dropPlaceAt(event->position());
         m_dropPlaceAge.restart();
@@ -1721,9 +1721,14 @@ void HydraViewportWindow::dragMoved(QDragMoveEvent* event) {
     if (m_dropHint.refused) {
         event->ignore();
     } else {
-        // A copy, whatever the source offers: a move would delete the dragged file (§6).
-        event->setDropAction(Qt::CopyAction);
-        event->accept();
+        // A copy, whatever else the source offers: a move would delete the dragged file
+        // (§6). Rows of an Outliner offer only the move, and are taken as that.
+        if (event->possibleActions().testFlag(Qt::CopyAction)) {
+            event->setDropAction(Qt::CopyAction);
+            event->accept();
+        } else {
+            event->acceptProposedAction();
+        }
     }
     // A full frame: the pick drew with the frame's framebuffer bound.
     scheduleFrame();
@@ -1739,8 +1744,12 @@ void HydraViewportWindow::dropped(QDropEvent* event) {
     if (m_dropHandler.hint(event->mimeData(), place, event->modifiers()).refused) {
         event->ignore();
     } else {
-        event->setDropAction(Qt::CopyAction);
-        event->accept();
+        if (event->possibleActions().testFlag(Qt::CopyAction)) {
+            event->setDropAction(Qt::CopyAction);
+            event->accept();
+        } else {
+            event->acceptProposedAction();
+        }
         m_dropHandler.drop(event->mimeData(), place, event->modifiers());
     }
     clearDrop();
@@ -2151,7 +2160,7 @@ bool HydraViewportWindow::event(QEvent* ev) {
         }
     }
     // A drag from outside: a QWindow has no setAcceptDrops(), it answers the events
-    // (docs/in-progress/FILE_DROP.md §3.4). A QDragEnterEvent is a QDragMoveEvent.
+    // (docs/done/FILE_DROP.md §3.4). A QDragEnterEvent is a QDragMoveEvent.
     switch (ev->type()) {
         case QEvent::DragEnter:
         case QEvent::DragMove:

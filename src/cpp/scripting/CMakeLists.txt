@@ -129,6 +129,7 @@ if(USDCC_PYTHON_FOUND)
         include/usdcc/scripting/scripted_render_view_panel.h
         include/usdcc/scripting/scripted_tool.h
         include/usdcc/scripting/scripted_view_panel.h
+        src/look_module.cpp
         src/peers_module.cpp
         src/python_object.h
         src/render_setting_python.cpp

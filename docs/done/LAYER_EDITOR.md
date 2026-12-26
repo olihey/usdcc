@@ -11,14 +11,14 @@ target), and save them.
 - **Edit target:** every edit goes to the stage's edit target, which the app never changes, so
   it's always the root layer. `prim_actions`, the Attribute Editor and the transform tools all
   author through it, and the Attribute Editor's Composition section calls an arc "editable"
-  when it's in the edit target (docs/in-progress/COMPOSITION_ARCS.md §4).
+  when it's in the edit target (docs/done/COMPOSITION_ARCS.md §4).
 - **Undo:** each undo step records the edits to one layer, the edit target when the step
   began, and keeps that layer (`LayerEditCommand`, undo_manager.cpp). So changing the edit
   target later doesn't break undoing older steps. Edits to any *other* layer, such as a parent
   layer's sublayer list, aren't recorded.
 - **Saving:** there is none. Edits live in memory until the app closes, and closing a stage
   never asks about unsaved changes.
-- **Related:** the Dependencies panel (docs/in-progress/COMPOSITION_ARCS.md §7) lists sublayers as files,
+- **Related:** the Dependencies panel (docs/done/COMPOSITION_ARCS.md §7) lists sublayers as files,
   but only reads them.
 
 ## 2. The panel

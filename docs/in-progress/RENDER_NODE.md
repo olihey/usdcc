@@ -576,7 +576,7 @@ Phase 2 is useful on its own: with it, any farm manager renders usdcc's stages. 
 - **A farm manager.** The queue server (§4.4) is for teams without one, and for rendering from
   the app with nothing else set up; its web page (§4.5) shows and controls that queue only.
   Dependencies between jobs, pools, users and roles, licence counting: that's what Deadline and the others do, and phase 2 lets them render usdcc's stages.
-- **Driving a node with commands** beyond rendering. That's [MCP.md](../planned/MCP.md), for a running app.
+- **Driving a node with commands** beyond rendering. That's [MCP.md](MCP.md), for a running app.
 - **Docker images.** Hydra delegates, OpenGL and licences make one image per studio; a studio
   builds its own from the package.
 - **Running the full app without a window** (`--headless` on `usdcc.exe`): §1.

@@ -1,0 +1,70 @@
+#usda 1.0
+(
+    doc = "The usdcc-line-render pack's check renders this (deps/usd-plugins/usdcc-line-render.json): a brick with instanced studs, so implicit surfaces, a point instancer and hidden lines are exercised."
+    defaultPrim = "World"
+    upAxis = "Y"
+)
+
+def Xform "World"
+{
+    def Cube "Brick"
+    {
+        double size = 1
+        double3 xformOp:translate = (0, 0.6, 0)
+        float3 xformOp:scale = (4, 1.2, 2)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def PointInstancer "Studs"
+    {
+        rel prototypes = </World/Studs/Stud>
+        int[] protoIndices = [0, 0, 0, 0, 0, 0, 0, 0]
+        point3f[] positions = [(-1.5, 1.3, -0.5), (-0.5, 1.3, -0.5), (0.5, 1.3, -0.5), (1.5, 1.3, -0.5), (-1.5, 1.3, 0.5), (-0.5, 1.3, 0.5), (0.5, 1.3, 0.5), (1.5, 1.3, 0.5)]
+
+        def Cylinder "Stud"
+        {
+            double radius = 0.3
+            double height = 0.2
+            uniform token axis = "Y"
+        }
+    }
+
+    def Sphere "Ball"
+    {
+        double radius = 1
+        double3 xformOp:translate = (-2.2, 1, -2.6)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cone "Cone"
+    {
+        double radius = 0.8
+        double height = 2.6
+        uniform token axis = "Y"
+        double3 xformOp:translate = (1.6, 1.3, -2.6)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    # Flat, so nothing but the authored pair draws its middle line.
+    def Mesh "Panel"
+    {
+        uniform token subdivisionScheme = "none"
+        int[] faceVertexCounts = [4, 4]
+        int[] faceVertexIndices = [0, 1, 4, 3, 1, 2, 5, 4]
+        point3f[] points = [(-2, 0.2, 1.01), (0, 0.2, 1.01), (2, 0.2, 1.01), (-2, 1, 1.01), (0, 1, 1.01), (2, 1, 1.01)]
+        int[] primvars:line:forcedEdges = [1, 4] (
+            elementSize = 2
+            interpolation = "constant"
+        )
+    }
+
+    def Camera "Camera"
+    {
+        matrix4d xformOp:transform = ( (0.8574929, 0, -0.5144958, 0), (-0.2059336, 0.9164047, -0.3432227, 0), (0.4714864, 0.4002576, 0.7858107, 0), (5.4, 5.2, 9, 1) )
+        uniform token[] xformOpOrder = ["xformOp:transform"]
+        float focalLength = 38
+        float horizontalAperture = 24
+        float verticalAperture = 18
+        float2 clippingRange = (0.1, 100)
+    }
+}

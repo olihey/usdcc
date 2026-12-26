@@ -1,5 +1,5 @@
 // What runs Python once the app is up: the validation rules in Python files, the editor link,
-// and the startup scripts and --script files.
+// the MCP server, and the startup scripts and --script files.
 
 #include "app_context.h"
 #include "app_setup.h"
@@ -96,6 +96,16 @@ void prepareScripts(AppContext& ctx) {
                 USDCC_LOG_WARNING("usdcc.editor", "Editors can't connect: {}", error.toStdString());
             } }, Qt::SingleShotConnection);
     }
+#endif
+#if USDCC_FEATURE_MCP
+    // AI clients (docs/in-progress/MCP.md §7), before the scripts too. The command line can only
+    // ask for reading: anything else there leaves the server as the settings have it.
+    usdcc::mcp::McpService& mcp = make(ctx.mcp, python);
+    const usdcc::mcp::CommandLineAccess access = usdcc::mcp::accessFromText(commandLine.mcpAccess());
+    if (access == usdcc::mcp::CommandLineAccess::Unknown) {
+        USDCC_LOG_ERROR("usdcc.mcp", "--mcp={} isn't there: AI clients can only read, with --mcp or --mcp=read", commandLine.mcpAccess().toStdString());
+    }
+    QObject::connect(&window, &usdcc::ui::MainWindow::layoutSettled, &window, [&mcp, access]() { mcp.start(access == usdcc::mcp::CommandLineAccess::Read); }, Qt::SingleShotConnection);
 #endif
     QObject::connect(&window, &usdcc::ui::MainWindow::layoutSettled, &window, [&python, &scriptRunner, &ruleFiles, loadRules, scripts, runStartup]() {
         if (loadRules) ruleFiles.sync();

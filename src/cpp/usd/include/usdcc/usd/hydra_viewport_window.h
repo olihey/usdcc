@@ -484,7 +484,7 @@ public:
     // camera, it does nothing (refusedByLock()).
     void snapToAxis(HudItem item);
 
-    // A drag over the viewport (docs/in-progress/FILE_DROP.md §3). The window says where it is in
+    // A drag over the viewport (docs/done/FILE_DROP.md §3). The window says where it is in
     // the scene; what the dragged data means there is the handler's, which the panel sets.
     struct DropPlace {
         std::optional<PXR_NS::GfVec3d> hit;      // the surface under the cursor, in the world

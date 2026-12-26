@@ -27,7 +27,7 @@ import logging
 import sys
 import threading
 import traceback
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     import types
@@ -79,6 +79,16 @@ def post(level: int, category: str, message: str, details: str = "", file: str =
     if _hub is not None:
         _hub.post(level, source, category, message, details, file, line or 0, function, _thread_name(),
                   mode, toast_title or "", toast_kind or "")
+
+
+def records(after: int = 0, level: str = "info", limit: int = 100) -> tuple[list[dict[str, Any]], bool]:
+    """What the log holds, oldest first: the last `limit` records of `level` ("trace", "debug",
+    "info", "warning", "error", "fatal") or above whose "sequence" is over `after`, and whether
+    older ones were left out. Each is a dict: "sequence", "time" (seconds since 1970), "level",
+    "source", "category", "message", "details", "repeated". Needs the running app."""
+    import _usdcc_app
+
+    return _usdcc_app.log_records(int(after), level, int(limit))
 
 
 def log_exception(exc_type: type[BaseException] | None, exc_value: BaseException | None, exc_traceback: types.TracebackType | None, category: str = "python.exception", source: str = SOURCE) -> None:

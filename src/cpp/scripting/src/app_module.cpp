@@ -99,6 +99,8 @@ void bindPrimvarVisualizers(pybind11::module_& m);
 void removeScriptedPrimvarVisualizers();
 // usdcc.peers (peers_module.cpp).
 void bindPeers(pybind11::module_& m);
+// Pictures, the menu, an open dialog and the log (look_module.cpp).
+void bindLook(pybind11::module_& m);
 void endPeersConnections();
 void removeScriptedPrimvarViews();
 #endif
@@ -496,12 +498,20 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
     m.def(
         "package_stage",
         [](long cacheId, const std::string& destination, const std::string& layout, bool nameItStage, bool hideOriginalPaths,
-           bool stopOnMissing, const std::string& packageRoot, bool overwrite, const std::string& container) {
+           bool stopOnMissing, const std::string& packageRoot, bool overwrite, const std::string& container,
+           const std::string& content) {
             usdcc::usd::PackageOptions options;
             if (container == "usdz") {
                 options.container = usdcc::usd::PackageOptions::Container::Usdz;
+            } else if (container == "zip") {
+                options.container = usdcc::usd::PackageOptions::Container::Zip;
             } else if (container != "folder") {
-                throw py::value_error("container is 'folder' or 'usdz', not '" + container + "'");
+                throw py::value_error("container is 'folder', 'zip' or 'usdz', not '" + container + "'");
+            }
+            if (content == "flattened") {
+                options.content = usdcc::usd::PackageOptions::Content::Flattened;
+            } else if (content != "as_authored") {
+                throw py::value_error("content is 'as_authored' or 'flattened', not '" + content + "'");
             }
             if (layout == "project") {
                 options.layout = usdcc::usd::PackageOptions::Layout::KeepProject;
@@ -536,7 +546,8 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
         },
         py::arg("cache_id"), py::arg("destination"), py::arg("layout") = std::string("stage_on_top"),
         py::arg("name_it_stage") = false, py::arg("hide_original_paths") = false, py::arg("stop_on_missing") = false,
-        py::arg("package_root") = std::string(), py::arg("overwrite") = false, py::arg("container") = std::string("folder"));
+        py::arg("package_root") = std::string(), py::arg("overwrite") = false, py::arg("container") = std::string("folder"),
+        py::arg("content") = std::string("as_authored"));
 
     m.def("is_available", []() { return s_context != nullptr; });
     m.def("version", []() { return std::string(usdcc::core::version()); }, "usdcc's version (docs/RELEASE.md).");
@@ -680,6 +691,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
     bindPrimvarViews(m);
     bindPrimvarVisualizers(m);
     bindPeers(m);
+    bindLook(m);
     m.def(
         "open_view_panel",
         [](const std::string& id, long cacheId) -> py::object {

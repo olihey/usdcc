@@ -5,6 +5,9 @@
 #include "command_line.h"
 #include "usdcc/app/startup.h"
 
+#if USDCC_FEATURE_MCP
+#include "usdcc/mcp/mcp_service.h"
+#endif
 #include "usdcc/scripting/session_controller.h"
 #include "usdcc/ui/navigation.h"
 #include "usdcc/ui/settings.h"
@@ -40,6 +43,10 @@ void defineAppSettings(QApplication& app) {
     usd::defineMaterialPreviewSettings();
     // Settings > Navigation: the mouse scheme every view goes by (docs/done/NAVIGATION.md).
     ui::defineNavigationSettings();
+#if USDCC_FEATURE_MCP
+    // Settings > AI (docs/in-progress/MCP.md §7).
+    mcp::McpService::defineSettings();
+#endif
 }
 
 void loadPlugins(AppContext& ctx) {
