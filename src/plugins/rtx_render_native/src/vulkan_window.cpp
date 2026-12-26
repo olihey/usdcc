@@ -23,7 +23,7 @@
 #include <vector>
 
 #include "cuda_driver.h"
-#include "shaders/present_comp_spv.h"
+#include "../shaders/present_comp_spv.h"
 #include "usdcc/usd/linear_exr.h"
 
 namespace usdcc::rtx {

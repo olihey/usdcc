@@ -65,7 +65,7 @@ Checked 2026-12-15.
   deleted (`400 pinned`). No call removes a revision, and "what's kept"
   ([ASSET_SERVER.md](../in-progress/ASSET_SERVER.md) §6) isn't built.
 - **usdcc, the protocol:**
-  [assetserver_protocol.cpp](../../src/plugins/assetserver/assetserver_protocol.cpp). `call()` has
+  [assetserver_protocol.cpp](../../src/plugins/assetserver/src/assetserver_protocol.cpp). `call()` has
   `move_label` and `remove_label`; `revisions()` reads each revision's `labels` and not the map;
   `rights()` reads the library's rights from `GET /api/v1`.
 - **usdcc, a label on several revisions is read already:** a `Revision` has a list of labels,

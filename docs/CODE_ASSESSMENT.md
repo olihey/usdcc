@@ -130,7 +130,7 @@ dialog (`validation_view_panel.cpp:648`) against about 40 `exec()`.
 | Fullscreen-triangle shader | 2 | `selection_overlay.cpp:45-50`, `viewport_overlay_renderer.cpp:63-70` |
 | Python bridge, cache id, `"[value]"` state | 2–3 each | `scripted_view_panel.cpp:26,28,138-166`, `scripted_tool.cpp:24`, `scripted_primvar_view.cpp:86-112`, `app_module.cpp:198` |
 | Key-file creation | 2 | `peers/src/identity.cpp:122-140`, `node/serve_support.cpp:42-62` |
-| Resolver URL parsing, `Endpoint`, host check, `Stack`, `Entry` from headers, `_CreateIdentifier` | 3 each | `plugins/http/http_protocol.cpp:36-195`, `plugins/webdav/webdav_protocol.cpp:271-390`, `plugins/s3/s3_protocol.cpp:573-734`. They differ: http doesn't check the port is numeric and allows `?` |
+| Resolver URL parsing, `Endpoint`, host check, `Stack`, `Entry` from headers, `_CreateIdentifier` | 3 each | `plugins/http/src/http_protocol.cpp:36-195`, `plugins/webdav/src/webdav_protocol.cpp:271-390`, `plugins/s3/src/s3_protocol.cpp:573-734`. They differ: http doesn't check the port is numeric and allows `?` |
 | Dope Sheet / Curve Editor | near copies | `dope_sheet_view_panel.cpp:573-693`, `curve_editor_view_panel.cpp:672-790` |
 | In `main()` | 3–4 each | restart closure (`app/main.cpp:476`, `1382`, `1702`); find-or-open panel (`568`, `631`, `1755`, `1926`); one dialog behind a static `QPointer` (`1254`, `1267`, `1510`) |
 
@@ -208,12 +208,12 @@ http is used only for a server configured with an `http://` URL.
    parts, pre-welcome members and state maps.
 5. **S3 falls back to plain http (checked).** For a server named by address, one failed
    TLS handshake makes every later signed request go over `http://`
-   (`plugins/s3/s3_protocol.cpp:424-433`, `:183`). Anyone on the path can cause that;
+   (`plugins/s3/src/s3_protocol.cpp:424-433`, `:183`). Anyone on the path can cause that;
    payloads are unsigned and a session token goes in clear. Fix: plain http only when
    configured.
 6. **Exceptions that end the app from a worker thread.** No try/catch around:
    - the UV pick grid (checked): every face goes into every cell its bounds cover
-     (`plugins/uv_view/uv_layout.cpp:266-285`); with stacked UVs, 40k faces is about
+     (`plugins/uv_view/src/uv_layout.cpp:266-285`); with stacked UVs, 40k faces is about
      1.6 GB and `bad_alloc` leaves the pool thread (`uv_view.cpp:536`);
    - mesh import (reported): detached threads that also capture `&stageManager` and
      `&undo` (`usd/src/mesh_import_actions.cpp:544-567`, `589-617`);
@@ -234,12 +234,12 @@ http is used only for a server configured with an `http://` URL.
    `peers/src/transfer.cpp:1047` is a default every caller overrides.
 8. **Unchecked server and file input.**
    - `std::stoull` on `Content-Length` and listing sizes after checking only the first
-     character (checked: `plugins/s3/s3_protocol.cpp:394,522`, `webdav_protocol.cpp:82,136`,
+     character (checked: `plugins/s3/src/s3_protocol.cpp:394,522`, `webdav_protocol.cpp:82,136`,
      `http_protocol.cpp:84`). A long number throws `out_of_range` into the resolver;
      `stat` and `listPage` aren't under a try. Fix: `std::from_chars`. Same in
      `assets/src/lookup.cpp:333`.
    - FBX (checked): no `node_depth_limit` or memory limit is set on `ufbx_load_opts`
-     (`plugins/fbx/fbx_reader.cpp:372,408`), and `writeNode` recurses per node, so a
+     (`plugins/fbx/src/fbx_reader.cpp:372,408`), and `writeNode` recurses per node, so a
      small crafted file overflows the stack. Reported: `std::filesystem::path` built
      from UTF-8 strings uses the ANSI code page on Windows (`fbx_reader.cpp:72,346`).
    - Reported: a range-for over `directory_iterator(path, error)` still throws on `++`
@@ -274,10 +274,10 @@ http is used only for a server configured with an `http://` URL.
       `remove_all` (`app/pack_installer.cpp:99-111`).
     - `std::quick_exit` without flushing the log (`app/main.cpp:2013-2015`).
     - Vulkan: an exception after `vkAcquireNextImageKHR` leaves the image acquired
-      (`plugins/rtx_render_native/vulkan_window.cpp:971-1141`); `VkResult` ignored at
+      (`plugins/rtx_render_native/src/vulkan_window.cpp:971-1141`); `VkResult` ignored at
       `:848,850,868`.
     - Jolt: the result of `PhysicsSystem::Update` is dropped, so overflowing contact
-      buffers silently lose contacts (`plugins/physics_jolt/jolt_backend.cpp:196`).
+      buffers silently lose contacts (`plugins/physics_jolt/src/jolt_backend.cpp:196`).
     - Plugin SDK: `Host` is a C++ struct with no size or version field and `api` stays 1
       (`plugin_sdk/include/usdcc/plugin/plugin.h:55-72`); bump it on any change.
     - Unsynchronised cross-thread state: `primvar_views.cpp:228` (a plain `int`
@@ -313,7 +313,7 @@ with the stage and runs on every change, every frame or every paint.
 | 8 | Hidden panels | Dependencies re-walks the stage (with instance proxies) and rebuilds its tree 100 ms after any resync, visible or not (`dependencies_view_panel.cpp:140-156`, `dependencies.cpp:148-162`). Schema Explorer regenerates HTML per selection change, sometimes traversing the stage (`schema_explorer_view_panel.cpp:311`, `747-765`). Primvar tracker: full `primvarInfo` for up to 100 prims after any change, no path filter (`primvar_views.cpp:125-155`) | `scheduleRefresh()` that waits while hidden; filter by changed paths | checked (Dependencies) |
 | 9 | Remote assets: `assets/src/lookup.cpp:35-60` | Each single-file lookup copies its folder's whole listing (`map<string, Entry>`) under a process-wide mutex: N files in a folder is O(N²). No single-flight for listings. Also: `defaultConfig()` copies the whole `Config` per resolve (`context.cpp:193`); `cacheId()` re-hashes per call; `_Resolve`, `_OpenAsset`, `_GetModificationTimestamp`, `_GetAssetInfo` each redo `_Locate` | `shared_ptr<const Listing>`; in-flight map like `DiskCache::ensure` | checked |
 | 10 | Peers transfers: `peers/src/transfer.cpp:69-86`, `812-823`, `857-861` | Hashing, resume re-hashing and per-chunk SHA-256 + write on the GUI thread. A block longer than the 30 s silence timeout drops the member, so resuming a big file can loop | Worker thread; incremental resume hash | reported |
-| 11 | RTX: `plugins/rtx_render_native/stage_bridge.cpp:196-283`, `rtx_engine.cpp:441-453` | Any edit that isn't an `xformOp` flattens, reopens, traverses and exports the stage on the UI thread, then recreates the renderer session. With a selection every frame renders twice | Snapshot on a worker; push attribute edits as transforms are; clean copy only when converged | checked (transform filter) |
+| 11 | RTX: `plugins/rtx_render_native/src/stage_bridge.cpp:196-283`, `rtx_engine.cpp:441-453` | Any edit that isn't an `xformOp` flattens, reopens, traverses and exports the stage on the UI thread, then recreates the renderer session. With a selection every frame renders twice | Snapshot on a worker; push attribute edits as transforms are; clean copy only when converged | checked (transform filter) |
 | 12 | Collaboration: `share/stage_sync.cpp:145-152`, `share/layer_ops.cpp:527-598` | While dragging, every 50 ms non-token values go through a temp `.usdc` file on disk, both ends. After each 3 s quiet period every peer exports the whole layer to text and hashes it | In-memory value encoding; incremental digest | reported |
 | 13 | USDA view: `usda_view.cpp:972-1103`, `1563-1579`, `174-184` | Auto-refresh re-exports the layer (or flattens the layer stack) on the UI thread 500 ms after each burst. Path completion traverses up to 20k prims per keystroke. A multi-GB `.usda` is read whole on the UI thread before the size limit applies | Use the existing conversion worker; cache completion until the next change; read at most the limit | reported |
 | 14 | Playblast: `playblast.cpp:40-48`, `90-100` | Spins `processEvents` with no sleep, reading the full frame back on every poll; PNG encoding on the GUI thread | Wait on `frameRendered`; one grab; encode in the pool | reported |

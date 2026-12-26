@@ -19,7 +19,7 @@ usdcc_add_file_format(usdccFbx
     FORMAT_ID fbx
     EXTENSIONS fbx
     PACKAGE_RESOLVER UsdccFbxPackageResolver
-    SOURCES fbx_file_format.cpp fbx_reader.cpp fbx_reader.h $<TARGET_OBJECTS:usdcc_ufbx>
+    SOURCES src/fbx_file_format.cpp src/fbx_reader.cpp src/fbx_reader.h $<TARGET_OBJECTS:usdcc_ufbx>
     OUTPUT_DIR "${CMAKE_BINARY_DIR}/plugins/fbx")
 target_include_directories(usdccFbx SYSTEM PRIVATE "${_ufbx}")
 # Its licence in the plugin's folder, as Jolt's is in physics_jolt's.

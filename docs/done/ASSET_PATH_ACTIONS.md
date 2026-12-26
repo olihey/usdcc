@@ -215,7 +215,7 @@ std::shared_ptr<Versioning> versioningFor(const std::string& scheme);
 ([ASSET_SERVER.md](../in-progress/ASSET_SERVER.md) §6); per file since 2026-12-14
 ([FILE_REVISIONS.md](FILE_REVISIONS.md)).*
 
-- **Its `Versioning`,** in [assetserver_protocol.cpp](../../src/plugins/assetserver/assetserver_protocol.cpp):
+- **Its `Versioning`,** in [assetserver_protocol.cpp](../../src/plugins/assetserver/src/assetserver_protocol.cpp):
   - **The pin is after the file's name,** as the server reads it: `Crate.usd@12`,
     `Crate.usd@approved`, by `parseFilePin()`. Text only: a file's path is its own key, so
     nothing is learned from the server. A label is a lowercase letter, then letters, digits, `_`

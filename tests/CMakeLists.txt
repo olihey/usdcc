@@ -70,7 +70,7 @@ add_executable(usdcc_tests
     primvar_info_test.cpp
     primvar_visualizers_test.cpp
     curve_normals_example_test.cpp
-    ../src/plugins/curve_normals_example/curve_normals.cpp
+    ../src/plugins/curve_normals_example/src/curve_normals.cpp
     property_categorizer_test.cpp
     renderer_hints_test.cpp
     relationship_targets_test.cpp
@@ -111,7 +111,7 @@ target_link_libraries(usdcc_tests PRIVATE usdcc_tools usdcc_usd usdcc_usd_ui Qt6
 # The version check (docs/done/UPDATES.md §9), which is the app's.
 target_include_directories(usdcc_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/cpp/app/include")
 # The curve normals example plugin's visualizer (docs/done/PRIMVAR_VISUALIZERS.md §8).
-target_include_directories(usdcc_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/plugins/curve_normals_example")
+target_include_directories(usdcc_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/plugins/curve_normals_example/src")
 # usdcc_node (docs/in-progress/RENDER_NODE.md): its arguments, trust and keys, and the program
 # itself.
 target_link_libraries(usdcc_tests PRIVATE usdcc_node_core)
@@ -379,13 +379,13 @@ endif()
 target_sources(usdcc_python_tests PRIVATE rtx_native_stage_test.cpp
     rtx_native_navigation_test.cpp
     rtx_native_panel_test.cpp
-    ../src/plugins/rtx_render_native/stage_bridge.cpp
-    ../src/plugins/rtx_render_native/navigation.cpp
-    ../src/plugins/rtx_render_native/runtime_identity.cpp
-    ../src/plugins/rtx_render_native/rtx_panel.cpp
-    ../src/plugins/rtx_render_native/rtx_final.cpp
+    ../src/plugins/rtx_render_native/src/stage_bridge.cpp
+    ../src/plugins/rtx_render_native/src/navigation.cpp
+    ../src/plugins/rtx_render_native/src/runtime_identity.cpp
+    ../src/plugins/rtx_render_native/src/rtx_panel.cpp
+    ../src/plugins/rtx_render_native/src/rtx_final.cpp
     rtx_native_final_test.cpp)
-target_include_directories(usdcc_python_tests PRIVATE ../src/plugins/rtx_render_native)
+target_include_directories(usdcc_python_tests PRIVATE ../src/plugins/rtx_render_native/src)
 if(TARGET rtx_render_native)
     target_sources(usdcc_python_tests PRIVATE rtx_native_plugin_test.cpp)
     target_compile_definitions(usdcc_python_tests PRIVATE

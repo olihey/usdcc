@@ -42,7 +42,7 @@ login services (OIDC, Keycloak, Entra, AWS's and MinIO's STS) is from their spec
   ([http_client.cpp](../../src/cpp/assets/src/http_client.cpp)). A 401 or 403 is "not allowed":
   nothing is asked again, and nothing retries.
 - **`Credential::expires`** is only set by AWS's own lookup, which reads its temporary keys again
-  300 seconds before they expire ([aws_credentials.cpp](../../src/plugins/s3/aws_credentials.cpp)).
+  300 seconds before they expire ([aws_credentials.cpp](../../src/plugins/s3/src/aws_credentials.cpp)).
   That file also runs a profile's `credential_process`, a command that prints keys as JSON.
 - **A studio config from a URL** is fetched with no login
   ([studio_config.cpp](../../src/cpp/assets/src/studio_config.cpp); STUDIO_CONFIG.md §11). An asset

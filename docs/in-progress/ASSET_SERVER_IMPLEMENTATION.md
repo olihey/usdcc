@@ -144,7 +144,7 @@ what FastAPI gives here:
   answers are XML that `xml.etree` reads. About 500 lines in all, no dependency, and
   asynchronous like the rest.
 - **This repository does it already, in C++:** the `s3://` protocol is HTTP and XML by hand,
-  with libcurl signing ([s3_protocol.cpp](../../src/plugins/s3/s3_protocol.cpp), checked).
+  with libcurl signing ([s3_protocol.cpp](../../src/plugins/s3/src/s3_protocol.cpp), checked).
 - **What it costs:** the trial of the design's §2.2 was made with boto3, so "tried" has to be
   earned again for our own requests. That's exactly what the store's test of PR 1 is, and it's
   the first thing written.

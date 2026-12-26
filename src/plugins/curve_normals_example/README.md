@@ -18,8 +18,8 @@ built-in visualizers.
 
 | File | What it does |
 |---|---|
-| `curve_normals.h`, `curve_normals.cpp` | The visualizer: what it matches, and `buildCurveNormals()`, which makes its lines |
-| `plugin.cpp` | The plugin's entry points: register the visualizer when the plugin loads, remove it at quit |
+| `src/curve_normals.h`, `src/curve_normals.cpp` | The visualizer: what it matches, and `buildCurveNormals()`, which makes its lines |
+| `src/plugin.cpp` | The plugin's entry points: register the visualizer when the plugin loads, remove it at quit |
 | `CMakeLists.txt` | `usdcc_add_plugin()`, inside the app's build or against a deployed app's SDK |
 
 The visualizer is kept out of `plugin.cpp` so that the tests can build it without loading a
