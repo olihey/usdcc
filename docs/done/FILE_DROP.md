@@ -2,7 +2,7 @@
 
 Drag a file from Finder or Explorer onto a viewport, the Outliner, the Attribute Editor, the
 Layer Editor or the window. What happens depends on where it lands, never on a dialog. A USD file
-gets a reference. Any other format goes through the import in [MESH_IMPORT.md](../in-progress/MESH_IMPORT.md)
+gets a reference. Any other format goes through the import in [MESH_IMPORT.md](MESH_IMPORT.md)
 first.
 
 **Status:** planned 2026-11-29, all four phases built: USD files onto the Outliner and a
@@ -72,7 +72,7 @@ default prim if it's inside the variant being edited, otherwise the variant's pr
 - **A miss:** the ground plane through the origin, for the stage's `upAxis`.
 - **Looking at the horizon,** with no hit on the ground plane either: the origin.
 - The position is a `xformOp:translate` on the new prim, in its parent's space. It's authored
-  before the import's units/axis correction op ([MESH_IMPORT.md](../in-progress/MESH_IMPORT.md) §5), so moving
+  before the import's units/axis correction op ([MESH_IMPORT.md](MESH_IMPORT.md) §5), so moving
   the prim later doesn't fight the correction.
 - **Several files at once** land at the same point, each one stepped by the previous one's
   extent along the view's right axis, so they don't overlap.
@@ -119,7 +119,7 @@ does with them and not that each system's drag reaches a native child window (§
 - **Converting a file** to a payload, or back, after the drop: the Composition section's ⋮ menu
   ([COMPOSITION_ARCS.md](COMPOSITION_ARCS.md) §9).
 - **A non-USD file** follows the import's default mode (convert or live,
-  [MESH_IMPORT.md](../in-progress/MESH_IMPORT.md) §3). Shift makes its arc a payload either way.
+  [MESH_IMPORT.md](MESH_IMPORT.md) §3). Shift makes its arc a payload either way.
 
 ## 5. The drop menu (⌥ / Alt)
 
@@ -191,7 +191,7 @@ step.
 | Phase | Work | Tests |
 |---|---|---|
 | **1. Viewport and Outliner, USD files** | §3 and §6 for `.usd*`: the viewport's drag events (§3.4, checked first), `pickPoint`, the overlay; the Outliner's `DragDrop`; reference and Shift for payload; names, undo, selection | Drops onto a row, between rows, onto empty space; the viewport's parent and position on a hit, on a miss, at the horizon; Shift; a refused target; undo |
-| **2. Other formats** | Non-USD files through `importAsset()` ([MESH_IMPORT.md](../in-progress/MESH_IMPORT.md) phase 2), with the settings' defaults | A `.glb` dropped onto a row converts and references |
+| **2. Other formats** | Non-USD files through `importAsset()` ([MESH_IMPORT.md](MESH_IMPORT.md) phase 2), with the settings' defaults | A `.glb` dropped onto a row converts and references |
 | **3. The drop menu** | §5 with §5.1's checks | Each entry; the missing defaultPrim and the clashing type |
 | **4. The other targets** | The Attribute Editor's Composition section and asset fields, the Layer Editor, the window | A sublayer at the indicator's position; an asset field set; a stage opened |
 

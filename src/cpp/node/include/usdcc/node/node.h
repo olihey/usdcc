@@ -41,7 +41,7 @@ int runRenderers(const QCommandLineParser& parser);
 int runServe(const QCommandLineParser& parser);
 // usdcc_node queue [...]: a render queue server, until stopped (§4.4, §4.5).
 int runQueue(const QCommandLineParser& parser);
-// Checks a stage with a validation profile (docs/in-progress/VALIDATION.md §9).
+// Checks a stage with a validation profile (docs/done/VALIDATION.md §9).
 int runValidate(const QCommandLineParser& parser, const usdcc::scripting::PluginManager& plugins,
                 usdcc::scripting::PythonRuntime& python);
 // usdcc_node diff <a> <b> [...]: what is different between two stages

@@ -16,7 +16,7 @@ class PythonRuntime;
 inline constexpr const char* kValidationFoldersKey = "Validation/folders";
 void defineValidationSettings();
 
-// Validation rules in Python files (docs/in-progress/VALIDATION.md §5.2): loads the *.py in its
+// Validation rules in Python files (docs/done/VALIDATION.md §5.2): loads the *.py in its
 // folders with usdcc.validation.sync_files(), and again when one is added, saved or removed, in the
 // app or outside it. Of two rules with one id the last loaded wins, with a warning. Main thread.
 class ValidationRuleFiles {

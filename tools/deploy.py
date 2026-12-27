@@ -139,7 +139,7 @@ PYSIDE_BUILD_ONLY = ["__pycache__", "include", "typesystems", "glue", "lib", "do
 # Built ones, from build/plugins: Jolt Physics, with Jolt's library and licence in its
 # folder (docs/done/PHYSICS.md section 4.1). MIT, so in every artifact. And the protocols of
 # remote assets, http, webdav, s3 and assetserver (docs/in-progress/REMOTE_ASSETS.md section 11): a usd/ folder each,
-# and fbx, the FBX file format with ufbx in it and ufbx's licence (docs/in-progress/MESH_IMPORT.md 8.1),
+# and fbx, the FBX file format with ufbx in it and ufbx's licence (docs/done/MESH_IMPORT.md 8.1),
 # on bin's usdcc_assets, libcurl, zlib and pugixml. Not beside the plugin: OpenUSD loads
 # a plugin's library with plain LoadLibraryW, which doesn't look there.
 SHIPPED_NATIVE_PLUGINS = ["physics_jolt", "http", "webdav", "s3", "assetserver", "fbx", "viewport_broadcast", "uv_view"]

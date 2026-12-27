@@ -61,7 +61,7 @@ These need no work now; the sources use the OpenUSD API for each.
 - Relocates, and namespace editing for rename, reparent and delete
 - Ts splines in the Curve Editor and Dope Sheet ([ANIMATION.md](done/ANIMATION.md))
 - Layer muting and layer offsets ([LAYER_EDITOR.md](done/LAYER_EDITOR.md))
-- UsdValidation, with profiles and fixes ([VALIDATION.md](in-progress/VALIDATION.md))
+- UsdValidation, with profiles and fixes ([VALIDATION.md](done/VALIDATION.md))
 - Array edits and attribute limits in the property editors
 - Payload load and unload, and the instanceable flag
 

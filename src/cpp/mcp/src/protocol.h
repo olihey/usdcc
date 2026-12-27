@@ -11,6 +11,7 @@
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QString>
+#include <QStringList>
 
 #include <optional>
 
@@ -37,6 +38,13 @@ struct Call {
     QJsonObject arguments;
 };
 
+// What a client may use.
+struct Offer {
+    QJsonArray tools;       // as tools/list gives them
+    QStringList withheld;   // tools there are, but not for clients that only read
+    bool full = false;      // Full access: the ones that edit are among `tools`
+};
+
 struct Answer {
     HttpReply reply;           // to send now, unless there is a call
     std::optional<Call> call;
@@ -50,8 +58,9 @@ bool originAllowed(const QByteArray& origin);
 // domain was pointed at 127.0.0.1 has another one here.
 bool hostAllowed(const QByteArray& host);
 
-// `tools` as tools/list gives them: only those a client may call.
-Answer answer(const HttpRequest& request, const QJsonArray& tools);
+Answer answer(const HttpRequest& request, const Offer& offer);
+// What a client that asks for a withheld tool is told.
+QString withheldText(const QString& tool);
 
 // A call's result, {"content": [...], "isError": ...}, as its reply.
 HttpReply resultOf(const Call& call, const QJsonObject& result);

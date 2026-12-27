@@ -273,7 +273,7 @@ void configurePluginUsd(const usdcc::scripting::PluginManager& plugins) {
     // Settings > Assets (docs/in-progress/REMOTE_ASSETS.md §10): which servers a webdav:// path
     // means, before a stage can open one. After the scan, which registers the protocols.
     usdcc::usd::defineAssetSettings();
-    // Settings > Import (docs/in-progress/MESH_IMPORT.md §9).
+    // Settings > Import (docs/done/MESH_IMPORT.md §9).
     usdcc::usd::mesh_import::defineImportSettings();
     // The Material Editor's Cycles and MoonRay nodes, which their packs carry beside their
     // delegates (docs/done/CYCLES_NODES.md §4.1, docs/done/MOONRAY.md §5): with them the profiles,

@@ -69,7 +69,7 @@ void buildFileMenu(AppContext& ctx) {
     const auto pickStage = [&window](const QString& title) {
         usdcc::usd::AssetPickerOptions options;
         options.title = title;
-        // Every format a plugin reads (docs/in-progress/MESH_IMPORT.md §9): a .glb opens as a stage
+        // Every format a plugin reads (docs/done/MESH_IMPORT.md §9): a .glb opens as a stage
         // too.
         options.filters = usdcc::usd::mesh_import::fileFilters();
         options.context = usdcc::usd::stageResolverContext(std::string());
@@ -394,7 +394,7 @@ void buildFileMenu(AppContext& ctx) {
                                  Qt::QueuedConnection);
                          });
                      });
-    // File > Import... (docs/in-progress/MESH_IMPORT.md §9): glTF, OBJ and the rest, into the
+    // File > Import... (docs/done/MESH_IMPORT.md §9): glTF, OBJ and the rest, into the
     // current stage.
     fileMenu->addSeparator();
     QAction* importAction = fileMenu->addAction(QObject::tr("&Import..."));

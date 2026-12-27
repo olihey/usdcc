@@ -109,7 +109,7 @@ function(usdcc_add_asset_protocol target)
 endfunction()
 
 # A usdcc plugin with only a usd/ part holding an OpenUSD file format
-# (docs/in-progress/MESH_IMPORT.md §8.1): FORMAT_TYPE is the SdfFileFormat subclass, read-only, for
+# (docs/done/MESH_IMPORT.md §8.1): FORMAT_TYPE is the SdfFileFormat subclass, read-only, for
 # EXTENSIONS. With PACKAGE_RESOLVER, an ArPackageResolver of that name for the same extensions, so a
 # file's embedded images can be named as <file>[<image>].
 #

@@ -52,7 +52,7 @@ void bindStageManager(py::module_& m) {
     bindPrimvars(m);
     bindAssetPathActions(m);
     // Auto-key (docs/done/ANIMATION.md phase 2): app-wide, off at start.
-    // usdcc/validation.py's rules (docs/in-progress/VALIDATION.md section 5).
+    // usdcc/validation.py's rules (docs/done/VALIDATION.md section 5).
     m.def(
         "validation_set_rule",
         [](const std::string& id, const std::string& registered, const std::string& label, const std::string& doc,

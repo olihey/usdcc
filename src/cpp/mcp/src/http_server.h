@@ -54,6 +54,9 @@ public:
     // Gets each request that came whole; answer() answers it, at once or later.
     std::function<void(const HttpRequest&, const HttpExchangeRef&)> onRequest;
 
+    // Gets one whose client closed the connection before its answer.
+    std::function<void(const HttpExchangeRef&)> onGone;
+
     // On 127.0.0.1 only. The first free port from `port` on, a few tried; 0 is any free one.
     bool listen(quint16 port, QString* error);
     quint16 port() const;
