@@ -107,6 +107,7 @@ add_executable(usdcc_tests
     xform_target_test.cpp
     anim_edit_test.cpp
     anim_paste_test.cpp
+    audio_tracks_test.cpp
 )
 target_link_libraries(usdcc_tests PRIVATE usdcc_tools usdcc_usd usdcc_usd_ui Qt6::Core)
 # The version check (docs/done/UPDATES.md §9), which is the app's.
@@ -303,6 +304,7 @@ add_executable(usdcc_python_tests
     startup_scripts_test.cpp
     validation_python_test.cpp
     stage_diff_python_test.cpp
+    audio_tracks_python_test.cpp
     stage_package_python_test.cpp
     viewport_camera_test.cpp
     viewport_renderer_python_test.cpp
