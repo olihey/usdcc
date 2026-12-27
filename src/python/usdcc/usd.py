@@ -518,3 +518,26 @@ def diff_stages(
         del change["event"]
         changes.append(change)
     return changes
+
+
+def audio_tracks(stage: Usd.Stage | None = None) -> list[dict[str, Any]]:
+    """The sounds of `stage` (default: the current stage) and when each plays
+    (docs/planned/AUDIO.md section 2): one dict per SpatialAudio prim that is active, loaded
+    and names a file, those inside instances once for each instance::
+
+        {"prim": "/World/Music", "path": "./song.mp3", "file": "/shots/song.mp3",
+         "start": 1.0, "end": None, "loops": False, "media_offset": 0.0,
+         "spatial": False, "gain": [1.0]}
+
+    "file" is where "path" resolves to, "" when it doesn't. "start" and "end" are time codes
+    of the stage, with layer offsets applied; an "end" of None is the end of the file.
+    "media_offset" is in seconds. "gain" has one number, or, where it's animated, one for
+    each whole frame of the playback range, which for a stage that isn't open in usdcc is
+    its own range. Any stage, open in the app or not."""
+    stage = _resolve(stage)
+    played = None
+    if EMBEDDED:
+        cache_id = UsdUtils.StageCache.Get().GetId(stage)
+        if cache_id.IsValid() and cache_id.ToLongInt() in stage_manager().stage_cache_ids():
+            played = playback_range(stage)
+    return _native.audio_tracks(stage, played)
