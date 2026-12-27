@@ -4,11 +4,11 @@ How [AUDIO.md](AUDIO.md) gets built: what reading the code added to it, then pha
 requests with their files, rules and tests, then phases 3 to 5 in outline. The design isn't repeated
 here; "the design's §n" is a section of that page.
 
-**Status:** written 2026-12-27. PRs 1 to 8 are built (§3.1 to §3.5, §4.1 to §4.3), the numbers of PRs 3 and 4
-measured in the app (§2.1, §3.4). Phase 1 still needs its check by eye and ear on three systems (§3.5). PRs 9
-and 10 aren't built. "Checked" means read that day in this repository at `7beb3d76` or in OpenUSD 26.11.
-"Measured" means a small program ran it that day on one Apple silicon Mac. "Computed" means arithmetic, not a
-run. Everything else is an assumption until it's tried.
+**Status:** written 2026-12-27. PRs 1 to 9 are built (§3.1 to §3.5, §4.1 to §4.4), the numbers of PRs 3 and 4
+measured in the app (§2.1, §3.4). Phase 1 still needs its check by eye and ear on three systems (§3.5). PR 10
+isn't built. "Checked" means read that day in this repository at `7beb3d76` or in OpenUSD 26.11. "Measured"
+means a small program ran it that day on one Apple silicon Mac. "Computed" means arithmetic, not a run.
+Everything else is an assumption until it's tried.
 
 ## 1. The order
 
@@ -477,11 +477,19 @@ Built. **Changed:** `device.h`, `renderer.cpp`, `playback_controller.h` and `.cp
 
 ### 4.4 PR 9: M4A
 
-- `decode_mac.cpp` with `ExtAudioFile` over `AudioFileOpenWithCallbacks`, which reads from memory, and
-  `decode_win.cpp` with Media Foundation over an `IMFByteStream`. Both behind `decode()`.
-- **Test the padding first:** the encoder's silence in front is taken off by macOS (measured, the design's §4). Media
-  Foundation isn't tried. A burst in an `.m4a` in `test_data/audio` decides it.
-- Linux gives the `problem` the design words.
+Built. **New:** `system_decoder.h`, `decode_mac.cpp`, `decode_win.cpp`, `decode_none.cpp`, `mp4.h` and `.cpp`, three files in
+`test_data/audio`. **Changed:** `decode.cpp`.
+
+- **macOS:** `ExtAudioFile` over `AudioFileOpenWithCallbacks`, which reads from memory.
+- **Windows:** Media Foundation's source reader over an `IMFByteStream`. Its DLLs are loaded when the first M4A is read:
+  the N editions of Windows don't have them, and usdcc wouldn't start there if they were linked.
+- **Linux** gives the `problem` the design words.
+- **The padding is read from the file,** by `heardPart()`. FFmpeg writes it as an edit list, Apple's encoder in a tag of
+  iTunes', `iTunSMPB` (both looked at). macOS takes either off by itself, to the exact sample, for AAC, HE-AAC and
+  Apple Lossless (tried). `takePaddingOff()` does it where a decoder hasn't, which it tells by the length.
+- **One and two channels.** More are refused, with "Convert it to stereo".
+- **An MP4 is told by its content,** whatever its name, before miniaudio looks for an MP3 in it.
+- **Not tried:** HE-AAC and Apple Lossless on Windows, and protected files.
 
 ### 4.5 PR 10: output device and delay
 

@@ -36,9 +36,10 @@ struct Sound {
     std::int64_t frames() const { return static_cast<std::int64_t>(samples.size() / 2); }
 };
 
-// Decodes the bytes of a WAV, MP3 or FLAC file. `extension` is a hint, as in "mp3": the
-// bytes decide. Without a sound, `problem` is a sentence for the user that says why.
-// A file that was cut short gives what is there. For any thread; a long file takes a while.
+// Decodes the bytes of a WAV, MP3 or FLAC file, on macOS and Windows of an M4A too. `extension`
+// is a hint, as in "mp3": the bytes decide. Without a sound, `problem` is a sentence for the
+// user that says why. A file that was cut short gives what is there. For any thread; a long
+// file takes a while.
 std::shared_ptr<const Sound> decode(std::span<const std::byte> file, std::string_view extension, std::string& problem);
 
 }  // namespace usdcc::audio
