@@ -29,21 +29,28 @@
 #include <pxr/usd/usd/attribute.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/cube.h>
+#include <pxr/usd/usdMedia/spatialAudio.h>
+#include <pxr/usd/usdMedia/tokens.h>
 
 #include <DockManager.h>
 
 #include <QAction>
 #include <QApplication>
+#include <QDragEnterEvent>
+#include <QDragLeaveEvent>
+#include <QDropEvent>
 #include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
 #include <QMenu>
+#include <QMimeData>
 #include <QMouseEvent>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QToolButton>
 #include <QUndoStack>
+#include <QUrl>
 
 #include <cmath>
 #include <memory>
@@ -872,4 +879,70 @@ USDCC_TEST(timeline_keys) {
     double keyed = 0.0;
     cube.GetSizeAttr().Get(&keyed, 50.0);
     CHECK(cube.GetSizeAttr().GetNumTimeSamples() == 3 && isNear(keyed, 9.0), "an edit at 50 is a key there (%g)", keyed);
+}
+
+// Sound files dropped onto the ruler (docs/in-progress/AUDIO.md §3.2): under the default prim, from
+// the frame under the cursor, which is marked while they are over it.
+USDCC_TEST(timeline_takes_dropped_sounds) {
+    TestSettings settings;
+    Scale scale;
+    StageManager stages;
+    auto undo = std::make_shared<UndoManager>();
+    PlaybackController playback(&stages);
+    TimelineBar bar(&playback, undo);
+    bar.resize(1000, 52);
+    bar.show();
+    const StageRefPtr stage = stages.createStage();
+    const UsdStageRefPtr usd = stage->usdStage();
+    usd->SetDefaultPrim(usd->DefinePrim(SdfPath("/World"), TfToken("Xform")));
+    TimeRuler* ruler = bar.ruler();
+    QTest::qWait(50);  // laid out
+
+    QMimeData song;
+    song.setUrls({QUrl::fromLocalFile(QStringLiteral("/show/song.wav"))});
+    const auto over = [&](double time) { return QPoint(static_cast<int>(std::lround(ruler->axis().pixelAt(time))), 5); };
+    const Qt::DropActions offered = Qt::CopyAction | Qt::MoveAction;
+    QDragEnterEvent enter(over(30.0), offered, &song, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(ruler, &enter);
+    CHECK(enter.isAccepted() && enter.dropAction() == Qt::CopyAction, "the ruler takes a sound, as a copy");
+    CHECK(ruler->dropTime() == 30.0, "and marks the frame (%g)", ruler->dropTime().value_or(-1.0));
+    QDragMoveEvent move(QPoint(ruler->width() - 1, 5), offered, &song, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(ruler, &move);
+    CHECK(ruler->dropTime() == 100.0, "never past the range (%g)", ruler->dropTime().value_or(-1.0));
+    QDragLeaveEvent leave;
+    QCoreApplication::sendEvent(ruler, &leave);
+    CHECK(!ruler->dropTime(), "leaving clears it");
+
+    // Without a sound: left to the window, which opens the file.
+    QMimeData chair;
+    chair.setUrls({QUrl::fromLocalFile(QStringLiteral("/show/chair.usd"))});
+    QDragEnterEvent enterChair(over(30.0), offered, &chair, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(ruler, &enterChair);
+    CHECK(!enterChair.isAccepted() && !ruler->dropTime(), "a USD file isn't the ruler's");
+
+    // A drop comes to the widget its drag has entered.
+    QDragEnterEvent again(over(30.0), offered, &song, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(ruler, &again);
+    QDropEvent drop(over(48.0), offered, &song, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(ruler, &drop);
+    CHECK(drop.isAccepted() && !ruler->dropTime() && !usd->GetPrimAtPath(SdfPath("/World/song")), "nothing's changed inside the drop");
+    QTest::qWait(50);
+    const UsdMediaSpatialAudio sound(usd->GetPrimAtPath(SdfPath("/World/song")));
+    SdfTimeCode start;
+    TfToken mode;
+    CHECK(sound && sound.GetStartTimeAttr().Get(&start) && start.GetValue() == 48.0, "then it's there, from that frame (%g)", start.GetValue());
+    CHECK(sound && sound.GetAuralModeAttr().Get(&mode) && mode == UsdMediaTokens->nonSpatial, "as it is in the file");
+    CHECK(stage->time() != 48.0 && !stage->hasPlaybackRange(), "the time and the range stay as they were");
+    CHECK(undo->stack(stage)->count() == 1, "one step (%d)", undo->stack(stage)->count());
+
+    // Where nothing can be made: refused, and not offered to the window.
+    usd->GetRootLayer()->SetPermissionToEdit(false);
+    QDragEnterEvent locked(over(30.0), offered, &song, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(ruler, &locked);
+    CHECK(locked.isAccepted() && locked.dropAction() == Qt::IgnoreAction && !ruler->dropTime(), "a locked layer refuses it");
+    QDropEvent dropLocked(over(30.0), offered, &song, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(ruler, &dropLocked);
+    QTest::qWait(50);
+    CHECK(undo->stack(stage)->count() == 1, "and the drop does nothing");
+    usd->GetRootLayer()->SetPermissionToEdit(true);
 }

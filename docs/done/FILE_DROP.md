@@ -31,6 +31,7 @@ real drag from the file manager hasn't been tried: every test sends the drag's e
 | Dropped onto | What it does |
 |---|---|
 | A viewport | A new prim under the default prim, placed at the point under the cursor (§3) |
+| The timeline's ruler | A sound: a new prim under the default prim, from the frame under the cursor. Files without a sound among them are the window's |
 | An Outliner row | A new **child** of that prim |
 | Between two Outliner rows | A new prim at that position, as a sibling |
 | The Outliner's empty space | A new prim at the root of the stage |
@@ -46,6 +47,8 @@ prim's arcs are already listed ([COMPOSITION_ARCS.md](COMPOSITION_ARCS.md) §4).
 it's the ⌥ menu's "Add reference to <prim>".
 
 Files that aren't stages or meshes have their own meaning:
+- A sound (`.wav`, `.mp3`, `.flac`, `.m4a`) onto the ruler, the Outliner or a viewport becomes a
+  `SpatialAudio` that plays it ([AUDIO.md](../in-progress/AUDIO.md) §3.2).
 - An image onto an asset field sets the path.
 - An image anywhere else is refused, with a note.
 - A `.py` file onto the Script Editor opens it (later, §9).
@@ -141,6 +144,7 @@ Drop "chair_model.usd" on /World/Chair
 - **"to Chair"** entries appear only when the drop is onto a prim, in the Outliner or the
   viewport. In the viewport, ⌥ makes the menu name the prim under the cursor, so it's also how
   to compose onto an existing prim there.
+- **A sound** gets "Add as child" alone: it is no arc, and opens as nothing.
 - **A non-USD file** gets "Import as child", "Reference live as child" and the same
   "to Chair" pair, but not "Add as sublayer".
 - **Entries that can't apply** are disabled, with the reason as a tooltip (§7).
@@ -217,6 +221,10 @@ direction the next files step along.
   stage that isn't saved there's no folder to convert into, so the file is referenced live:
   a drop asks nothing. The conversion runs off the UI thread, sharing File > Import's code
   (`mesh_import::convertInBackground()`), so one runs at a time.
+- **A sound** becomes a `SpatialAudio` named after the file, with the path as for a USD file. It starts at
+  the frame shown, or at the target's `time`, which the ruler gives. In a viewport it is `spatial`, on the
+  point; elsewhere `nonSpatial`, with no transform. Among other files it goes in with them, in one step, and
+  Shift means nothing to it. The step is "Add song".
 - **What nothing reads** is refused: an image with a line saying it goes onto a texture's
   field, anything else with "no plugin reads it". With readable files among them those go
   in, and the notification lists the rest.

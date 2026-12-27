@@ -106,6 +106,8 @@ private:
     std::vector<PXR_NS::UsdAttribute> selectionAnimatedAttributes() const;
     void refreshAutoKey();
     void bindStage();
+    // Sound files dropped onto the ruler (docs/in-progress/AUDIO.md §3.2).
+    void acceptSounds();
     void refreshTime();
     // `fit`: the shown range is worked out anew; otherwise it only grows, to hold the
     // playback range.

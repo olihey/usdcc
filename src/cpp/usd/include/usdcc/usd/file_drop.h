@@ -1,7 +1,8 @@
 #pragma once
 
 // Files dragged from the file manager onto a stage (docs/done/FILE_DROP.md): a USD file gets
-// a reference, any other format an import reads goes through mesh_import first. Where it
+// a reference, any other format an import reads goes through mesh_import first, and a sound
+// becomes a `SpatialAudio` (docs/in-progress/AUDIO.md §3.2). Where it
 // lands decides what it means, so there is no dialog: the Outliner and the viewport say
 // where, this says what, and does it as one undo step.
 
@@ -48,6 +49,9 @@ struct Target {
     // the next ones step along, each by the extent of the one before.
     std::optional<PXR_NS::GfVec3d> point;
     PXR_NS::GfVec3d step{1.0, 0.0, 0.0};
+    // The frame a sound starts at, in the stage's time codes; none is the one shown. A sound
+    // is heard from `point` when there is one, and otherwise as it is in the file.
+    std::optional<double> time;
 };
 
 // What happens to one file.
@@ -57,6 +61,7 @@ struct File {
         Convert,    // written as .usdc beside the stage, and that referenced
         Live,       // another format, referenced through its plugin
         Copy,       // its prims built in the edit target
+        Sound,      // a `SpatialAudio` that plays it
         Refused,    // nothing reads it, or it has a meaning only elsewhere (an image)
     };
     std::string path;
@@ -82,11 +87,14 @@ enum class Way {
 };
 
 // Reads nothing but the stage and the file names, so it's quick enough for a drag's hover.
-// Shift makes each arc a payload (§4). A file other than a USD file follows `way`. With
+// Shift makes each arc a payload (§4). A file other than a USD file or a sound follows `way`. With
 // Alt held the drop opens the menu (§5): the note says so, and only files that nothing
 // reads are refused, as each of the menu's entries says for itself why it can't apply.
 USDCC_USD_UI_API Plan plan(const StageRefPtr& stage, const std::vector<std::string>& files, const Target& target,
                            Qt::KeyboardModifiers modifiers, Way way = Way::Settings);
+
+// Whether one of `files` is a sound, by its name.
+USDCC_USD_UI_API bool hasSound(const std::vector<std::string>& files);
 
 // The viewport's parent (§3.1): the stage's default prim, else the root. In variant edit
 // mode the default prim when the variant reaches it, else the prim whose variant it is.
@@ -159,6 +167,7 @@ struct Choice {
         PayloadOnto,
         Sublayer,        // of the root layer, as its strongest
         Open,            // as a stage of its own
+        SoundChild,      // the plain drop of sounds alone
     };
     Kind kind = Kind::ReferenceChild;
     QString label;

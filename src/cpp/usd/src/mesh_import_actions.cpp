@@ -253,6 +253,7 @@ Imported importAsset(UndoManager& undo, const StageRefPtr& stage, const std::str
 }
 
 QString summary(const std::string& source, const Imported& imported) {
+    if (!imported.became.isEmpty()) return tr("%1 → %2: %3").arg(qs(fileName(source)), qs(imported.prim.GetString()), imported.became);
     QStringList parts;
     const size_t textures = imported.conversion.textures.size();
     const bool copied = bool(imported.conversion.layer);

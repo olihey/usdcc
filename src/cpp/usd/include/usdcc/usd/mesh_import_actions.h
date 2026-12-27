@@ -45,6 +45,7 @@ struct Imported {
     Conversion conversion;       // for Mode::Convert and Mode::Copy
     std::string assetPath;       // as the reference names it; empty for Mode::Copy
     QString correction;          // "Y-up, 1 m → Z-up, 1 cm", empty when none was applied
+    QString became;              // what the notification says it is, when that's no reference
     bool ok() const { return error.isEmpty(); }
 };
 

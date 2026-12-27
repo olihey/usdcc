@@ -4,11 +4,11 @@ How [AUDIO.md](AUDIO.md) gets built: what reading the code added to it, then pha
 requests with their files, rules and tests, then phases 3 to 5 in outline. The design isn't repeated
 here; "the design's §n" is a section of that page.
 
-**Status:** written 2026-12-27. PRs 1 to 5 are built (§3.1 to §3.5), the numbers of PRs 3 and 4 measured in
-the app (§2.1, §3.4). Phase 1 still needs its check by eye and ear on three systems (§3.5). PRs 6 to 10 aren't
-built. "Checked" means read that day in this repository at `7beb3d76` or in OpenUSD 26.11. "Measured" means a
-small program ran it that day on one Apple silicon Mac. "Computed" means arithmetic, not a run. Everything
-else is an assumption until it's tried.
+**Status:** written 2026-12-27. PRs 1 to 6 are built (§3.1 to §3.5, §4.1), the numbers of PRs 3 and 4 measured
+in the app (§2.1, §3.4). Phase 1 still needs its check by eye and ear on three systems (§3.5). PRs 7 to 10
+aren't built. "Checked" means read that day in this repository at `7beb3d76` or in OpenUSD 26.11. "Measured"
+means a small program ran it that day on one Apple silicon Mac. "Computed" means arithmetic, not a run.
+Everything else is an assumption until it's tried.
 
 ## 1. The order
 
@@ -423,17 +423,21 @@ the made-up device runs; Simulate past the cache, and looping back into it. The 
 
 ### 4.1 PR 6: dropping sound files
 
-**Changed:** `file_drop.h` and `.cpp`, `timeline_bar.cpp`, `tests/file_drop_test.cpp`,
-`tests/viewport_file_drop_test.cpp`, [FILE_DROP.md](../done/FILE_DROP.md) §2 and §8.1.
+Built. **Changed:** `file_drop.h` and `.cpp`, `time_ruler.h` and `.cpp`, `timeline_bar.cpp`,
+`mesh_import_actions.h` and `.cpp`, `tests/file_drop_test.cpp`, `tests/viewport_file_drop_test.cpp`,
+`tests/timeline_test.cpp`, [FILE_DROP.md](../done/FILE_DROP.md) §2, §5 and §8.1.
 
-- **`File::Kind::Sound`,** for `wav`, `mp3`, `flac` and `m4a`. The compiler finds the `switch`es; the comparisons with
-  `Refused` and `Convert` have to be read one by one.
-- **`Target` gets an optional time and "at a point or not".** The Outliner and the ruler make `nonSpatial`, a viewport
-  `spatial` with `moveTo()`, which takes any `Xformable`.
-- **The ruler** takes files through `acceptFiles()`. Its `dropped` has no position, so it gets one, or the ruler takes
-  the cursor's.
+- **`File::Kind::Sound`,** for `wav`, `mp3`, `flac` and `m4a`, told by the name. An `.m4a` goes in before PR 9 can
+  play it: the message of §3.5 says so.
+- **`Target` has an optional `time`.** Without one the sound starts at the frame shown. With a `point` it is
+  `spatial`, on it through `moveTo()`; without one `nonSpatial`.
+- **The ruler** has a drop handler of its own, as the viewport's window has, rather than `acceptFiles()`: it marks
+  the frame under the cursor while the files are over it. It takes a drag with a sound in it. One without is the
+  window's still, which opens the files.
 - **The drop menu** (Alt) offers for a sound only "Add as child"; a sound isn't an arc.
 - **Mixed drops** work: a model and its sound are one undo step.
+
+**Tests** send the drag's events. A real drag from the file manager hasn't been tried.
 
 ### 4.2 PR 7: the waveform
 

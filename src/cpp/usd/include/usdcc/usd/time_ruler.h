@@ -6,8 +6,12 @@
 
 #include <QWidget>
 
+#include <functional>
 #include <optional>
 #include <vector>
+
+class QDropEvent;
+class QMimeData;
 
 namespace usdcc::usd {
 
@@ -48,6 +52,24 @@ public:
     // The key mark at `position`, if there is one there.
     std::optional<double> keyAt(const QPointF& position) const;
 
+    // A drag over the ruler: it says which frame is under the cursor and marks it. What the
+    // dragged data means there is the handler's.
+    struct DropHint {
+        QString note;          // shown at the cursor
+        bool refused = false;  // the cursor says no, and a drop does nothing
+    };
+    struct DropHandler {
+        // Whether the drag carries anything it takes. One it doesn't is left to the parent.
+        std::function<bool(const QMimeData* mime)> takes;
+        // What a drop at `time`, a whole frame of the range, would do with these keys held.
+        std::function<DropHint(const QMimeData* mime, double time, Qt::KeyboardModifiers modifiers)> hint;
+        // Does it. The data is gone once this returns.
+        std::function<void(const QMimeData* mime, double time, Qt::KeyboardModifiers modifiers)> drop;
+    };
+    void setDropHandler(DropHandler handler);
+    // The frame marked, while a drag that would be taken is over it.
+    std::optional<double> dropTime() const { return m_dropTime; }
+
     // Time to pixels, for the width it has now.
     const TimeAxis& axis() const;
 
@@ -76,9 +98,17 @@ protected:
     void mouseReleaseEvent(QMouseEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void changeEvent(QEvent* event) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dragMoveEvent(QDragMoveEvent* event) override;
+    void dragLeaveEvent(QDragLeaveEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
 
 private:
     void scrubTo(const QPointF& position, bool anyTime);
+    // The whole frame there, kept inside the range unless that holds none.
+    double frameUnder(const QPointF& position) const;
+    void hover(QDropEvent* event);
+    void endDrag();
 
     mutable TimeAxis m_axis;  // its extent follows the width, set when asked for
     TimeRange m_playbackRange{0.0, 1.0};
@@ -87,6 +117,8 @@ private:
     bool m_cacheStale = false;
     double m_time = 0.0;
     bool m_scrubbing = false;
+    DropHandler m_dropHandler;
+    std::optional<double> m_dropTime;
     std::optional<double> m_selectedKey;
     bool m_draggingKey = false;
     double m_dragTo = 0.0;
