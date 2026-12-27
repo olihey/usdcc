@@ -40,6 +40,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <functional>
 #include <memory>
 
 using usdcc::usd::ArcInfo;
@@ -93,6 +94,14 @@ void settle(int ms = 60) {
     QElapsedTimer timer;
     timer.start();
     while (timer.elapsed() < ms) QApplication::processEvents();
+}
+
+// Until `done`, for up to five seconds: on a busy machine a panel's refresh can take longer.
+bool settleUntil(const std::function<bool()>& done) {
+    QElapsedTimer timer;
+    timer.start();
+    while (!done() && timer.elapsed() < 5000) QApplication::processEvents();
+    return done();
 }
 
 QAction* entry(const QMenu* menu, const QString& text) {
@@ -332,7 +341,6 @@ USDCC_TEST(arc_convert_menus) {
         panel.resize(500, 800);
         panel.show();
         stages.setSelectedPaths(stage, {SdfPath("/A")});
-        settle();
         auto arcMenu = [&panel](const char* tip) -> QMenu* {
             for (QToolButton* button : panel.findChildren<QToolButton*>()) {
                 if (button->toolTip() == tip && button->menu()) {
@@ -342,24 +350,30 @@ USDCC_TEST(arc_convert_menus) {
             }
             return nullptr;
         };
+        settleUntil([&]() { return arcMenu("Reference actions") != nullptr; });
         QMenu* menu = arcMenu("Reference actions");
         CHECK(menu && menu->actions().size() > 1 && menu->actions()[0]->text() == "Remove" &&
                   menu->actions()[1]->text() == "Change to Payload" && menu->actions()[1]->isEnabled(),
               "a reference's menu has Change to Payload, next to Remove");
         if (menu && entry(menu, "Change to Payload")) entry(menu, "Change to Payload")->trigger();
-        settle();
+        settleUntil([&]() { return arcMenu("Payload actions") != nullptr; });
         CHECK(s->GetPrimAtPath(SdfPath("/A")).HasAuthoredPayloads() && stack->undoText() == "Change Reference to Payload on A",
               "which converts it: [%s]", qPrintable(stack->undoText()));
         menu = arcMenu("Payload actions");
         CHECK(menu && entry(menu, "Change to Reference") && !entry(menu, "Change to Payload"), "the payload's has Change to Reference");
         if (menu && entry(menu, "Change to Reference")) entry(menu, "Change to Reference")->trigger();
-        settle();
+        settleUntil([&]() { return arcMenu("Reference actions") != nullptr; });
         CHECK(s->GetPrimAtPath(SdfPath("/A")).HasAuthoredReferences() && !s->GetPrimAtPath(SdfPath("/A")).HasAuthoredPayloads(),
               "and back");
 
         // An arc another layer writes: there, greyed out, with why.
         stages.setSelectedPaths(stage, {SdfPath("/FromSub")});
-        settle();
+        // The panel has A's arc until it follows the selection.
+        settleUntil([&]() {
+            QMenu* shown = arcMenu("Reference actions");
+            const QAction* change = shown ? entry(shown, "Change to Payload") : nullptr;
+            return change && !change->isEnabled();
+        });
         menu = arcMenu("Reference actions");
         QAction* other = menu ? entry(menu, "Change to Payload") : nullptr;
         CHECK(other && !other->isEnabled() && other->toolTip().contains("another layer"), "greyed out for another layer's arc: %s",
