@@ -420,6 +420,8 @@ add_library(usdcc_usd_ui SHARED
     src/viewport_hydra.h
     src/viewport_layers.cpp
     src/viewport_layers.h
+    src/viewport_layers_dialog.cpp
+    src/viewport_layers_dialog.h
     src/viewport_display.cpp
     src/viewport_hud.cpp
     src/viewport_render_params.cpp

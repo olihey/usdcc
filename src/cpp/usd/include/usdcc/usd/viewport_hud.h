@@ -16,6 +16,7 @@
 #include <QRectF>
 #include <QSizeF>
 #include <QString>
+#include <QStringList>
 
 #include <cstdint>
 #include <optional>
@@ -31,6 +32,7 @@ enum class HudItem {
     None,
     Camera,      // top left: the camera's name; a menu
     Renderer,    // the renderer; the Renderer menu
+    Layers,      // the layers over it, while some are on; the Layers menu
     Shading,     // the shading mode; the Shading menu
     Aov,         // the AOV shown, when it isn't color; the AOV menu
     RenderPass,  // the render pass shown, when there is one; the Render Pass menu
@@ -77,6 +79,14 @@ struct HudLegend {
     bool operator==(const HudLegend&) const = default;
 };
 
+// How far a progressive renderer has got.
+struct HudProgress {
+    QString name;                       // whose it is; empty for the viewport's own
+    std::optional<double> percentDone;  // 0-100, when the renderer says
+    QString text;                       // its own words ("95/256"), shown before the percentage
+    bool operator==(const HudProgress&) const = default;
+};
+
 struct HudInput {
     QSizeF size;  // the window, in logical pixels
     // The app's UI scale (UiScaleController, 1.0 at 100%): every margin, radius, line width
@@ -90,6 +100,7 @@ struct HudInput {
     bool showCamera = true;
     QString camera;
     QString renderer;
+    QStringList layers;  // the names of those that are on, the one at the bottom first
     QString shading;
     QString aov;                   // its label; empty for color
     QString renderPass;            // "Pass: characters"; empty for the full scene
@@ -130,6 +141,7 @@ struct HudInput {
     bool converging = false;
     std::optional<double> percentDone;  // 0-100, from the renderer when it says
     QString progressText;               // the renderer's own words ("95/256"), shown before the percentage
+    std::vector<HudProgress> layerProgress;  // of each layer that still converges
 
     // Transient.
     QString toolReadout;  // bottom centre, during a gizmo drag

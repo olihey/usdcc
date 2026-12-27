@@ -144,6 +144,9 @@ void defineRendererSettings();
 // What a viewport of `pluginId` uses without overrides: each setting's Settings value,
 // as the delegate's type. Defines the delegate's settings first.
 RendererSettingValues rendererSettingDefaults(const PXR_NS::TfToken& pluginId);
+// Those with `overrides` in place of the defaults. One the delegate doesn't have (here) isn't
+// among them.
+RendererSettingValues rendererSettingValuesWith(const PXR_NS::TfToken& pluginId, const RendererSettingValues& overrides);
 
 // Between a delegate's value and a Settings value. toSettingValue() is nothing for
 // a value of another type; toRendererValue() makes `value` the type of `like` (the

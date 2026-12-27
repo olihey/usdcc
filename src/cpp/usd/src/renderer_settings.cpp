@@ -642,6 +642,14 @@ RendererSettingValues rendererSettingDefaults(const TfToken& pluginId) {
     return values;
 }
 
+RendererSettingValues rendererSettingValuesWith(const TfToken& pluginId, const RendererSettingValues& overrides) {
+    RendererSettingValues values = rendererSettingDefaults(pluginId);
+    for (const auto& [key, value] : overrides) {
+        if (const auto found = values.find(key); found != values.end()) found->second = value;
+    }
+    return values;
+}
+
 std::optional<core::SettingValue> toSettingValue(const VtValue& value) {
     if (value.IsHolding<bool>()) return value.UncheckedGet<bool>();
     if (value.IsHolding<int>()) return value.UncheckedGet<int>();

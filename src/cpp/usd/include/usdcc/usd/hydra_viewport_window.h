@@ -106,14 +106,29 @@ enum class Complexity {
     VeryHigh
 };
 
+// How a layer's picture goes over what is under it (docs/in-progress/VIEWPORT_LAYERS.md §3).
+enum class LayerBlend {
+    Over,        // all of it
+    DepthTested  // only where it's nearer, or as near
+};
+inline constexpr LayerBlend kLayerBlends[] = {LayerBlend::Over, LayerBlend::DepthTested};
+// "over", "depthTested": for sessions and scripts. And "Over", "Depth Tested" to show.
+USDCC_USD_UI_API const char* layerBlendName(LayerBlend blend);
+USDCC_USD_UI_API std::optional<LayerBlend> layerBlendFromName(const QString& name);
+USDCC_USD_UI_API QString layerBlendLabel(LayerBlend blend);
+
 // A renderer drawn over the viewport's own (docs/in-progress/VIEWPORT_LAYERS.md §4): the same
 // stage, time, camera, lights and view transform, in a delegate and a shading of its own. A
 // dome light's map is never in its picture, which would cover what is under it.
 struct ViewportLayer {
-    std::string id;  // its own in the viewport
+    std::string id;    // its own in the viewport
+    std::string name;  // shown; the renderer's name if empty
     bool enabled = true;
-    PXR_NS::TfToken renderer;  // the delegate's plugin id
+    PXR_NS::TfToken renderer;        // the delegate's plugin id
+    RendererSettingValues settings;  // only what differs from Settings > Renderers
     ShadingMode shading = ShadingMode::SmoothShaded;  // Storm only, as the viewport's
+    PXR_NS::SdfPath renderPass;  // the RenderPass prim it's drawn as; empty: the full scene
+    LayerBlend blend = LayerBlend::Over;
     double opacity = 1.0;  // 0-1
     bool operator==(const ViewportLayer&) const = default;
 };
@@ -206,6 +221,20 @@ public:
     // One that can't be drawn is switched off, with a notification.
     void setLayers(const std::vector<ViewportLayer>& layers);
     const std::vector<ViewportLayer>& layers() const { return m_layers; }
+    // Null for an id none of them has.
+    const ViewportLayer* layer(const std::string& id) const;
+    // Adds one on top and returns its id. A Storm layer starts in Hidden Line: its surfaces
+    // would hide what is under them, which its edges don't.
+    std::string addLayer(const PXR_NS::TfToken& renderer, const std::string& name = {}, LayerBlend blend = LayerBlend::Over);
+    // These are false for an id none of them has.
+    bool editLayer(const std::string& id, const std::function<void(ViewportLayer&)>& change);
+    bool removeLayer(const std::string& id);
+    // To place `index` from the bottom, or the nearest there is.
+    bool moveLayer(const std::string& id, int index);
+    // With another renderer, which has none of the old one's settings.
+    bool setLayerRenderer(const std::string& id, const PXR_NS::TfToken& renderer);
+    // Its name, or the renderer's: its id where it isn't installed.
+    QString layerTitle(const ViewportLayer& layer) const;
     // Settings > Renderers has other values: the layers' renderers take them.
     void layerSettingsChanged();
 
@@ -453,6 +482,8 @@ public:
     void setRenderPass(const PXR_NS::SdfPath& pass);
     const PXR_NS::SdfPath& renderPass() const { return m_renderPass; }
     PXR_NS::SdfPath shownRenderPass() const;
+    // `pass` if it is one `stage` can be drawn as now, or empty.
+    static PXR_NS::SdfPath renderPassIn(const PXR_NS::UsdStageRefPtr& stage, const PXR_NS::SdfPath& pass);
     // Color By (docs/done/PRIMVAR_VIEWER.md §17): the geometry colored by a primvar, through a
     // scene index filter in this viewport's scene (one of its own then, not shared), every renderer
     // that draws displayColor alike. Its range and categories are the stage's
@@ -924,7 +955,9 @@ private:
     std::optional<double> m_shownFrameMs;
     std::optional<double> m_shownFps;
     qint64 m_shownAt = 0;
-    bool m_converging = false;
+    bool m_converging = false;  // the engine or a layer
+    bool m_engineConverging = false;
+    std::vector<HudProgress> m_layerProgress;  // the layers', of those that converge
     std::optional<double> m_percentDone;
     QString m_progressText;
 };

@@ -373,6 +373,152 @@ def primvar_colorizers() -> dict[str, str]:
     return dict(_app().primvar_colorizers())
 
 
+class ViewportLayer:
+    """A renderer drawn over a viewport's own (docs/in-progress/VIEWPORT_LAYERS.md):
+    ``Viewport.layers()``, ``Viewport.add_layer()``. It shows the viewport's stage, time and
+    camera. Its properties can be set, as Renderer > Layers > Edit Layers... does. Once it's
+    removed, every call but ``exists()`` raises ValueError.
+    """
+
+    __slots__ = ("_viewport", "_id")
+
+    def __init__(self, viewport: Viewport, id: str) -> None:
+        self._viewport = viewport
+        self._id = id
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, ViewportLayer) and (other._viewport, other._id) == (self._viewport, self._id)
+
+    def __hash__(self) -> int:
+        return hash((self._viewport, self._id))
+
+    def __repr__(self):
+        if not self.exists():
+            return f"ViewportLayer({self._id!r}, removed)"
+        return f"ViewportLayer({self._id!r}, {self.name!r}, renderer={self.renderer!r})"
+
+    @property
+    def viewport(self) -> Viewport:
+        """The viewport it's in."""
+        return self._viewport
+
+    @property
+    def id(self) -> str:
+        """Its own in the viewport, and the same in a session or a duplicate."""
+        return self._id
+
+    def exists(self) -> bool:
+        return self._viewport.is_open() and self._id in _app().viewport_layers(self._viewport.id)
+
+    def _get(self, key: str) -> Any:
+        return _app().viewport_layer(self._viewport.id, self._id)[key]
+
+    def _set(self, **values: Any) -> None:
+        _app().edit_viewport_layer(self._viewport.id, self._id, **values)
+
+    @property
+    def name(self) -> str:
+        """What it's shown as; "" for its renderer's name."""
+        return self._get("name")
+
+    @name.setter
+    def name(self, name: str) -> None:
+        self._set(name=name)
+
+    @property
+    def enabled(self) -> bool:
+        """Whether it's drawn."""
+        return self._get("enabled")
+
+    @enabled.setter
+    def enabled(self, on: bool) -> None:
+        self._set(enabled=on)
+
+    @property
+    def index(self) -> int:
+        """Its place in ``Viewport.layers()``, 0 at the bottom. Setting it moves it there, or to
+        the nearest place there is."""
+        _app().viewport_layer(self._viewport.id, self._id)
+        return _app().viewport_layers(self._viewport.id).index(self._id)
+
+    @index.setter
+    def index(self, index: int) -> None:
+        _app().move_viewport_layer(self._viewport.id, self._id, index)
+
+    @property
+    def renderer(self) -> str:
+        """Its renderer's id ("HdStormRendererPlugin"). Another one starts without overrides of
+        its settings; ValueError for a renderer there isn't."""
+        return self._get("renderer")
+
+    @renderer.setter
+    def renderer(self, renderer: str) -> None:
+        self._set(renderer=renderer)
+
+    @property
+    def shading(self) -> str:
+        """Its shading mode, which only Storm draws: "smooth", "flat", "wireframeOnShaded",
+        "wireframe" or "hiddenLine". Another renderer draws "smooth" whatever it is."""
+        return self._get("shading")
+
+    @shading.setter
+    def shading(self, shading: str) -> None:
+        self._set(shading=shading)
+
+    @property
+    def render_pass(self) -> str | None:
+        """The path of the RenderPass prim it's drawn as, or None for the full scene."""
+        return self._get("render_pass") or None
+
+    @render_pass.setter
+    def render_pass(self, path: Sdf.Path | str | None) -> None:
+        self._set(render_pass="" if path is None else str(path))
+
+    @property
+    def blend(self) -> str:
+        """How it goes over what is under it: "over", all of it, or "depthTested", only where it
+        isn't behind that."""
+        return self._get("blend")
+
+    @blend.setter
+    def blend(self, blend: str) -> None:
+        self._set(blend=blend)
+
+    @property
+    def opacity(self) -> float:
+        """0 to 1."""
+        return self._get("opacity")
+
+    @opacity.setter
+    def opacity(self, opacity: float) -> None:
+        self._set(opacity=opacity)
+
+    def renderer_settings(self) -> dict[str, Any]:
+        """What its renderer gets, as {key: value}: the defaults on Settings > Renderers with the
+        layer's overrides applied."""
+        return dict(_app().viewport_layer_settings(self._viewport.id, self._id))
+
+    def renderer_setting(self, key: str) -> Any:
+        """One of ``renderer_settings()``; KeyError if the renderer hasn't it."""
+        values = self.renderer_settings()
+        if key not in values:
+            raise KeyError(f"{self.renderer} has no setting {key!r}")
+        return values[key]
+
+    def renderer_setting_overrides(self) -> dict[str, Any]:
+        """Only what the layer overrides, as {key: value}."""
+        return dict(_app().viewport_layer_overrides(self._viewport.id, self._id))
+
+    def set_renderer_setting(self, key: str, value: bool | int | float | str) -> None:
+        """Overrides one setting in this layer; takes and raises what
+        ``Viewport.set_renderer_setting()`` does."""
+        _app().set_viewport_layer_setting(self._viewport.id, self._id, key, value)
+
+    def reset_renderer_setting(self, key: str | None = None) -> None:
+        """Drops the override of ``key``; with no key, all of them."""
+        _app().reset_viewport_layer_setting(self._viewport.id, self._id, key or "")
+
+
 class Viewport:
     """An open viewport (``viewports()``, ``active_viewport()``). Once it's closed, every call
     but ``is_open()`` raises ValueError.
@@ -561,6 +707,21 @@ class Viewport:
         """Runs one of ``renderer_commands()`` with its arguments' defaults, as the Renderer
         menu does. Returns whether the renderer ran it."""
         return _app().run_viewport_renderer_command(self._id, name)
+
+    def layers(self) -> list[ViewportLayer]:
+        """The renderers drawn over its own, the one at the bottom first."""
+        return [ViewportLayer(self, id) for id in _app().viewport_layers(self._id)]
+
+    def add_layer(self, renderer: str, name: str = "", blend: str = "over") -> ViewportLayer:
+        """Draws another renderer over it, on top of the layers there are. ``renderer`` is one of
+        ``usdcc.app.renderers()``' ids, else ValueError; ``blend`` is "over" or "depthTested" (see
+        ``ViewportLayer.blend``). A Storm layer starts in Hidden Line, any other one in Smooth
+        Shaded."""
+        return ViewportLayer(self, _app().add_viewport_layer(self._id, renderer, name, blend))
+
+    def remove_layer(self, layer: ViewportLayer | str) -> None:
+        """Takes one away, by itself or its id; ValueError if the viewport hasn't it."""
+        _app().remove_viewport_layer(self._id, layer.id if isinstance(layer, ViewportLayer) else layer)
 
 
 def viewports() -> list[Viewport]:

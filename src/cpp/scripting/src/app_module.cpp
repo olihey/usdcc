@@ -364,6 +364,28 @@ std::optional<usdcc::core::SettingValue> settingValueOf(const py::handle& value)
     return std::nullopt;
 }
 
+// `value` as the type `setting`'s delegate takes; TypeError for one that doesn't fit.
+PXR_NS::VtValue rendererValueOf(const usdcc::usd::RendererSettingInfo& setting, const py::object& value) {
+    const std::optional<usdcc::core::SettingValue> plain = settingValueOf(value);
+    const std::optional<PXR_NS::VtValue> converted =
+        plain ? usdcc::usd::toRendererValue(*plain, setting.defaultValue) : std::nullopt;
+    if (!converted) {
+        throw py::type_error(setting.key.GetString() + " takes a " + std::string(usdcc::core::settingTypeName(setting.type)) +
+                             ", not " + py::str(py::type::of(value).attr("__name__")).cast<std::string>());
+    }
+    return *converted;
+}
+
+const usdcc::usd::ViewportLayer& layerWithId(const usdcc::usd::ViewportViewPanel& viewport, const std::string& id) {
+    if (const usdcc::usd::ViewportLayer* layer = viewport.hydraWindow()->layer(id)) return *layer;
+    throw py::value_error("the viewport has no layer '" + id + "'");
+}
+
+usdcc::usd::LayerBlend layerBlendOf(const std::string& name) {
+    if (const std::optional<usdcc::usd::LayerBlend> blend = usdcc::usd::layerBlendFromName(QString::fromStdString(name))) return *blend;
+    throw py::value_error("no blend '" + name + "': it is \"over\" or \"depthTested\"");
+}
+
 // For a callback that a Signal holds: logged rather than thrown into C++.
 template <typename... Args>
 void callLogged(const std::shared_ptr<PythonObject>& callback, Args&&... args) {
@@ -1281,6 +1303,115 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             return viewport.hydraWindow()->currentRendererPlugin().GetString() == renderer;
         },
         py::arg("id"), py::arg("renderer"));
+    // The layers over its renderer (docs/in-progress/VIEWPORT_LAYERS.md §6): their ids, the one at
+    // the bottom first, and one of them as a dict.
+    m.def(
+        "viewport_layers",
+        [](int id) {
+            std::vector<std::string> ids;
+            for (const usdcc::usd::ViewportLayer& layer : viewportWithId(id).hydraWindow()->layers()) ids.push_back(layer.id);
+            return ids;
+        },
+        py::arg("id"));
+    m.def(
+        "viewport_layer",
+        [](int id, const std::string& layer) {
+            const usdcc::usd::ViewportLayer& found = layerWithId(viewportWithId(id), layer);
+            py::dict result;
+            result["name"] = found.name;
+            result["enabled"] = found.enabled;
+            result["renderer"] = found.renderer.GetString();
+            result["shading"] = std::string(usdcc::usd::shadingModeName(found.shading));
+            result["render_pass"] = found.renderPass.GetString();
+            result["blend"] = std::string(usdcc::usd::layerBlendName(found.blend));
+            result["opacity"] = found.opacity;
+            return result;
+        },
+        py::arg("id"), py::arg("layer"));
+    m.def(
+        "add_viewport_layer",
+        [](int id, const std::string& renderer, const std::string& name, const std::string& blend) {
+            if (!isKnownRenderer(PXR_NS::TfToken(renderer))) throw py::value_error("no renderer '" + renderer + "'");
+            return viewportWithId(id).hydraWindow()->addLayer(PXR_NS::TfToken(renderer), name, layerBlendOf(blend));
+        },
+        py::arg("id"), py::arg("renderer"), py::arg("name"), py::arg("blend"));
+    m.def(
+        "remove_viewport_layer",
+        [](int id, const std::string& layer) {
+            ViewportViewPanel& viewport = viewportWithId(id);
+            viewport.hydraWindow()->removeLayer(layerWithId(viewport, layer).id);
+        },
+        py::arg("id"), py::arg("layer"));
+    m.def(
+        "move_viewport_layer",
+        [](int id, const std::string& layer, int index) {
+            ViewportViewPanel& viewport = viewportWithId(id);
+            viewport.hydraWindow()->moveLayer(layerWithId(viewport, layer).id, index);
+        },
+        py::arg("id"), py::arg("layer"), py::arg("index"));
+    // Changes what is given, one or more of viewport_layer()'s.
+    m.def(
+        "edit_viewport_layer",
+        [](int id, const std::string& layer, const std::optional<std::string>& name, std::optional<bool> enabled,
+           const std::optional<std::string>& renderer, const std::optional<std::string>& shading,
+           const std::optional<std::string>& renderPass, const std::optional<std::string>& blend, std::optional<double> opacity) {
+            ViewportViewPanel& viewport = viewportWithId(id);
+            layerWithId(viewport, layer);
+            // All of them read first: one that is refused leaves the layer as it was.
+            const std::optional<usdcc::usd::ShadingMode> mode =
+                shading ? usdcc::usd::shadingModeFromName(QString::fromStdString(*shading)) : std::nullopt;
+            if (shading && !mode) throw py::value_error("no shading mode '" + *shading + "'");
+            if (renderer && !isKnownRenderer(PXR_NS::TfToken(*renderer))) throw py::value_error("no renderer '" + *renderer + "'");
+            if (renderPass && !renderPass->empty() && !PXR_NS::SdfPath::IsValidPathString(*renderPass)) {
+                throw py::value_error("not a prim path: " + *renderPass);
+            }
+            const std::optional<usdcc::usd::LayerBlend> blended = blend ? std::optional(layerBlendOf(*blend)) : std::nullopt;
+            if (opacity && !(*opacity >= 0.0 && *opacity <= 1.0)) throw py::value_error("an opacity is 0 to 1");
+            if (renderer) viewport.hydraWindow()->setLayerRenderer(layer, PXR_NS::TfToken(*renderer));
+            viewport.hydraWindow()->editLayer(layer, [&](usdcc::usd::ViewportLayer& edited) {
+                if (name) edited.name = *name;
+                if (enabled) edited.enabled = *enabled;
+                if (mode) edited.shading = *mode;
+                if (renderPass) edited.renderPass = renderPass->empty() ? PXR_NS::SdfPath() : PXR_NS::SdfPath(*renderPass);
+                if (blended) edited.blend = *blended;
+                if (opacity) edited.opacity = *opacity;
+            });
+        },
+        py::arg("id"), py::arg("layer"), py::arg("name") = py::none(), py::arg("enabled") = py::none(),
+        py::arg("renderer") = py::none(), py::arg("shading") = py::none(), py::arg("render_pass") = py::none(),
+        py::arg("blend") = py::none(), py::arg("opacity") = py::none());
+    m.def(
+        "viewport_layer_settings",
+        [](int id, const std::string& layer) {
+            const usdcc::usd::ViewportLayer& found = layerWithId(viewportWithId(id), layer);
+            return pythonValues(usdcc::usd::rendererSettingValuesWith(found.renderer, found.settings));
+        },
+        py::arg("id"), py::arg("layer"));
+    m.def(
+        "viewport_layer_overrides",
+        [](int id, const std::string& layer) { return pythonValues(layerWithId(viewportWithId(id), layer).settings); },
+        py::arg("id"), py::arg("layer"));
+    m.def(
+        "set_viewport_layer_setting",
+        [](int id, const std::string& layer, const std::string& key, const py::object& value) {
+            ViewportViewPanel& viewport = viewportWithId(id);
+            const usdcc::usd::RendererSettingInfo& setting = rendererSettingInfo(layerWithId(viewport, layer).renderer, key);
+            viewport.setLayerSetting(layer, setting.key, rendererValueOf(setting, value));
+        },
+        py::arg("id"), py::arg("layer"), py::arg("key"), py::arg("value"));
+    // One override dropped, or with a `key` of "", all of them.
+    m.def(
+        "reset_viewport_layer_setting",
+        [](int id, const std::string& layer, const std::string& key) {
+            ViewportViewPanel& viewport = viewportWithId(id);
+            const PXR_NS::TfToken pluginId = layerWithId(viewport, layer).renderer;
+            if (!key.empty()) {
+                viewport.setLayerSetting(layer, rendererSettingInfo(pluginId, key).key, std::nullopt);
+                return;
+            }
+            viewport.hydraWindow()->editLayer(layer, [](usdcc::usd::ViewportLayer& edited) { edited.settings.clear(); });
+        },
+        py::arg("id"), py::arg("layer"), py::arg("key"));
     // A renderer's settings: (key, label, type name, default, Settings key, group, help,
     // choices, whether it is an option of the hints' schema) each.
     // Defines their Settings > Renderers defaults, so usdcc.settings has them.
@@ -1380,14 +1511,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             ViewportViewPanel& viewport = viewportWithId(id);
             const PXR_NS::TfToken pluginId = rendererOf(viewport, renderer);
             const usdcc::usd::RendererSettingInfo& setting = rendererSettingInfo(pluginId, key);
-            const std::optional<usdcc::core::SettingValue> plain = settingValueOf(value);
-            const std::optional<PXR_NS::VtValue> converted =
-                plain ? usdcc::usd::toRendererValue(*plain, setting.defaultValue) : std::nullopt;
-            if (!converted) {
-                throw py::type_error(key + " takes a " + std::string(usdcc::core::settingTypeName(setting.type)) + ", not " +
-                                     py::str(py::type::of(value).attr("__name__")).cast<std::string>());
-            }
-            viewport.setRendererOverride(pluginId, setting.key, converted);
+            viewport.setRendererOverride(pluginId, setting.key, rendererValueOf(setting, value));
         },
         py::arg("id"), py::arg("renderer"), py::arg("key"), py::arg("value"));
     // One override dropped, or with a `key` of "", all of the renderer's.

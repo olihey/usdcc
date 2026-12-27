@@ -60,6 +60,14 @@ QString countsText(const SceneCounts& counts, bool withPrims) {
     return parts.join(kDot);
 }
 
+// "Converging 95/256", or "Cycles: converging 43%" with a name.
+QString convergingText(const HudProgress& progress) {
+    const QString verb = progress.name.isEmpty() ? QStringLiteral("Converging") : progress.name + QStringLiteral(": converging");
+    if (!progress.text.isEmpty()) return verb + QLatin1Char(' ') + progress.text;
+    if (progress.percentDone) return verb + QStringLiteral(" %1%").arg(QString::number(*progress.percentDone, 'f', 0));
+    return verb + QStringLiteral("…");
+}
+
 struct AxisSpec {
     HudItem positive = HudItem::None;
     HudItem negative = HudItem::None;
@@ -265,6 +273,7 @@ HudLayout buildViewportHud(const HudInput& input, const QFont& font) {
             bool available;
         } labels[] = {{HudItem::Camera, input.camera, true},
                       {HudItem::Renderer, input.renderer, true},
+                      {HudItem::Layers, input.layers.isEmpty() ? QString() : QStringLiteral("+ ") + input.layers.join(QStringLiteral(", ")), true},
                       {HudItem::Shading, input.shading, input.shadingAvailable},
                       {HudItem::Aov, input.aov, true},
                       {HudItem::RenderPass, input.renderPass, true}};
@@ -327,10 +336,9 @@ HudLayout buildViewportHud(const HudInput& input, const QFont& font) {
             rightLines << line;
         }
         if (input.converging) {
-            rightLines << (!input.progressText.isEmpty() ? QStringLiteral("Converging %1").arg(input.progressText)
-                           : input.percentDone           ? QStringLiteral("Converging %1%").arg(QString::number(*input.percentDone, 'f', 0))
-                                                         : QStringLiteral("Converging…"));
+            rightLines << convergingText({QString(), input.percentDone, input.progressText});
         }
+        for (const HudProgress& progress : input.layerProgress) rightLines << convergingText(progress);
     }
     double rightWidth = 0;
     double y = height - margin - lineHeight;
