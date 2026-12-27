@@ -4,6 +4,7 @@
 
 #include "usdcc/usd/time_axis.h"
 
+#include <QPixmap>
 #include <QWidget>
 
 #include <functional>
@@ -12,6 +13,7 @@
 
 class QDropEvent;
 class QMimeData;
+class QPainter;
 
 namespace usdcc::usd {
 
@@ -51,6 +53,18 @@ public:
     void setSelectedKey(std::optional<double> time);
     // The key mark at `position`, if there is one there.
     std::optional<double> keyAt(const QPointF& position) const;
+
+    // How far a sound swings in one column of the ruler, -1 to 1: 0 for silence.
+    struct Swing {
+        float low = 0.0f;
+        float high = 0.0f;
+    };
+    // The sounds to draw behind the ticks (docs/in-progress/AUDIO.md §3.3): asked for when the
+    // ruler is painted, for as many equal parts of the range, and again after another range,
+    // another width or refreshWaveform().
+    using Waveform = std::function<std::vector<Swing>(const TimeRange& range, int columns)>;
+    void setWaveform(Waveform waveform);
+    void refreshWaveform();
 
     // A drag over the ruler: it says which frame is under the cursor and marks it. What the
     // dragged data means there is the handler's.
@@ -109,6 +123,7 @@ private:
     double frameUnder(const QPointF& position) const;
     void hover(QDropEvent* event);
     void endDrag();
+    void drawWaveform(QPainter& p);
 
     mutable TimeAxis m_axis;  // its extent follows the width, set when asked for
     TimeRange m_playbackRange{0.0, 1.0};
@@ -117,6 +132,9 @@ private:
     bool m_cacheStale = false;
     double m_time = 0.0;
     bool m_scrubbing = false;
+    Waveform m_waveform;
+    QPixmap m_waveformPicture;
+    std::optional<TimeRange> m_waveformRange;  // the picture's; none: to be asked for
     DropHandler m_dropHandler;
     std::optional<double> m_dropTime;
     std::optional<double> m_selectedKey;

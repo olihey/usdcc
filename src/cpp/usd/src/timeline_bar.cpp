@@ -219,6 +219,7 @@ TimelineBar::TimelineBar(PlaybackController* playback, std::shared_ptr<UndoManag
     });
 
     acceptSounds();
+    m_waveformConnection = showWaveformOn(m_ruler, [this]() { return m_stage; });
     connect(m_playback, &PlaybackController::stageChanged, this, &TimelineBar::bindStage);
     connect(m_playback, &PlaybackController::playingChanged, this, &TimelineBar::refreshPlaying);
     connect(m_playback, &PlaybackController::optionsChanged, this, &TimelineBar::refreshOptions);
@@ -584,6 +585,16 @@ void TimelineBar::populateMenu(QMenu* menu) {
     physics::PhysicsSession* session = m_stage ? m_stage->physicsIfStarted() : nullptr;
     resetSimulation->setEnabled(session && session->cachedRange());
     connect(resetSimulation, &QAction::triggered, m_playback, &PlaybackController::resetSimulation);
+
+    if (m_sounds && m_sounds->stageHasSound()) {
+        menu->addSeparator();
+        QAction* waveform = menu->addAction(tr("Show Waveform"));
+        waveform->setObjectName(QStringLiteral("timelineWaveform"));
+        waveform->setCheckable(true);
+        waveform->setChecked(showsWaveform());
+        waveform->setStatusTip(tr("Draw the stage's sounds in the ruler, the Dope Sheet's and the Curve Editor's too"));
+        connect(waveform, &QAction::triggered, this, [](bool on) { setShowsWaveform(on); });
+    }
 
     // How the stage reads between keys: a stage-wide choice in OpenUSD, not saved.
     menu->addSeparator();

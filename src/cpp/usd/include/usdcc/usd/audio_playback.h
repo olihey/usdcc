@@ -7,6 +7,7 @@
 #include "usdcc/usd/audio_tracks.h"
 #include "usdcc/usd/playback_controller.h"
 #include "usdcc/usd/stage.h"
+#include "usdcc/usd/time_ruler.h"
 
 #include <QObject>
 #include <QPointer>
@@ -20,11 +21,13 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <vector>
 
 namespace usdcc::audio {
 class Device;
 struct Playing;
 struct Sound;
+struct Track;
 }  // namespace usdcc::audio
 
 namespace usdcc::usd {
@@ -36,6 +39,14 @@ USDCC_USD_UI_API int audioVolume();
 USDCC_USD_UI_API bool setAudioVolume(int percent);
 USDCC_USD_UI_API bool isAudioMuted();
 USDCC_USD_UI_API bool setAudioMuted(bool muted);
+// Whether the rulers show the sounds.
+USDCC_USD_UI_API bool showsWaveform();
+USDCC_USD_UI_API bool setShowsWaveform(bool shows);
+
+// Has `ruler` show the sounds of the stage that `stage` gives while that is the transport's, and
+// follow them for as long as the connection is kept. The ruler's owner says when it shows
+// another stage, with refreshWaveform().
+[[nodiscard]] USDCC_USD_UI_API usdcc::core::Signal<>::Connection showWaveformOn(TimeRuler* ruler, std::function<StageRefPtr()> stage);
 
 // Plays the sounds of the current stage with the timeline (docs/in-progress/AUDIO.md §5), in Real
 // Time: the frames then follow the sound. In Every Frame, muted, or with no sound on the stage,
@@ -46,7 +57,10 @@ USDCC_USD_UI_API bool setAudioMuted(bool muted);
 // silent and joins in; playing waits only for the output, at most 300 ms. One that can't be
 // found or played is named in a toast, once for each stage.
 //
-// Defines Settings > Audio: Audio/volume and Audio/muted.
+// The files are also read for the rulers that show them, in any mode, from the first time one of
+// those is painted.
+//
+// Defines Settings > Audio: Audio/volume, Audio/muted and Audio/waveform.
 class USDCC_USD_UI_API AudioPlayback : public QObject, private TransportClock {
     Q_OBJECT
 
@@ -65,6 +79,11 @@ public:
     bool canBeHeard() const;
     // Whether a file of the current stage is still being read.
     bool isLoading() const { return m_loading > 0; }
+
+    // The stage's sounds over a range, for a ruler: the selected ones, all when none of them is.
+    // What isn't read yet is missing, and changes later.
+    std::vector<TimeRuler::Swing> waveform(const TimeRange& range, int columns);
+    const StageRefPtr& stage() const { return m_stage; }
 
 Q_SIGNALS:
     // stageHasSound(), the volume or the mute changed.
@@ -99,6 +118,10 @@ private:
 
     // Whether the user wants to hear what plays, whatever the stage has.
     bool wantsSound() const;
+    // Whether the files are wanted, to hear or to see.
+    bool wantsFiles() const { return wantsSound() || (m_seen && m_stage && showsWaveform()); }
+    // The tracks whose files are read, for `only` or for all.
+    std::vector<audio::Track> readyTracks(const std::set<PXR_NS::SdfPath>& only = {}) const;
     // Whether a track has a file that can be played, as far as is known.
     bool hasSound() const;
     // Whether the frame after `shown` is one the simulation hasn't solved yet.
@@ -107,6 +130,7 @@ private:
     void tellOfFailures();
     // Shows `message`, unless one about `file` was shown for this stage.
     void tellOnce(const std::string& file, const std::string& message);
+    void readSelection();
     // After anything that says what is heard: while playing, it is heard at once.
     void update();
 
@@ -132,6 +156,9 @@ private:
 
     std::map<long, std::set<std::string>> m_told;  // tellOnce()'s, by Stage::cacheId()
 
+    bool m_seen = false;  // a ruler has asked for the waveform
+    std::set<PXR_NS::SdfPath> m_selected;  // the sounds among the selected prims
+
     bool m_playing = false;       // the transport plays, in Real Time
     bool m_heard = false;         // and the device was given something to play
     double m_startTime = 0.0;     // the time code playing began at
@@ -148,6 +175,7 @@ private:
     usdcc::core::Signal<const StageChanges&>::Connection m_changedConnection;
     usdcc::core::Signal<>::Connection m_rangeConnection;
     usdcc::core::Signal<const std::string&>::Connection m_settingsConnection;
+    usdcc::core::Signal<StageRefPtr, std::vector<PXR_NS::SdfPath>>::Connection m_selectionConnection;
 };
 
 }  // namespace usdcc::usd

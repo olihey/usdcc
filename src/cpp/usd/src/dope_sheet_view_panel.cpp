@@ -2,6 +2,7 @@
 
 #include "usdcc/core/qt_text.h"
 #include "usdcc/ui/scaled_metrics.h"
+#include "usdcc/usd/audio_playback.h"
 #include "usdcc/usd/properties/property_style.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/time_ruler.h"
@@ -486,6 +487,7 @@ DopeSheetViewPanel::DopeSheetViewPanel(StageManager* stageManager, StageRefPtr s
         if (row >= 0 && row < int(m_rows.size())) m_collapsed.insert(m_rows[row].prim.GetString());
         m_view->update();
     });
+    m_waveformConnection = showWaveformOn(m_ruler, [this]() { return currentStage(); });
     connect(m_ruler, &TimeRuler::timeScrubbed, this, [this](double time) {
         if (const StageRefPtr current = currentStage()) current->setTime(time);
     });
@@ -559,6 +561,7 @@ void DopeSheetViewPanel::showMenu(const QPoint& position) {
 }
 
 void DopeSheetViewPanel::onStageChanged(const StageRefPtr& stage) {
+    m_ruler->refreshWaveform();
     m_changedConnection = {};
     m_timeConnection = {};
     m_rangeConnection = {};

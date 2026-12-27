@@ -1,20 +1,12 @@
 #include "usdcc/audio/mix.h"
 
+#include "runs.h"
+
 #include <algorithm>
 #include <cmath>
 
 namespace usdcc::audio {
 namespace {
-
-// Farther than any playback gets, in samples (some 600 years), and far from overflowing.
-constexpr std::int64_t kFar = 1'000'000'000'000'000;
-
-// `samples` to the nearest whole one, inside -kFar..kFar. Not a number is -kFar.
-std::int64_t wholeSamples(double samples) {
-    constexpr auto limit = static_cast<double>(kFar);
-    if (!(samples > -limit)) return -kFar;
-    return samples < limit ? std::llround(samples) : kFar;
-}
 
 // The timeline in samples. Each time is worked out from the round's number and rounded once,
 // so a frame that isn't a whole number of samples long (29.97 a second) adds up to no drift.
@@ -65,18 +57,6 @@ private:
     bool m_loops;
 };
 
-float gainAt(const std::vector<float>& gain, double frame) {
-    float value = gain.back();
-    if (!(frame > 0.0)) {
-        value = gain.front();
-    } else if (frame < static_cast<double>(gain.size() - 1)) {
-        const auto before = static_cast<std::size_t>(frame);
-        const auto part = static_cast<float>(frame - static_cast<double>(before));
-        value = gain[before] + (gain[before + 1] - gain[before]) * part;
-    }
-    return std::max(0.0f, value);
-}
-
 // Adds `count` frames of the sound from `position` on, which sound from `sample` on.
 void addRun(const Track& track, const Rounds& rounds, std::int64_t round, std::int64_t sample, std::int64_t position,
             std::int64_t count, float* out) {
@@ -96,22 +76,10 @@ void addRun(const Track& track, const Rounds& rounds, std::int64_t round, std::i
 
 // Adds what sounds of `track` from `from` to `to`, all of it in `round`.
 void addTrack(const Track& track, const Rounds& rounds, std::int64_t round, std::int64_t from, std::int64_t to, float* out) {
-    const std::int64_t length = track.sound ? track.sound->frames() : 0;
-    if (length == 0) return;
-    const std::int64_t start = rounds.sampleOf(track.start, round);
-    const std::int64_t offset = std::max<std::int64_t>(0, wholeSamples(track.mediaOffset * kSampleRate));
-    // The first run is what the offset leaves of the file. The later ones are all of it.
-    const std::int64_t firstRun = std::max<std::int64_t>(0, length - offset);
-    std::int64_t end = std::min(to, rounds.sampleOf(track.end, round));
-    if (!track.loops) end = std::min(end, start + firstRun);
-
-    for (std::int64_t sample = std::max(from, start); sample < end;) {
-        const std::int64_t played = sample - start;
-        const std::int64_t position = played < firstRun ? offset + played : (played - firstRun) % length;
-        const std::int64_t count = std::min(end - sample, length - position);
-        addRun(track, rounds, round, sample, position, count, out + (sample - from) * 2);
-        sample += count;
-    }
+    forEachRun(track, rounds.sampleOf(track.start, round), rounds.sampleOf(track.end, round), from, to,
+               [&](std::int64_t sample, std::int64_t position, std::int64_t count) {
+                   addRun(track, rounds, round, sample, position, count, out + (sample - from) * 2);
+               });
 }
 
 }  // namespace

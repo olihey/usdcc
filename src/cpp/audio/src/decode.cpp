@@ -1,3 +1,4 @@
+#include "usdcc/audio/peaks.h"
 #include "usdcc/audio/sound.h"
 
 #include "resample.h"
@@ -101,6 +102,7 @@ std::shared_ptr<const Sound> decode(std::span<const std::byte> file, std::string
     auto sound = std::make_shared<Sound>();
     sound->samples = resampled(std::move(samples), rate);
     sound->samples.shrink_to_fit();
+    sound->peaks = peaksOf(sound->samples);
     return sound;
 }
 

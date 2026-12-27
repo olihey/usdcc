@@ -18,9 +18,19 @@ inline constexpr int kSampleRate = 48000;
 // The longest file that is decoded: about 350 MB.
 inline constexpr int kLongestMinutes = 30;
 
+// The lowest and the highest sample of a stretch, left and right together.
+struct Range16 {
+    std::int16_t low = 0;
+    std::int16_t high = 0;
+};
+
+// Frames in each of a sound's `peaks`.
+inline constexpr std::int64_t kPeakFrames = 256;
+
 // A whole file, as 48 kHz stereo.
 struct Sound {
     std::vector<std::int16_t> samples;  // left, right, left, ...
+    std::vector<Range16> peaks;         // of every kPeakFrames frames, as decode() fills it
 
     // Its length: a frame is a left and a right sample.
     std::int64_t frames() const { return static_cast<std::int64_t>(samples.size() / 2); }
