@@ -405,8 +405,8 @@ USDCC_TEST(schema_explorer_adopt) {
     s->DefinePrim(SdfPath("/C"), TfToken("Xform")).AddAppliedSchema(TfToken("UsdccTestShotAPI"));
     s->DefinePrim(SdfPath("/D"), TfToken("Xform"));
     panel.show();
-    settle();  // the panel follows the stage's edits
     panel.selectSchema(QStringLiteral("UsdccTestShotAPI"));
+    settleUntil([&]() { return panel.details()->toPlainText().contains("Has its attributes"); });
     CHECK(panel.primsWithAttributesOf(QStringLiteral("UsdccTestShotAPI")) == std::vector<SdfPath>({SdfPath("/A"), SdfPath("/B")}),
           "the prims with its attributes, not those with it already");
     CHECK(panel.details()->toPlainText().contains("Has its attributes") && panel.details()->toPlainText().contains("Apply to Them"),
