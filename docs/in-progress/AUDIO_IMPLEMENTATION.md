@@ -4,9 +4,9 @@ How [AUDIO.md](AUDIO.md) gets built: what reading the code added to it, then pha
 requests with their files, rules and tests, then phases 3 to 5 in outline. The design isn't repeated
 here; "the design's §n" is a section of that page.
 
-**Status:** written 2026-12-27. PRs 1 to 7 are built (§3.1 to §3.5, §4.1, §4.2), the numbers of PRs 3 and 4
-measured in the app (§2.1, §3.4). Phase 1 still needs its check by eye and ear on three systems (§3.5). PRs 8
-to 10 aren't built. "Checked" means read that day in this repository at `7beb3d76` or in OpenUSD 26.11.
+**Status:** written 2026-12-27. PRs 1 to 8 are built (§3.1 to §3.5, §4.1 to §4.3), the numbers of PRs 3 and 4
+measured in the app (§2.1, §3.4). Phase 1 still needs its check by eye and ear on three systems (§3.5). PRs 9
+and 10 aren't built. "Checked" means read that day in this repository at `7beb3d76` or in OpenUSD 26.11.
 "Measured" means a small program ran it that day on one Apple silicon Mac. "Computed" means arithmetic, not a
 run. Everything else is an assumption until it's tried.
 
@@ -461,10 +461,19 @@ Built. **New:** `usdcc/audio/peaks.h` and `peaks.cpp`, `runs.h` (which part of a
 
 ### 4.3 PR 8: scrubbing
 
-- `PlaybackController::setTime()` and the steps tell `AudioPlayback`, which plays `max(one frame, 50 ms)` from that
-  time, faded at both ends. A new frame during it fades over. The same frame again is silent.
-- Works in Every Frame too, since scrubbing has no speed. Off in the timeline's menu, `Audio/scrub`.
-- Only through the transport: a script's `set_current_time()` and a followed peer stay silent.
+Built. **Changed:** `device.h`, `renderer.cpp`, `playback_controller.h` and `.cpp`, `audio_playback.h` and `.cpp`,
+`timeline_bar.cpp`.
+
+- **`PlaybackController::scrubbed()`** says that `setTime()` or a step went to another frame. `AudioPlayback` plays
+  `max(one frame, 50 ms)` from that frame's start. The same frame again is silent.
+- **`Playing::length`** is how much of it is heard, faded at both ends by the renderer. A new frame during it fades
+  over, as any new run does, so a drag has no clicks.
+- **Past the playback range too:** the frame has a timeline of its own, so the last one isn't cut short.
+- **Works in Every Frame too,** since scrubbing has no speed. The files are read at the first frame scrubbed to, if no
+  waveform has asked for them, so the first ones can be silent. Off in the timeline's menu, `Audio/scrub`.
+- **An output that failed** is tried again when it has been left alone for five seconds, not for each frame of a drag.
+- **Only through the transport:** a script's `set_current_time()` and a followed peer stay silent. So do the rulers of
+  the Dope Sheet and the Curve Editor, which set the time on their own stage.
 
 ### 4.4 PR 9: M4A
 

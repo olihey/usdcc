@@ -100,6 +100,9 @@ Q_SIGNALS:
     // The current stage changed; `stage()` is the new one.
     void stageChanged();
     void playingChanged(bool playing);
+    // setTime() or a step went to another frame, which `time` is in. Not for playback, nor for
+    // a time that is set on the stage itself.
+    void scrubbed(double time);
     // loops(), mode() or simulates() changed.
     void optionsChanged();
 

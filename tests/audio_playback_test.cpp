@@ -413,3 +413,89 @@ USDCC_TEST(audio_waveform_in_a_ruler) {
     other.refreshWaveform();
     CHECK(other.grab().toImage() != filled, "another ruler: only the transport's stage");
 }
+
+// Scrubbing and stepping (docs/in-progress/AUDIO.md §3.3): each new frame by itself, in any mode.
+USDCC_TEST(audio_playback_scrubs) {
+    const QTemporaryDir folder;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       folder.filePath(QStringLiteral("ui.ini")));
+    Fixture f(true, PlaybackMode::EveryFrame);
+    CHECK(!f.sounds->isLoading() && f.speaker.made == 0, "Every Frame: nothing is read or opened yet");
+    f.playback.setTime(3.0);
+    CHECK(f.sounds->isLoading() && f.speaker.opened == 1, "the first frame scrubbed to does both");
+    CHECK(f.loaded(), "read");
+    f.playback.setTime(4.0);
+    CHECK(f.speaker.tracks() == 1, "the next one sounds");
+    const auto starts = [&]() { return f.speaker.playing->timeline.startTime; };
+    CHECK(starts() == 4.0 && !f.speaker.playing->began && !f.speaker.playing->timeline.loops, "from its start (%g)", starts());
+    CHECK(f.speaker.playing->length == 2400, "for 50 ms, which is longer than a frame");
+    const audio::Timeline line = f.speaker.playing->timeline;
+    CHECK(audio::timeAt(line, 2399).has_value(), "all of it on the timeline it is given");
+
+    std::uint64_t run = f.speaker.playing->run;
+    const auto isNew = [&]() { return std::exchange(run, f.speaker.playing->run) != run; };
+    f.playback.setTime(4.0);
+    f.playback.setTime(4.6);
+    CHECK(!isNew(), "the same frame again: nothing more");
+    f.playback.stepForward();
+    CHECK(isNew() && starts() == 5.0, "Next Frame (%g)", starts());
+    f.playback.stepBackward();
+    CHECK(isNew() && starts() == 4.0, "Previous Frame (%g)", starts());
+    f.playback.goToEnd();
+    CHECK(isNew() && starts() == 1000.0 && audio::timeAt(f.speaker.playing->timeline, 2399).has_value(), "the last frame isn't cut short");
+    f.stage->setTime(7.0);
+    CHECK(!isNew(), "a time set on the stage itself is silent");
+
+    // A slow stage: as long as its frame.
+    f.stage->usdStage()->SetTimeCodesPerSecond(8.0);
+    f.playback.setTime(9.0);
+    CHECK(isNew() && f.speaker.playing->length == 6000, "an eighth of a second");
+    f.stage->usdStage()->SetTimeCodesPerSecond(24.0);
+
+    // An edit is heard at once.
+    UsdMediaSpatialAudio(f.stage->usdStage()->GetPrimAtPath(SdfPath("/Sound"))).CreateGainAttr().Set(0.25);
+    f.playback.setTime(10.0);
+    CHECK(isNew() && f.speaker.tracks() == 1 && f.speaker.playing->tracks[0].gain == std::vector<float>{0.25f}, "with the edit just made");
+
+    // Muted, and switched off in the timeline's menu.
+    setAudioMuted(true);
+    CHECK(isNew() && f.speaker.tracks() == 0, "muting ends it");
+    f.playback.setTime(11.0);
+    CHECK(!isNew(), "muted: silent");
+    setAudioMuted(false);
+    TimelineBar bar(&f.playback, std::make_shared<UndoManager>());
+    bar.setAudioPlayback(f.sounds.get());
+    QMenu menu;
+    bar.populateMenu(&menu);
+    auto* action = menu.findChild<QAction*>(QStringLiteral("timelineScrubSound"));
+    CHECK(action && action->isChecked(), "Sound While Scrubbing, on");
+    action->trigger();
+    f.playback.setTime(12.0);
+    CHECK(!soundsWhileScrubbing() && !isNew(), "off: silent");
+    setSoundsWhileScrubbing(true);
+
+    // In Real Time: scrubbing stops the playback, and Play goes on from there.
+    f.playback.setMode(PlaybackMode::RealTime);
+    f.playback.play();
+    f.speaker.state = audio::Device::State::Open;
+    f.speaker.hears(middle(20));
+    CHECK(f.shows(32.0), "it plays (%g)", f.stage->time());
+    f.playback.setTime(50.0);
+    CHECK(!f.playback.isPlaying() && starts() == 50.0 && f.speaker.playing->length, "scrubbed while it plays: that frame alone");
+    f.playback.play();
+    CHECK(starts() == 50.0 && !f.speaker.playing->length, "Play: all of it again");
+    f.playback.stop();
+
+    // An output that fails is tried again some seconds later, not for each frame.
+    f.speaker.state = audio::Device::State::Failed;
+    const int opened = f.speaker.opened;
+    for (double time = 60.0; time < 70.0; time += 1.0) f.playback.setTime(time);
+    CHECK(f.speaker.opened == opened, "a failed output is left alone (%d, %d)", f.speaker.opened, opened);
+    CHECK(QTest::qWaitFor([&]() { return f.speaker.state == audio::Device::State::Closed; }, 8000), "for some seconds");
+    f.playback.setTime(70.0);
+    CHECK(f.speaker.opened == opened + 1 && f.speaker.playing->length, "then tried again");
+
+    // Another stage.
+    f.stages.setCurrentStage(f.stages.createStage());
+    CHECK(f.speaker.tracks() == 0, "changing the stage ends it");
+}

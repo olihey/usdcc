@@ -25,6 +25,8 @@ struct Playing {
     // sample 0, or where it would be by now had it been heard from `began` on.
     std::uint64_t run = 0;
     std::optional<SteadyTime> began;
+    // Only so many samples of it are heard, faded at both ends.
+    std::optional<std::int64_t> length;
 };
 
 // Where a device is: `sample` of run `run` is the first of the block it asked for at `asked`,
