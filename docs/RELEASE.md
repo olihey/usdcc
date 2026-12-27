@@ -204,7 +204,9 @@ to try the branch it's run on without attaching anything ([ARM64_RELEASES.md](do
    from then on ([UPDATES.md](done/UPDATES.md) §5), is turned down.
    The first version of this workflow only took a tag with the `v`, and turned down the
    first release, `0.0.1`.
-   Otherwise the run fails before building anything.
+   Otherwise the run fails before building anything. So it does when a USD plugin pack the
+   release needs isn't published: the `packs` job (`tools/ci/missing_packs.py`) names every
+   missing one, on all platforms, and the platforms' jobs wait for it.
 2. **Check out the tag**, with submodules.
 3. **The same steps as `build.yml`:** OpenUSD and PySide6 from their release assets, Qt
    from the vcpkg cache. PySide6 is required here, not optional: a release without

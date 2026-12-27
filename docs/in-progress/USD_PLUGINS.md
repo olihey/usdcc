@@ -459,6 +459,9 @@ and after `deps-usd.yml` has run, since a new OpenUSD gives every pack a new nam
 5. Attach the zip to the OpenUSD asset's release, or, for a pin with `"publish": false`,
    keep it with the workflow run for two weeks (§5). The pack's earlier zips stay there: an
    older usdcc tag's pins name them, and `release.yml` can be run again for that tag.
+6. On `master`, once all jobs are done: **check that a release would find every pack**
+   (`tools/ci/missing_packs.py`), those of the `local` set included, which this workflow
+   doesn't build. The job `release-packs` fails and names what is missing.
 
 A pack marked `local` (§5) is never built by this workflow: its SDK isn't here.
 Arnold's is built in a private repository, `olihey/usdcc-arnold`, that holds the trimmed

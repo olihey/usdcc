@@ -34,6 +34,29 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Whether every USD plugin pack the release needs is attached to the OpenUSD release
+  # (tools/ci/missing_packs.py), before anything is built: it names all that are missing, on
+  # every platform, where the builds' own download stops at its first. A tag from before the
+  # script has only that download's check.
+  packs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # A dry run builds the branch it was run on.
+          ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', env.TAG) }}
+      - name: Check that every pack is published
+        run: |
+          if [ -f tools/ci/missing_packs.py ]; then
+            python3 tools/ci/missing_packs.py --github
+          else
+            echo "::notice::$TAG has no tools/ci/missing_packs.py: the builds check for the packs."
+          fi
+
   # The wheel of usdcc_peers (src/usdcc_peers: the Peers protocol for other programs,
   # the hub and the relay, docs/done/PEERS.md §9), at the release's version. Pure Python,
   # so one for every platform, and a job of its own: a relay's or a farm's machine
@@ -193,6 +216,7 @@ jobs:
             arch: arm64
             triplet: arm64-windows
             channel: win-arm64
+    needs: packs
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
     defaults:
@@ -502,6 +526,7 @@ jobs:
           - name: linux-arm64
             runner: ubuntu-24.04-arm
             arch: arm64
+    needs: packs
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
     defaults:
@@ -759,6 +784,7 @@ jobs:
   # MACOS_SIGN_IDENTITY names an identity. That also needs its certificate imported into a
   # keychain and the disk image notarized, which aren't here yet.
   macos:
+    needs: packs
     # The repository variable MACOS_RUNNER, while it's set, is the label of the runner to use,
     # as in build.yml (docs/CI.md §9). No pull request starts this workflow.
     runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
