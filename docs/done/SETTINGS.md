@@ -212,7 +212,7 @@ at a time.
   | Heading | Categories, in order |
   |---|---|
   | General | Appearance, Files, Shortcuts, Navigation, Notifications, Updates |
-  | Viewport & Rendering | Viewport, Materials, Color Management, Renderers, Final Render, RTX, Physics |
+  | Viewport & Rendering | Viewport, Materials, Color Management, Renderers, Final Render, RTX, Physics, Audio |
   | Pipeline | Tools, Validation, Assets, USD, Python, Plugins, AI |
   | Collaboration | Peers |
   | Other | any other category (a plugin's), alphabetically |

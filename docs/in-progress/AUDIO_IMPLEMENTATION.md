@@ -4,8 +4,8 @@ How [AUDIO.md](AUDIO.md) gets built: what reading the code added to it, then pha
 requests with their files, rules and tests, then phases 3 to 5 in outline. The design isn't repeated
 here; "the design's §n" is a section of that page.
 
-**Status:** written 2026-12-27. PRs 1, 2 and 3 are built (§3.1 to §3.3), the numbers of PR 3 measured in
-the app (§2.1). PRs 4 to 10 aren't, and nothing plays yet. "Checked" means read that day in this
+**Status:** written 2026-12-27. PRs 1 to 4 are built (§3.1 to §3.4), the numbers of PRs 3 and 4 measured in
+the app (§2.1, §3.4). PRs 5 to 10 aren't. "Checked" means read that day in this
 repository at `7beb3d76` or in OpenUSD 26.11. "Measured" means a small program ran it that day on one
 Apple silicon Mac. "Computed" means arithmetic, not a run. Everything else is an assumption until it's
 tried.
@@ -326,45 +326,75 @@ stops, and comes back behind: the frames follow, and never go back within a roun
 
 ### 3.4 PR 4: the device
 
-**New:** `usdcc/audio/device.h` and `device.cpp` in `usdcc_audio`; `audio_playback.h` and `.cpp` in `usdcc_usd_ui`;
-`tests/audio_device_test.cpp`, `tests/audio_playback_test.cpp`. **Changed:** `setup_window.cpp`, which makes an
-`AudioPlayback` beside the `PlaybackController`; `src/cpp/usd/CMakeLists.txt`.
+**Built** 2026-12-27, issue [#396](https://github.com/olihey/usdcc/issues/396).
 
-**`Device`,** an interface with one real implementation and one for tests:
+**New:** `usdcc/audio/device.h`, `device.cpp`, `renderer.h` and `.cpp` in `usdcc_audio`; `audio_playback.h` and `.cpp` in
+`usdcc_usd_ui`; `tests/audio_device_test.cpp`, `tests/audio_playback_test.cpp`; `test_data/audio/flash_and_click.usda`.
+**Changed:** `setup_window.cpp`, which makes an `AudioPlayback` beside the `PlaybackController`;
+`settings_dialog.cpp`, for the page's place; the `CMakeLists.txt` of both libraries and of the tests.
+
+**`Device`,** an interface with one real implementation; the tests of `AudioPlayback` have one of their own:
 
 - **Opened, started, stopped and closed on one thread of its own.** miniaudio blocks in all four.
-- **The callback allocates nothing, locks nothing, and frees nothing.** What to play reaches it as one pointer in
-  an atomic: tracks, timeline, volume. It takes the new one and puts the old one into a second atomic, which
-  the UI thread empties and frees. While that one is still full, it keeps what it has and takes the
-  new one next time.
+- **The callback allocates nothing, locks nothing, and frees nothing** (`Renderer`). What to play reaches it as
+  one pointer in an atomic: tracks, timeline, volume. It takes the new one and puts the old one into a second
+  atomic, which the UI thread empties and frees. While that one is still full, it keeps what it has and takes
+  the new one next time. The UI thread gives the new one first and empties the second after, or the last one
+  given could be left lying.
 - **It writes down where it is:** the first sample of the block it was just asked for, and the steady clock's
   time. The two belong together, so a counter around them tells the reader when to read again.
-- **Fades of 5 ms** at a stop and a mute, and a ramp over one block when the volume changes.
+- **As many samples as the hardware asks for.** By default miniaudio cuts them into equal blocks; several then
+  come at once, and the time of each says nothing (`noFixedSizedCallback`).
+- **What it plays has a run number.** The same number: it goes on from the same sample, so an edit, the volume or
+  Loop doesn't start anything again. A new one starts at sample 0, or, coming in late, where it would be by
+  now (`Playing::began`).
+- **Fades of 5 ms** from one thing played to the next: that is a stop, a mute, an edit and the volume alike. Only
+  the first sample of a playback isn't faded in, as it may be the click someone checks the picture with.
+- **Not miniaudio's null output,** which is the last in its own list: on a computer without sound it would play to
+  nobody, rather than fail and leave the clock to the timer.
 
 **`AudioPlayback`,** which is the `TransportClock`:
 
 - **The time** is `(first sample of the last block) / 48000 + (now - when it was asked for) - delay`. The delay is
   the device's buffer (period × periods, from miniaudio). Before the first block: 0, and after 300 ms
   nothing, so that the timer runs (§2.2).
+- **It keeps the time the transport's timer has,** so a sound that comes in late (the output, an unmute, a file made
+  while playing) comes in at the frame shown. An output that asks for nothing for 300 ms, without a word,
+  is treated as one that is late.
 - **Which sounds:** `audioPrims()` when the current stage changes, then only what lies under the paths that
-  `Stage::changed` names, 100 ms after the last edit, as the timeline does for keys.
-- **Decoding** with `core::runOnWorker()`, `ownThread` on, since a server can take its time. It opens the file
-  with `ArGetResolver().OpenAsset()`, under the stage's resolver context, bound on that thread. Kept by
-  resolved path, freed when no stage's track uses it. `decode()` refuses more than 30 minutes (§3.1).
+  `Stage::changed` names, 100 ms after the last edit, as the timeline does for keys. An edit of what instances
+  share names the prototype, and everything is looked at again.
+- **Decoding** with `core::runOnWorker()`, `ownThread` on, since a server can take its time; four files at a time. It
+  opens the file with `ArGetResolver().OpenAsset()`, under the stage's resolver context, bound on that thread.
+  Kept by resolved path, for the current stage: another one's are decoded again when it is back.
+  `decode()` refuses more than 30 minutes (§3.1). A file that can't be played is one line in the log.
 - **It decodes when sound can play:** Real Time, not muted, and the stage is the current one. In Every Frame, the
   default, a stage with sound costs the walk and nothing else.
+- **With Simulate on it is silent,** and the timer is the clock, until PR 5.
 - **The device opens** at the first play with sound, and closes 5 seconds after the last.
-- **When it can't open, or stops by itself** (unplugged): one line in the log, and the timer goes on.
+- **When it can't open, or stops by itself** (unplugged): one line in the log, and the timer goes on. The next
+  Play tries again.
 - **Settings > Audio:** `Audio/volume`, 0 to 100, and `Audio/muted`, both defined here.
 
-**Tests:** `Device` on miniaudio's null backend, which has a real thread and no hardware: a thousand changes of
-what plays, under ThreadSanitizer once by hand (CI has no such job, [STABILITY.md](STABILITY.md)).
-`AudioPlayback` with the made-up device: the frame follows it; the device comes late; it never comes; it stops;
-Every Frame, muted and a stage without sound never open it. `usdcc_app_smoke` must not open one either.
+**Tests:** the callback on its own, call by call: where it is, the fades, a run that goes on, a new one, one that comes
+in late, and what is freed when. `Device` on miniaudio's null backend, which has a real thread and no hardware: a
+thousand changes of what plays, under ThreadSanitizer once by hand (CI has no such job,
+[STABILITY.md](STABILITY.md)); no finding. `AudioPlayback` with the made-up device: the frame follows it; the device
+comes late; it never comes; it stops; Every Frame, muted and a stage without sound never open it; edits while it
+plays; three instances of one sound.
 
-**By hand, on macOS, Windows and Linux:** a stage with a flash and a click on frame 1 and on frame 48, looping
-over 1 to 96. Filmed with a phone at 240 frames a second, the offset can be read off. Written down here
-for each system.
+**Measured** on one Apple silicon Mac, its own output, 48 kHz:
+
+- **The clock is even.** Read every 3 ms for 20 s, it is within 0.16 ms of the steady clock and never goes back. The
+  delay it takes off is 30 ms (three periods of 10).
+- **The first block comes** 127 ms after the first `open()`, and 45 ms after a later one.
+- **In the app,** `flash_and_click.usda` for 9 s: frames change 0.5 ms after they are due (median, the most
+  1.0), none skipped, the same as muted. Playing begins 116 ms after the first Play, 35 ms after the
+  next one with the output still open.
+
+**Still to do, by hand, on macOS, Windows and Linux:** `flash_and_click.usda`, a flash and a click on frame 1 and on
+frame 48, looping over 1 to 96. Filmed with a phone at 240 frames a second, the offset can be read off.
+Whether the 30 ms are what is really heard isn't known until then. Written down here for each system.
 
 ### 3.5 PR 5: the button and the rough edges
 
@@ -374,8 +404,9 @@ for each system.
 - **The button** of the design's §3.1, after Loop, hidden when the stage has no sound. Right click: volume and
   Audio Settings.
 - **An edit while playing** is a new set of tracks with the same timeline, so nothing starts again. A change of the
-  range, of Loop or of the frame rate is a new timeline from the same start, as `frameAfter()` has it.
-- **Simulate:** while the next frame isn't cached, `elapsed()` gives nothing and the device plays silence.
+  range, of Loop or of the frame rate is a new timeline from the same start, as `frameAfter()` has it. Built with
+  PR 4 (§3.4).
+- **Simulate,** which is silent since PR 4: while the next frame isn't cached, `elapsed()` gives nothing and the device plays silence.
   Inside the cache it plays.
 - **Messages** (the design's §3.1), once per file and stage, again only when the file changes.
 - **Python:** the four functions of `usdcc.app` in the design's §8.1.

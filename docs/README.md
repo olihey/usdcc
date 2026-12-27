@@ -90,7 +90,7 @@ Step by step, in [guides](guides/README.md):
 |---|---|
 | [ANIMATION.md](done/ANIMATION.md) | The timeline, keyframes, the Dope Sheet and the Curve Editor |
 | [PHYSICS.md](done/PHYSICS.md) | Simulating UsdPhysics rigid bodies and joints with Jolt, and baking the result |
-| [AUDIO.md](in-progress/AUDIO.md) | Playing a stage's `SpatialAudio` prims with the timeline, a waveform, and sound in playblasts; no sound is played yet |
+| [AUDIO.md](in-progress/AUDIO.md) | Playing a stage's `SpatialAudio` prims with the timeline, a waveform, and sound in playblasts; in Real Time they play, the rest is planned |
 | [AUDIO_IMPLEMENTATION.md](in-progress/AUDIO_IMPLEMENTATION.md) | How that is built: phases 1 and 2 as pull requests |
 
 ### Materials
@@ -222,8 +222,8 @@ What isn't built yet of the pages in [in-progress](in-progress):
 | [ASSET_SERVER.md](in-progress/ASSET_SERVER.md) | Metadata and search, events, tasks, virtual assets, other tools, a cloud's store (§15) |
 | [ASSET_SERVER_IMPLEMENTATION.md](in-progress/ASSET_SERVER_IMPLEMENTATION.md) | The same, as pull requests |
 | [ASSET_SOURCES.md](in-progress/ASSET_SOURCES.md) | Signing in (phase 6), planned in [ACCOUNTS.md](planned/ACCOUNTS.md) |
-| [AUDIO.md](in-progress/AUDIO.md) | Playing a stage's `SpatialAudio` prims with the timeline. Files are decoded and mixed, scripts can list a stage's sounds and the transport's clock is ready, but nothing plays yet |
-| [AUDIO_IMPLEMENTATION.md](in-progress/AUDIO_IMPLEMENTATION.md) | The same, as pull requests: PRs 4 to 10 of phases 1 and 2, the first of them the audio device |
+| [AUDIO.md](in-progress/AUDIO.md) | Playing a stage's `SpatialAudio` prims with the timeline. They play in Real Time, with a volume and a mute in Settings; no button, waveform, scrubbing or sound in playblasts yet |
+| [AUDIO_IMPLEMENTATION.md](in-progress/AUDIO_IMPLEMENTATION.md) | The same, as pull requests: PRs 5 to 10 of phases 1 and 2, the first of them the speaker button |
 | [BUILD_OPTIONS.md](in-progress/BUILD_OPTIONS.md) | Leaving Peers out of a build (phase 4) |
 | [COPY_AND_FLATTEN.md](in-progress/COPY_AND_FLATTEN.md) | Extract to File (phase 5), and what §9.4 lists |
 | [CROSS_STAGE.md](in-progress/CROSS_STAGE.md) | Scripting, and the workflows of §7 (phases 6 to 8) |

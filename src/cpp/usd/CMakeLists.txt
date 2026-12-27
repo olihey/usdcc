@@ -373,6 +373,8 @@ add_library(usdcc_usd_ui SHARED
     src/time_range_slider.cpp
     include/usdcc/usd/playback_controller.h
     src/playback_controller.cpp
+    include/usdcc/usd/audio_playback.h
+    src/audio_playback.cpp
     include/usdcc/usd/timeline_bar.h
     src/timeline_bar.cpp
     src/attributes_view_panel.cpp
@@ -550,6 +552,8 @@ target_link_libraries(usdcc_usd_ui PRIVATE QtNodes::QtNodes)
 target_link_libraries(usdcc_usd_ui PRIVATE ZLIB::ZLIB)
 # Autodesk's Hydra Viewport Toolbox, static and private: the viewport's alone (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md).
 target_link_libraries(usdcc_usd_ui PRIVATE hvt)
+# Decoding, mixing and the audio output, static and private: AudioPlayback's alone.
+target_link_libraries(usdcc_usd_ui PRIVATE usdcc_audio)
 if(APPLE)
     target_link_libraries(usdcc_usd_ui PRIVATE objc)  # the viewport's native parents (docs/MACOS.md §3)
 endif()

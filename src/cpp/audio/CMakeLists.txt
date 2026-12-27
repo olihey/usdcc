@@ -1,5 +1,5 @@
 # usdcc.audio: a stage's sounds (docs/in-progress/AUDIO_IMPLEMENTATION.md): decoding files into
-# memory, and mixing them for any time. No USD and no Qt.
+# memory, mixing them for any time, and playing the mix. No USD and no Qt.
 #
 # STATIC, for usdcc_usd_ui and the tests alone: nothing to deploy, and no part of the plugin SDK.
 
@@ -15,10 +15,14 @@ set_target_properties(usdcc_miniaudio PROPERTIES
     POSITION_INDEPENDENT_CODE ON USDCC_NO_WARNINGS ON AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 
 add_library(usdcc_audio STATIC
+    include/usdcc/audio/device.h
     include/usdcc/audio/mix.h
     include/usdcc/audio/sound.h
     src/decode.cpp
+    src/device.cpp
     src/mix.cpp
+    src/renderer.cpp
+    src/renderer.h
     src/resample.cpp
     src/resample.h
     $<TARGET_OBJECTS:usdcc_miniaudio>

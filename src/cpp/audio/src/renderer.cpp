@@ -1,0 +1,110 @@
+#include "renderer.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace usdcc::audio {
+namespace {
+
+void mixPlaying(const Playing& playing, std::int64_t from, std::span<float> stereo) {
+    mix(playing.tracks, playing.timeline, from, stereo);
+    for (float& value : stereo) value *= playing.volume;
+}
+
+}  // namespace
+
+Renderer::~Renderer() {
+    clear();
+    delete m_next.load();
+}
+
+void Renderer::play(std::unique_ptr<const Playing> playing) {
+    // In this order: the callback takes nothing while `m_done` is full, so emptied first it could
+    // be filled again before the new one is there, which would then never be taken.
+    delete m_next.exchange(playing.release(), std::memory_order_acq_rel);
+    delete m_done.exchange(nullptr, std::memory_order_acq_rel);
+}
+
+void Renderer::clear() {
+    delete m_playing;
+    m_playing = nullptr;
+    m_sample = 0;
+    delete m_done.exchange(nullptr, std::memory_order_acq_rel);
+}
+
+void Renderer::render(std::span<float> stereo, SteadyTime now, double delay) {
+    const Playing* before = nullptr;
+    std::int64_t beforeSample = 0;
+    bool fadesIn = false;
+    if (m_done.load(std::memory_order_acquire) == nullptr) {
+        if (const Playing* next = m_next.exchange(nullptr, std::memory_order_acq_rel)) {
+            before = m_playing;
+            beforeSample = m_sample;
+            const bool goesOn = before && before->run == next->run;
+            m_playing = next;
+            if (!goesOn) {
+                m_sample = 0;
+                if (next->began) {
+                    const double played = std::chrono::duration<double>(now - *next->began).count() + delay;
+                    m_sample = std::max<std::int64_t>(0, std::llround(played * kSampleRate));
+                }
+            }
+            // From its first sample on it is played as it is: that may be the click someone
+            // checks the picture against.
+            fadesIn = goesOn || next->began.has_value();
+        }
+    }
+
+    if (!m_playing) {
+        std::fill(stereo.begin(), stereo.end(), 0.0f);
+        return;
+    }
+    mixPlaying(*m_playing, m_sample, stereo);
+    if (before || fadesIn) {
+        const std::size_t frames = std::min(kFadeFrames, stereo.size() / 2);
+        const std::span<float> old(m_fading.data(), frames * 2);
+        if (before) {
+            mixPlaying(*before, beforeSample, old);
+        } else {
+            std::fill(old.begin(), old.end(), 0.0f);
+        }
+        for (std::size_t i = 0; i < frames; ++i) {
+            const float in = static_cast<float>(i + 1) / static_cast<float>(frames);
+            for (std::size_t side = i * 2; side < i * 2 + 2; ++side) {
+                const float sum = stereo[side] * (fadesIn ? in : 1.0f) + old[side] * (1.0f - in);
+                stereo[side] = std::clamp(sum, -1.0f, 1.0f);
+            }
+        }
+    }
+    report({m_playing->run, m_sample, now, delay});
+    m_sample += static_cast<std::int64_t>(stereo.size() / 2);
+    if (before) m_done.store(before, std::memory_order_release);
+}
+
+void Renderer::report(const Position& position) {
+    // Each part is stored with release and read with acquire, so a reader that got a part of
+    // this report also sees that `m_reports` has moved on.
+    const std::uint64_t reports = m_reports.load(std::memory_order_relaxed);
+    m_reports.store(reports + 1, std::memory_order_relaxed);
+    m_run.store(position.run, std::memory_order_release);
+    m_first.store(position.sample, std::memory_order_release);
+    m_asked.store(position.asked.time_since_epoch().count(), std::memory_order_release);
+    m_delay.store(position.delay, std::memory_order_release);
+    m_reports.store(reports + 2, std::memory_order_release);
+}
+
+std::optional<Position> Renderer::position() const {
+    for (;;) {
+        const std::uint64_t before = m_reports.load(std::memory_order_acquire);
+        if (before == 0) return std::nullopt;
+        Position position;
+        position.run = m_run.load(std::memory_order_acquire);
+        position.sample = m_first.load(std::memory_order_acquire);
+        position.asked = SteadyTime(SteadyTime::duration(m_asked.load(std::memory_order_acquire)));
+        position.delay = m_delay.load(std::memory_order_acquire);
+        // Written meanwhile: a few nanoseconds of the callback's, so the next try has it.
+        if (before % 2 == 0 && m_reports.load(std::memory_order_relaxed) == before) return position;
+    }
+}
+
+}  // namespace usdcc::audio

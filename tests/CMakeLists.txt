@@ -224,6 +224,7 @@ add_executable(usdcc_ui_tests
     session_store_test.cpp
     side_panel_test.cpp
     timeline_test.cpp
+    audio_playback_test.cpp
     toast_test.cpp
     toolbar_height_test.cpp
     usda_completion_test.cpp
@@ -250,6 +251,8 @@ add_executable(usdcc_ui_tests
 target_link_libraries(usdcc_ui_tests PRIVATE QtNodes::QtNodes)
 target_compile_definitions(usdcc_ui_tests PRIVATE USDCC_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/test_data")
 target_link_libraries(usdcc_ui_tests PRIVATE usdcc_usd_ui Qt6::Test)
+# audio_playback_test.cpp makes an audio output up.
+target_link_libraries(usdcc_ui_tests PRIVATE usdcc_audio)
 if(USDCC_BUILD_PHYSICS_JOLT)
     target_sources(usdcc_ui_tests PRIVATE physics_timeline_test.cpp)
     target_link_libraries(usdcc_ui_tests PRIVATE usdcc_physics_jolt_backend)
@@ -826,7 +829,7 @@ endif()
 # usdcc_audio (docs/in-progress/AUDIO_IMPLEMENTATION.md §3.1), in a test program of its own: no USD
 # and no Qt, as the library has none, so that a sanitizer sees all of its code.
 add_executable(usdcc_audio_tests test_harness.h test_harness.cpp audio_test_main.cpp audio_mix_test.cpp
-                                 audio_decode_test.cpp)
+                                 audio_decode_test.cpp audio_device_test.cpp)
 target_link_libraries(usdcc_audio_tests PRIVATE usdcc_audio)
 target_compile_definitions(usdcc_audio_tests PRIVATE USDCC_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/test_data")
 set_target_properties(usdcc_audio_tests PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
