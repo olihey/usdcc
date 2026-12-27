@@ -108,6 +108,7 @@ add_executable(usdcc_tests
     anim_edit_test.cpp
     anim_paste_test.cpp
     audio_timeline_test.cpp
+    audio_tracks_test.cpp
 )
 # The sounds' timeline against the picture's (audio_timeline_test.cpp).
 target_link_libraries(usdcc_tests PRIVATE usdcc_audio)
@@ -306,6 +307,7 @@ add_executable(usdcc_python_tests
     startup_scripts_test.cpp
     validation_python_test.cpp
     stage_diff_python_test.cpp
+    audio_tracks_python_test.cpp
     stage_package_python_test.cpp
     viewport_camera_test.cpp
     viewport_renderer_python_test.cpp
