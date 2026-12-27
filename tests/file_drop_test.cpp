@@ -7,6 +7,7 @@
 // other panels' in file_drop_targets_test.cpp.
 #include "test_harness.h"
 
+#include "usdcc/usd/audio_tracks.h"
 #include "usdcc/usd/file_drop.h"
 #include "usdcc/usd/prim_context_menu.h"
 #include "usdcc/usd/stage.h"
@@ -25,6 +26,8 @@
 #include <pxr/usd/usdGeom/tokens.h>
 #include <pxr/usd/usdGeom/xformCommonAPI.h>
 #include <pxr/usd/usdGeom/xformable.h>
+#include <pxr/usd/usdMedia/spatialAudio.h>
+#include <pxr/usd/usdMedia/tokens.h>
 
 #include <QMimeData>
 #include <QTemporaryDir>
@@ -614,4 +617,91 @@ USDCC_TEST(file_drop_adds_arcs_and_does_the_menus_entries) {
     CHECK(file_drop::openNote({chair}) == "Open \"chair.usda\" as a stage" && file_drop::openNote({chair, table}) == "Open 2 files as stages",
           "%s", qPrintable(file_drop::openNote({chair})));
     usdcc::usd::setOpenStageHandler({});
+}
+
+// Sounds (docs/in-progress/AUDIO.md §3.2): a `SpatialAudio` for each, starting at the frame shown
+// or the target's, as it is in the file or at the point.
+USDCC_TEST(file_drop_makes_sounds) {
+    Scene s;
+    s.define("/World/Props");
+    s.stage->setTime(24.0);
+    const std::string song = s.path("my song.wav");
+    const auto soundAt = [&](const char* path) { return UsdMediaSpatialAudio(s.usd()->GetPrimAtPath(SdfPath(path))); };
+    const auto mode = [](const UsdMediaSpatialAudio& sound) {
+        TfToken token;
+        sound.GetAuralModeAttr().Get(&token);
+        return token;
+    };
+    const auto start = [&](const char* path) {
+        const auto track = usdcc::usd::audioTrack(s.usd()->GetPrimAtPath(SdfPath(path)), s.stage->playbackRange());
+        return track ? track->start : -1.0;
+    };
+
+    // What it will do.
+    for (const char* name : {"a.wav", "a.mp3", "a.flac", "a.m4a", "a.WAV"}) {
+        CHECK(file_drop::plan(s.stage, {s.path(name)}, onto("/World"), {}).ok(), "%s is a sound", name);
+    }
+    const file_drop::Plan plan = file_drop::plan(s.stage, {song}, onto("/World"), Qt::ShiftModifier);
+    CHECK(plan.note == QString::fromUtf8("Add \"my song.wav\" → /World  at frame 24"), "%s", qPrintable(plan.note));
+
+    // On a row, before the first child.
+    file_drop::Dropped dropped = file_drop::drop(s.manager, s.undo, s.stage, {song}, onto("/World", 0), {});
+    CHECK(dropped.prims == std::vector<SdfPath>{SdfPath("/World/my_song")}, "named after the file");
+    CHECK(s.usd()->GetPrimAtPath(SdfPath("/World")).GetChildrenNames().front() == TfToken("my_song"), "at the row");
+    const UsdMediaSpatialAudio sound = soundAt("/World/my_song");
+    SdfAssetPath file;
+    CHECK(sound && sound.GetFilePathAttr().Get(&file) && file.GetAssetPath() == "./my song.wav", "relative: %s", file.GetAssetPath().c_str());
+    bool resets = false;
+    CHECK(mode(sound) == UsdMediaTokens->nonSpatial && sound.GetOrderedXformOps(&resets).empty(), "as it is in the file, nowhere in the scene");
+    CHECK(start("/World/my_song") == 24.0, "from the frame shown (%g)", start("/World/my_song"));
+    QUndoStack* steps = s.undo.stack(s.stage);
+    CHECK(steps->count() == 1 && steps->undoText() == "Add my_song", "one step: %s", qPrintable(steps->undoText()));
+    CHECK(s.manager.selectedPaths(s.stage) == dropped.prims, "selected");
+    steps->undo();
+    CHECK(!s.has("/World/my_song"), "undone");
+
+    // At a point and a frame.
+    file_drop::Target target = onto("/World");
+    target.point = GfVec3d(1.0, 0.0, 2.0);
+    target.time = 7.0;
+    file_drop::drop(s.manager, s.undo, s.stage, {song}, target, {});
+    CHECK(mode(soundAt("/World/my_song")) == UsdMediaTokens->spatial && start("/World/my_song") == 7.0, "from there");
+    CHECK(closeTo(worldPosition(s.usd()->GetPrimAtPath(SdfPath("/World/my_song"))), GfVec3d(1.0, 0.0, 2.0)), "on the point");
+
+    // With a model, and with what nothing reads: one step, in the order of the files.
+    const int before = steps->count();
+    dropped = file_drop::drop(s.manager, s.undo, s.stage, {song, s.path("notes.xyz"), s.cubeFile("chair.usda"), s.path("hit.mp3")},
+                              onto("/World/Props"), {});
+    CHECK((dropped.prims == std::vector<SdfPath>{SdfPath("/World/Props/my_song"), SdfPath("/World/Props/chair"), SdfPath("/World/Props/hit")}),
+          "three of four (%zu)", dropped.prims.size());
+    CHECK(dropped.results.size() == 4 && !dropped.results[1].ok() && dropped.results[2].prim == SdfPath("/World/Props/chair"),
+          "each with its result");
+    CHECK(s.usd()->GetPrimAtPath(SdfPath("/World/Props/chair")).HasAuthoredReferences(), "the model is referenced");
+    CHECK(steps->count() == before + 1, "one step");
+
+    // Into a layer whose times are moved: the stage still has it at the frame.
+    const SdfLayerRefPtr moved = SdfLayer::CreateNew(s.path("moved.usda"));
+    s.usd()->GetRootLayer()->InsertSubLayerPath("./moved.usda");
+    s.usd()->GetRootLayer()->SetSubLayerOffset(SdfLayerOffset(10.0), 0);
+    s.usd()->SetEditTarget(s.usd()->GetEditTargetForLocalLayer(moved));
+    file_drop::drop(s.manager, s.undo, s.stage, {s.path("late.wav")}, target, {});
+    CHECK(moved->GetPrimAtPath(SdfPath("/World/late")) && start("/World/late") == 7.0, "at the frame, through the offset (%g)", start("/World/late"));
+}
+
+// The menu for sounds, and where they can't go.
+USDCC_TEST(file_drop_sounds_are_no_arcs) {
+    Scene s;
+    s.define("/World/Chair");
+    const std::string song = s.path("song.wav");
+    const SdfPath chairPrim("/World/Chair");
+    file_drop::Choices menu = file_drop::choices(s.stage, {song}, onto("/World/Chair"), chairPrim);
+    CHECK(labels(menu) == "*Add as child", "%s", labels(menu).c_str());
+    file_drop::choose(s.manager, s.undo, s.stage, {song}, onto("/World/Chair"), chairPrim, file_drop::Choice::Kind::SoundChild, nullptr);
+    CHECK(s.has("/World/Chair/song"), "which adds it");
+    menu = file_drop::choices(s.stage, {s.cubeFile("chair.usda"), song}, onto("/World"), SdfPath());
+    CHECK(labels(menu).starts_with("*Reference as child, "), "with a model: the model's (%s)", labels(menu).c_str());
+
+    CHECK(file_drop::whyNotAddArcs(s.stage, chairPrim, {song}).contains("a sound goes onto"), "no arc points at one");
+    CHECK(file_drop::whyNotOpen({song}).contains("a sound goes onto"), "and it opens as nothing");
+    CHECK(file_drop::hasSound({"a.usd", "b.mp3"}) && !file_drop::hasSound({"a.usd", "wav"}), "told by the name");
 }

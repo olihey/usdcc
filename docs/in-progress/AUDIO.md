@@ -6,11 +6,11 @@ scrubbing, from a place in the scene, and in a playblast.
 
 **Status:** planned 2026-12-27. Built: a stage's sounds play with the timeline in Real Time, with the
 speaker button, the messages and Python (§2, §3.1, §4, §5, §8.1). Nobody has checked sound against picture
-by eye and ear yet, on any system, so phase 1 isn't done (§8.2). Phases 2 to 5 aren't built. "Checked" below
-means read that day in this repository at `c1cb49d0` or in OpenUSD 26.11's source. "Measured" means a small
-test program ran it that day, on one Mac (§4); Windows and Linux aren't tried. Everything else is an
-assumption until it is. How it gets built, pull request by pull request, is in
-[AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md).
+by eye and ear yet, on any system, so phase 1 isn't done (§8.2). Of phase 2, sound files can be dropped
+(§3.2). The rest of it and phases 3 to 5 aren't built. "Checked" below means read that day in this
+repository at `c1cb49d0` or in OpenUSD 26.11's source. "Measured" means a small test program ran it that
+day, on one Mac (§4); Windows and Linux aren't tried. Everything else is an assumption until it is. How it
+gets built, pull request by pull request, is in [AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md).
 
 ## 1. Decisions
 
@@ -80,9 +80,7 @@ Checked:
 - **`PlaybackController`** is the one transport. In Real Time it asks `frameAfter()` for the frame at
   `elapsedSeconds`, which `tick()` takes from a `QElapsedTimer`. That number is the only thing sound
   has to supply.
-- **Dropping a sound file** is refused: "no plugin reads it" ([FILE_DROP.md](../done/FILE_DROP.md) §8.1).
 - **A playblast** is a sequence of images. H.264 is encoded elsewhere, for broadcasts (§7.2).
-- **[ANIMATION.md](../done/ANIMATION.md)** lists audio as not offered (§3) and out of scope (§9).
 
 ## 3. For the user
 

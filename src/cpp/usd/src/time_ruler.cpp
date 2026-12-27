@@ -4,15 +4,22 @@
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/usd/properties/property_style.h"
 
+#include <QCursor>
+#include <QDragEnterEvent>
+#include <QDragLeaveEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
 #include <QEvent>
 #include <QFontMetricsF>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QToolTip>
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace usdcc::usd {
 
@@ -198,32 +205,35 @@ void TimeRuler::paintEvent(QPaintEvent*) {
     }
 
     // The playhead: a line the ruler's height, with its frame on a plate at the top.
-    if (ordered(range).contains(m_time)) {
-        const double x = std::round(shown.pixelAt(m_time)) + 0.5;
-        const QColor accent = style::accent();
-        p.setPen(QPen(accent, std::max(1.0, pixels(2) * 1.0)));
+    const auto drawMark = [&](double time, const QColor& fill, const QColor& text) {
+        if (!ordered(range).contains(time)) return;
+        const double x = std::round(shown.pixelAt(time)) + 0.5;
+        p.setPen(QPen(fill, std::max(1.0, pixels(2) * 1.0)));
         p.drawLine(QPointF(x, r.top()), QPointF(x, bottom));
-        const QString label = formatFrame(m_time);
+        const QString label = formatFrame(time);
         const double w = metrics.horizontalAdvance(label) + pixels(8);
         QRectF plate(x - w / 2.0, r.top() + 1.0, w, labelHeight);
         plate.moveLeft(std::clamp(plate.left(), r.left() + 1.0, std::max(r.left() + 1.0, r.right() - 1.0 - w)));
         p.setPen(Qt::NoPen);
-        p.setBrush(accent);
+        p.setBrush(fill);
         p.drawRoundedRect(plate, pixels(2), pixels(2));
-        p.setPen(usdcc::ui::theme::color(usdcc::ui::theme::Token::OnAccent));
+        p.setPen(text);
         p.drawText(plate, Qt::AlignCenter, label);
-    }
+    };
+    drawMark(m_time, style::accent(), usdcc::ui::theme::color(usdcc::ui::theme::Token::OnAccent));
+    // And where a dragged file would go.
+    if (m_dropTime) drawMark(*m_dropTime, style::textMuted(), style::inset());
+}
+
+double TimeRuler::frameUnder(const QPointF& position) const {
+    const TimeRange range = axis().range();
+    double time = axis().frameAt(position.x());
+    if (!range.contains(time)) time = time < range.start ? std::ceil(range.start) : std::floor(range.end);
+    return clampedTo(time, range);
 }
 
 void TimeRuler::scrubTo(const QPointF& position, bool anyTime) {
-    const TimeAxis& shown = axis();
-    const TimeRange range = shown.range();
-    double time = anyTime ? shown.timeAt(position.x()) : shown.frameAt(position.x());
-    // A whole frame inside the range, unless the range holds none.
-    if (!anyTime && !range.contains(time)) {
-        time = time < range.start ? std::ceil(range.start) : std::floor(range.end);
-    }
-    time = clampedTo(time, range);
+    const double time = anyTime ? clampedTo(axis().timeAt(position.x()), axis().range()) : frameUnder(position);
     if (m_scrubbing && time == m_lastScrubbed) return;
     m_lastScrubbed = time;
     Q_EMIT timeScrubbed(time);
@@ -308,6 +318,44 @@ void TimeRuler::keyPressEvent(QKeyEvent* event) {
         }
     }
     QWidget::keyPressEvent(event);
+}
+
+void TimeRuler::setDropHandler(DropHandler handler) {
+    m_dropHandler = std::move(handler);
+    setAcceptDrops(m_dropHandler.takes && m_dropHandler.hint && m_dropHandler.drop);
+}
+
+void TimeRuler::dragEnterEvent(QDragEnterEvent* event) { hover(event); }
+
+void TimeRuler::dragMoveEvent(QDragMoveEvent* event) { hover(event); }
+
+void TimeRuler::hover(QDropEvent* event) {
+    if (!m_dropHandler.takes(event->mimeData())) {
+        event->ignore();
+        return;
+    }
+    const double time = frameUnder(event->position());
+    const DropHint hint = m_dropHandler.hint(event->mimeData(), time, event->modifiers());
+    // Accepted when it's refused too, by its action: the parent would open the file.
+    event->setDropAction(hint.refused ? Qt::IgnoreAction : Qt::CopyAction);
+    event->accept();
+    m_dropTime = hint.refused ? std::nullopt : std::optional(time);
+    QToolTip::showText(QCursor::pos(), hint.note, this);
+    update();
+}
+
+void TimeRuler::endDrag() {
+    m_dropTime.reset();
+    QToolTip::hideText();
+    update();
+}
+
+void TimeRuler::dragLeaveEvent(QDragLeaveEvent*) { endDrag(); }
+
+void TimeRuler::dropEvent(QDropEvent* event) {
+    hover(event);
+    if (event->isAccepted() && m_dropTime) m_dropHandler.drop(event->mimeData(), *m_dropTime, event->modifiers());
+    endDrag();
 }
 
 }  // namespace usdcc::usd

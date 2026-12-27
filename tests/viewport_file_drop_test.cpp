@@ -20,6 +20,8 @@
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/metrics.h>
 #include <pxr/usd/usdGeom/xformable.h>
+#include <pxr/usd/usdMedia/spatialAudio.h>
+#include <pxr/usd/usdMedia/tokens.h>
 
 #include <QApplication>
 #include <QDragEnterEvent>
@@ -161,6 +163,19 @@ USDCC_TEST(viewport_takes_dropped_files) {
           qPrintable(undo->stack(stage)->undoText()));
     undo->stack(stage)->undo();
     CHECK(!usd->GetPrimAtPath(SdfPath("/World/chair")), "undone");
+
+    // A sound: heard from that point.
+    QMimeData song;
+    song.setUrls({QUrl::fromLocalFile(files.filePath(QStringLiteral("song.wav")))});
+    QDropEvent dropSong(at, offered, &song, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(window, &dropSong);
+    settle();
+    const UsdMediaSpatialAudio sound(usd->GetPrimAtPath(SdfPath("/World/song")));
+    TfToken mode;
+    CHECK(sound && sound.GetAuralModeAttr().Get(&mode) && mode == UsdMediaTokens->spatial, "a sound comes in too");
+    if (!sound) return;
+    const GfVec3d from = sound.ComputeLocalToWorldTransform(UsdTimeCode::Default()).ExtractTranslation();
+    CHECK((from - ground).GetLength() < 1e-6, "at the point: %g %g %g", from[0], from[1], from[2]);
 }
 
 // The HUD's part: the note beside the cursor in place of a rollover, with the HUD's text

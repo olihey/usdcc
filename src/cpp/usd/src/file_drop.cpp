@@ -7,6 +7,7 @@
 #include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/prim_context_menu.h"
 #include "usdcc/usd/stage_manager.h"
+#include "usdcc/usd/time_ruler.h"
 #include "usdcc/usd/undo_manager.h"
 
 #include <pxr/base/gf/plane.h>
@@ -18,6 +19,8 @@
 #include <pxr/usd/usdGeom/metrics.h>
 #include <pxr/usd/usdGeom/tokens.h>
 #include <pxr/usd/usdGeom/xformable.h>
+#include <pxr/usd/usdMedia/spatialAudio.h>
+#include <pxr/usd/usdMedia/tokens.h>
 
 #include <QAction>
 #include <QCursor>
@@ -51,6 +54,18 @@ bool isImage(const std::string& path) {
     return kImages.contains(QFileInfo(qs(path)).suffix().toLower());
 }
 
+bool isSound(const std::string& path) {
+    static const QStringList kSounds = {QStringLiteral("wav"), QStringLiteral("mp3"), QStringLiteral("flac"), QStringLiteral("m4a")};
+    return kSounds.contains(QFileInfo(qs(path)).suffix().toLower());
+}
+
+// Why a file is neither referenced, imported nor opened.
+QString whyNotRead(const std::string& path) {
+    if (isImage(path)) return tr("an image goes onto a texture's field, in the Attribute Editor");
+    if (isSound(path)) return tr("a sound goes onto the timeline, the Outliner or a viewport with a stage");
+    return tr("no plugin reads it");
+}
+
 // "/World/Props", and "the root" for the stage's root.
 QString parentText(const PXR_NS::SdfPath& parent) {
     return parent.IsAbsoluteRootPath() ? tr("the root") : qs(parent.GetString());
@@ -72,6 +87,8 @@ QString verb(File::Kind kind, bool payload) {
         case File::Kind::Convert:
         case File::Kind::Copy:
             return tr("Import");
+        case File::Kind::Sound:
+            return tr("Add");
         case File::Kind::Refused:
             break;
     }
@@ -117,6 +134,24 @@ QString stepName(const Plan& plan) {
     return tr("Drop %1 Files").arg(readable);
 }
 
+// A `SpatialAudio` for the file, starting at `time`. Inside an undo step.
+mesh_import::Imported placeSound(const StageRefPtr& stage, const std::string& path, const Target& target, double time) {
+    mesh_import::Imported result;
+    const PXR_NS::UsdStageRefPtr& usdStage = stage->usdStage();
+    const PXR_NS::SdfPath prim = target.parent.AppendChild(mesh_import::primName(usdStage, target.parent, path));
+    const PXR_NS::UsdMediaSpatialAudio sound = PXR_NS::UsdMediaSpatialAudio::Define(usdStage, prim);
+    result.assetPath = mesh_import::assetPathFor(usdStage->GetEditTarget().GetLayer(), path);
+    const PXR_NS::TfToken mode = target.point ? PXR_NS::UsdMediaTokens->spatial : PXR_NS::UsdMediaTokens->nonSpatial;
+    if (!sound || !sound.CreateFilePathAttr().Set(PXR_NS::SdfAssetPath(result.assetPath)) ||
+        !sound.CreateAuralModeAttr().Set(mode) || !sound.CreateStartTimeAttr().Set(PXR_NS::SdfTimeCode(time))) {
+        result.error = tr("the sound's prim couldn't be made");
+        return result;
+    }
+    result.prim = prim;
+    result.became = tr("a sound from frame %1").arg(formatFrame(time));
+    return result;
+}
+
 // The second half of a drop, on the UI thread, after the conversions.
 Dropped place(StageManager& stageManager, UndoManager& undo, const StageRefPtr& stage, const Plan& plan, const Target& target,
               const mesh_import::Conversions& conversions) {
@@ -125,7 +160,7 @@ Dropped place(StageManager& stageManager, UndoManager& undo, const StageRefPtr& 
     std::vector<const mesh_import::Conversion*> raw;
     for (std::size_t i = 0; i < plan.files.size(); ++i) {
         dropped.sources.push_back(plan.files[i].path);
-        if (plan.files[i].kind == File::Kind::Refused) continue;
+        if (plan.files[i].kind == File::Kind::Refused || plan.files[i].kind == File::Kind::Sound) continue;
         readable.push_back(plan.files[i].path);
         raw.push_back(i < conversions.size() ? conversions[i].get() : nullptr);
     }
@@ -133,12 +168,25 @@ Dropped place(StageManager& stageManager, UndoManager& undo, const StageRefPtr& 
     const PXR_NS::UsdStageRefPtr& usdStage = stage->usdStage();
     const UndoManager::SelectionScope selection(undo, stage);
     undo.beginEdit(stage, stepName(plan));
-    const std::vector<mesh_import::Imported> placed =
+    const std::vector<mesh_import::Imported> imports =
         readable.empty() ? std::vector<mesh_import::Imported>()
                          : mesh_import::placeAll(undo, stage, readable, target.parent, plan.options, raw);
+    // One result for each file, the sounds and the refused ones among them.
+    std::size_t next = 0;
+    for (const File& file : plan.files) {
+        if (file.kind == File::Kind::Refused) {
+            mesh_import::Imported refused;
+            refused.error = file.why;
+            dropped.results.push_back(refused);
+        } else if (file.kind == File::Kind::Sound) {
+            dropped.results.push_back(placeSound(stage, file.path, target, target.time.value_or(stage->time())));
+        } else {
+            dropped.results.push_back(imports[next++]);
+        }
+    }
     std::vector<PXR_NS::TfToken> names;
     PXR_NS::GfVec3d point = target.point.value_or(PXR_NS::GfVec3d(0.0));
-    for (const mesh_import::Imported& imported : placed) {
+    for (const mesh_import::Imported& imported : dropped.results) {
         if (!imported.ok()) continue;
         dropped.prims.push_back(imported.prim);
         names.push_back(imported.prim.GetNameToken());
@@ -153,17 +201,6 @@ Dropped place(StageManager& stageManager, UndoManager& undo, const StageRefPtr& 
     prim_actions::orderChildren(usdStage, target.parent, names, target.row);
     undo.endEdit(stage);
 
-    // One result for each file, the refused ones among them.
-    std::size_t next = 0;
-    for (const File& file : plan.files) {
-        if (file.kind == File::Kind::Refused) {
-            mesh_import::Imported refused;
-            refused.error = file.why;
-            dropped.results.push_back(refused);
-        } else {
-            dropped.results.push_back(placed[next++]);
-        }
-    }
     if (!dropped.prims.empty()) {
         stageManager.setCurrentStage(stage);
         stageManager.setSelectedPaths(stage, dropped.prims);
@@ -176,6 +213,14 @@ std::string reportTitle(const Plan& plan) {
         return file.kind == File::Kind::Convert || file.kind == File::Kind::Copy;
     });
     if (imports) return "Imported";
+    int sounds = 0;
+    int others = 0;
+    for (const File& file : plan.files) {
+        if (file.kind == File::Kind::Refused) continue;
+        ++(file.kind == File::Kind::Sound ? sounds : others);
+    }
+    if (sounds > 0) return others > 0 ? "Added" : sounds == 1 ? "Sound added"
+                                                              : "Sounds added";
     return plan.options.payload ? "Payload added" : "Referenced";
 }
 
@@ -229,6 +274,8 @@ Plan plan(const StageRefPtr& stage, const std::vector<std::string>& files, const
         file.path = path;
         if (mesh_import::isUsdFile(path)) {
             file.kind = File::Kind::Reference;
+        } else if (isSound(path)) {
+            file.kind = File::Kind::Sound;
         } else if (mesh_import::canImport(path)) {
             // The menu's "Import" converts where the settings would only reference.
             mesh_import::Mode preferred = result.options.mode;
@@ -257,7 +304,7 @@ Plan plan(const StageRefPtr& stage, const std::vector<std::string>& files, const
                     break;
             }
         } else {
-            file.why = isImage(path) ? tr("an image goes onto a texture's field, in the Attribute Editor") : tr("no plugin reads it");
+            file.why = whyNotRead(path);
         }
         if (file.kind != File::Kind::Refused) ++readable;
         result.files.push_back(file);
@@ -302,12 +349,15 @@ Plan plan(const StageRefPtr& stage, const std::vector<std::string>& files, const
         const PXR_NS::GfVec3d& at = *target.point;
         result.note += tr("  at (%1, %2, %3)").arg(coordinate(at[0]), coordinate(at[1]), coordinate(at[2]));
     }
+    if (hasSound(files)) result.note += tr("  at frame %1").arg(formatFrame(target.time.value_or(stage->time())));
     if (readable < int(files.size())) {
         const int left = int(files.size()) - readable;
         result.note += left == 1 ? tr("  (1 file can't be read)") : tr("  (%1 files can't be read)").arg(left);
     }
     return result;
 }
+
+bool hasSound(const std::vector<std::string>& files) { return std::any_of(files.begin(), files.end(), isSound); }
 
 PXR_NS::SdfPath viewportParent(const StageRefPtr& stage, QString* problem) {
     if (problem) problem->clear();
@@ -394,9 +444,7 @@ ArcSource arcSource(const std::string& file) {
     ArcSource source;
     source.file = file;
     if (!mesh_import::isUsdFile(file)) {
-        if (!mesh_import::canImport(file)) {
-            source.problem = isImage(file) ? tr("an image goes onto a texture's field, in the Attribute Editor") : tr("no plugin reads it");
-        }
+        if (isSound(file) || !mesh_import::canImport(file)) source.problem = whyNotRead(file);
         return source;
     }
     const PXR_NS::SdfLayerRefPtr layer = PXR_NS::SdfLayer::FindOrOpen(file);
@@ -525,16 +573,19 @@ Choices choices(const StageRefPtr& stage, const std::vector<std::string>& files,
     if (!stage || files.empty()) return result;
     int usd = 0;
     int other = 0;
+    int sounds = 0;
     for (const std::string& file : files) {
         if (mesh_import::isUsdFile(file)) {
             ++usd;
+        } else if (isSound(file)) {
+            ++sounds;
         } else if (mesh_import::canImport(file)) {
             ++other;
         }
     }
     const QString what = files.size() == 1 ? tr("\"%1\"").arg(qs(fileName(files.front()))) : tr("%1 files").arg(files.size());
     result.title = onto.IsEmpty() ? tr("Drop %1 in %2").arg(what, parentText(target.parent)) : tr("Drop %1 on %2").arg(what, qs(onto.GetString()));
-    if (usd + other == 0) return result;
+    if (usd + other + sounds == 0) return result;
 
     const QString child = childText(target, onto);
     auto add = [&result](Choice::Kind kind, const QString& label, const QString& why) {
@@ -549,6 +600,11 @@ Choices choices(const StageRefPtr& stage, const std::vector<std::string>& files,
     auto childEntry = [&](Choice::Kind kind, const QString& label, Qt::KeyboardModifiers modifiers, Way way) {
         return add(kind, label, plan(stage, files, target, modifiers, way).refusal);
     };
+    if (usd + other == 0) {
+        // A sound is no arc, and opens as nothing.
+        childEntry(Choice::Kind::SoundChild, tr("Add %1").arg(child), Qt::NoModifier, Way::Settings)->plain = true;
+        return result;
+    }
     if (other == 0) {
         childEntry(Choice::Kind::ReferenceChild, tr("Reference %1").arg(child), Qt::NoModifier, Way::Settings)->plain = true;
         childEntry(Choice::Kind::PayloadChild, tr("Payload %1").arg(child), Qt::ShiftModifier, Way::Settings);
@@ -556,7 +612,7 @@ Choices choices(const StageRefPtr& stage, const std::vector<std::string>& files,
         // Which of the two the plain drop is: what the settings say, for these files.
         const Plan plain = plan(stage, files, target, Qt::NoModifier, Way::Settings);
         const bool live = std::all_of(plain.files.begin(), plain.files.end(), [](const File& file) {
-            return file.kind == File::Kind::Live || file.kind == File::Kind::Refused;
+            return file.kind == File::Kind::Live || file.kind == File::Kind::Sound || file.kind == File::Kind::Refused;
         });
         childEntry(Choice::Kind::ImportChild, tr("Import %1").arg(child), Qt::NoModifier, Way::Import)->plain = !live;
         childEntry(Choice::Kind::LiveChild, tr("Reference live %1").arg(child), Qt::NoModifier, Way::Live)->plain = live;
@@ -595,6 +651,7 @@ void choose(StageManager& stageManager, UndoManager& undo, const StageRefPtr& st
     if (!stage) return;
     switch (kind) {
         case Choice::Kind::ReferenceChild:
+        case Choice::Kind::SoundChild:
             dropInteractively(stageManager, undo, stage, files, target, Qt::NoModifier, parent, Way::Settings);
             return;
         case Choice::Kind::PayloadChild:
@@ -649,7 +706,7 @@ QString whyNotOpen(const std::vector<std::string>& files) {
     for (const std::string& file : files) {
         if (mesh_import::isUsdFile(file) || mesh_import::canImport(file)) return {};
     }
-    const QString why = isImage(files.front()) ? tr("an image goes onto a texture's field, in the Attribute Editor") : tr("no plugin reads it");
+    const QString why = whyNotRead(files.front());
     return files.size() == 1 ? tr("Can't open %1: %2").arg(qs(fileName(files.front())), why)
                              : tr("Can't open these %1 files: %2").arg(files.size()).arg(why);
 }

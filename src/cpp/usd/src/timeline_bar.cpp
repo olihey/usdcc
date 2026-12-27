@@ -9,6 +9,7 @@
 #include "usdcc/ui/app_settings.h"
 #include "usdcc/usd/anim_edit.h"
 #include "usdcc/usd/audio_playback.h"
+#include "usdcc/usd/file_drop.h"
 #include "usdcc/usd/layer_actions.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/physics_session.h"
@@ -24,6 +25,7 @@
 
 #include <QAction>
 #include <QActionGroup>
+#include <QCursor>
 #include <QTimer>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -216,6 +218,7 @@ TimelineBar::TimelineBar(PlaybackController* playback, std::shared_ptr<UndoManag
         m_sliderEditing = false;
     });
 
+    acceptSounds();
     connect(m_playback, &PlaybackController::stageChanged, this, &TimelineBar::bindStage);
     connect(m_playback, &PlaybackController::playingChanged, this, &TimelineBar::refreshPlaying);
     connect(m_playback, &PlaybackController::optionsChanged, this, &TimelineBar::refreshOptions);
@@ -225,6 +228,42 @@ TimelineBar::TimelineBar(PlaybackController* playback, std::shared_ptr<UndoManag
 }
 
 TimelineBar::~TimelineBar() = default;
+
+void TimelineBar::acceptSounds() {
+    const auto targetAt = [this](double time, QString* problem) {
+        file_drop::Target target;
+        target.parent = file_drop::viewportParent(m_stage, problem);
+        target.time = time;
+        return target;
+    };
+    TimeRuler::DropHandler handler;
+    // A drag without a sound is the window's, which opens the files.
+    handler.takes = [this](const QMimeData* mime) {
+        return m_stage && m_undoManager && m_playback->stageManager() && file_drop::hasSound(file_drop::droppedFiles(mime));
+    };
+    handler.hint = [this, targetAt](const QMimeData* mime, double time, Qt::KeyboardModifiers modifiers) {
+        QString problem;
+        const file_drop::Target target = targetAt(time, &problem);
+        if (!problem.isEmpty()) return TimeRuler::DropHint{problem, true};
+        const file_drop::Plan plan = file_drop::plan(m_stage, file_drop::droppedFiles(mime), target, modifiers);
+        return plan.ok() ? TimeRuler::DropHint{plan.note, false} : TimeRuler::DropHint{plan.refusal, true};
+    };
+    handler.drop = [this, targetAt](const QMimeData* mime, double time, Qt::KeyboardModifiers modifiers) {
+        // Queued: out of the drop event, which the source's drag is waiting on.
+        QMetaObject::invokeMethod(
+            this,
+            [this, stage = m_stage, files = file_drop::droppedFiles(mime), target = targetAt(time, nullptr), modifiers]() {
+                StageManager& stages = *m_playback->stageManager();
+                if (modifiers.testFlag(Qt::AltModifier)) {
+                    file_drop::showMenu(stages, *m_undoManager, stage, files, target, {}, QCursor::pos(), this);
+                } else {
+                    file_drop::dropInteractively(stages, *m_undoManager, stage, files, target, modifiers, this);
+                }
+            },
+            Qt::QueuedConnection);
+    };
+    m_ruler->setDropHandler(std::move(handler));
+}
 
 void TimelineBar::bindStage() {
     m_stage = m_playback->stage();
