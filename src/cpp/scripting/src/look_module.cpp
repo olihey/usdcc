@@ -11,6 +11,7 @@
 #include "usdcc/core/log.h"
 #include "usdcc/ui/main_window.h"
 #include "usdcc/usd/hydra_viewport_window.h"
+#include "usdcc/usd/main_menu_actions.h"
 #include "usdcc/usd/viewport_view_panel.h"
 #include "usdcc/usd/window_preview.h"
 
@@ -21,8 +22,6 @@
 #include <QApplication>
 #include <QBuffer>
 #include <QImage>
-#include <QMenu>
-#include <QMenuBar>
 #include <QWidget>
 
 #include <algorithm>
@@ -79,25 +78,6 @@ QImage panelPicture(ads::CDockWidget* panel) {
     return usdcc::usd::captureWindowPreview(panel);
 }
 
-QString withoutMnemonic(QString text) { return text.remove(QLatin1Char('&')); }
-
-void addMenuActions(const QList<QAction*>& actions, const QString& path, py::list& entries) {
-    for (const QAction* action : actions) {
-        if (action->isSeparator() || !action->isVisible()) continue;
-        const QString text = path + withoutMnemonic(action->text());
-        if (const QMenu* menu = action->menu()) {
-            addMenuActions(menu->actions(), text + QLatin1Char('/'), entries);
-            continue;
-        }
-        py::dict entry;
-        entry["path"] = text.toStdString();
-        entry["enabled"] = action->isEnabled();
-        entry["checked"] = action->isCheckable() ? py::object(py::bool_(action->isChecked())) : py::object(py::none());
-        entry["shortcut"] = action->shortcut().toString().toStdString();
-        entries.append(entry);
-    }
-}
-
 double secondsOf(std::chrono::system_clock::time_point time) {
     return std::chrono::duration<double>(time.time_since_epoch()).count();
 }
@@ -130,7 +110,14 @@ void bindLook(py::module_& m) {
     });
     m.def("menu_actions", []() {
         py::list entries;
-        addMenuActions(mainWindow().mainMenuBar()->actions(), QString(), entries);
+        for (const auto& [path, action] : usdcc::usd::mainMenuEntries(mainWindow())) {
+            py::dict entry;
+            entry["path"] = path.toStdString();
+            entry["enabled"] = action->isEnabled();
+            entry["checked"] = action->isCheckable() ? py::object(py::bool_(action->isChecked())) : py::object(py::none());
+            entry["shortcut"] = action->shortcut().toString().toStdString();
+            entries.append(entry);
+        }
         return entries;
     });
     m.def("open_dialog", []() -> py::object {

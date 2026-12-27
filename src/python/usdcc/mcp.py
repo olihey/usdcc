@@ -55,6 +55,15 @@ class Image:
         self.mime_type = mime_type
 
 
+class _MenuAction:
+    """What a tool returns to have the server trigger a main menu entry, once the tool has ended:
+    the entry can open a dialog, which must hold up no Python and none of the client's calls."""
+
+    def __init__(self, path, step):
+        self.path = path
+        self.step = step
+
+
 class _Tool:
     def __init__(self, function, read_only, step=None, open_world=False):
         self.function = function
@@ -158,6 +167,7 @@ def tool(function: Callable[..., Any] | None = None, *, read_only: bool = False)
         if added.name in _built_in:
             raise ValueError("%s is one of usdcc's own tools" % added.name)
         _tools[added.name] = added
+        _plugins.note("AI tool", added.name if read_only else "%s (needs Full access)" % added.name)
         _tell()
 
         def remove():
@@ -297,7 +307,11 @@ def _step(name, arguments, full):
         step = None if tool.read_only else tool.step(json.loads(arguments))
     except Exception:  # noqa: BLE001 the call itself says what is wrong
         return None
-    return "AI: " + " ".join(step.split())[:80] if step else None
+    return _step_name(step) if step else None
+
+
+def _step_name(text):
+    return "AI: " + " ".join(text.split())[:80]
 
 
 def _call(name, arguments, full):
@@ -306,6 +320,8 @@ def _call(name, arguments, full):
     try:
         tool = _offered(name, full)
         value = tool.function(**_checked(tool, json.loads(arguments)))
+        if isinstance(value, _MenuAction) and not tool.read_only:
+            return json.dumps({"content": [], "isError": False, "menuAction": {"path": value.path, "step": _step_name(value.step)}})
         # An editing call has a report of its own, so nothing says nothing.
         result = {"content": [] if value is None and not tool.read_only else _content(value), "isError": False}
     except ToolError as error:

@@ -766,7 +766,7 @@ def panel_picture(name: str, max_side: int = 0) -> bytes | None:
 
 def menu_actions() -> list[dict[str, Any]]:
     """The main menu's entries, as dicts: "path" ("File/Save"), "enabled", "checked" (None for
-    one that can't be) and "shortcut". A menu filled only when it opens has what it had last."""
+    one that can't be) and "shortcut". They are those the user would see on opening the menus."""
     return _app().menu_actions()
 
 

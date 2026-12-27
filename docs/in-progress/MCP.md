@@ -4,10 +4,11 @@ An MCP server inside usdcc, so an AI client (Claude Code, Claude Desktop, Cursor
 drive the running app: read its stages, look at the viewport, and edit, with every edit undoable.
 
 **Status:** investigated 2026-11-16. Phase 1 of §8, the server and the reading tools, and phase 2,
-editing, were built 2026-12-26: §12 and §13 say what is there, what differs from the plan and what
-wasn't checked. **An AI client can look; with Full access, which is off until the user chooses it,
-it can also edit and run Python.** Menus (phase 3) and Claude Desktop (phase 4)
-are missing. Facts about MCP come from the specification's 2026-07-28 revision (§10).
+editing, were built 2026-12-26, and phase 3, the menu and plugins' tools, 2026-12-27: §12 to §14 say
+what is there, what differs from the plan and what wasn't checked. **An AI client can look; with Full
+access, which is off until the user chooses it, it can also edit, run Python and use the menu.**
+Claude Desktop (phase 4) is missing. Facts about MCP come from the specification's 2026-07-28
+revision (§10).
 
 ## 1. Goal
 
@@ -234,7 +235,7 @@ can hold text written to steer it. Nothing in the app can rule that out, so:
 |---|---|---|
 | **1. Server, reading** *(done, §12)* | `usdcc_mcp`, both eras, `Origin` and `Host`, the queue, settings and `--mcp`, `usdcc.mcp`, the bindings of §4 item 4, the phase 1 tools | Claude Code describes an open stage and shows its viewport, with the screen locked (*not checked locked*) |
 | **2. Editing** *(done, §13)* | `ScriptRunner` results, `run_python`, undo and redo, access levels, the dialog rule, timeout, the interrupt, the status-bar mark | §1's exit criterion |
-| **3. Menu and plugins** | `list_actions`, `invoke_action`; tools from plugins, shown in View > Side Panels > Plugins | A plugin's tool is called; Mesh > Triangulate runs from a client |
+| **3. Menu and plugins** *(done, §14)* | `list_actions`, `invoke_action`; tools from plugins, shown in View > Side Panels > Plugins | A plugin's tool is called; Mesh > Triangulate runs from a client |
 | **4. stdio bridge** | `usdcc-mcp.exe`, the instance files, starting the app, the deploy | Claude Desktop drives a deployed usdcc |
 
 1 → 2 in order; 3 and 4 need only 1.
@@ -304,8 +305,7 @@ Then **Copy Client Setup**, and the line it copies in a terminal, once.
 - **Only tools marked `read_only` are offered with Read only,** wherever they come from: another is
   neither listed nor run. `--mcp` doesn't beat a studio that has locked the setting off
   ([STUDIO_CONFIG.md](../done/STUDIO_CONFIG.md)).
-- **A plugin's tools already work,** and go when it is reloaded. Showing them in View > Side Panels >
-  Plugins is still phase 3, as are the tools over `menu_actions()`.
+- **A plugin's tools already work,** and go when it is reloaded.
 - **Every open stage has an id,** which each tool takes as `stage`.
 - **Answers are JSON as text,** without `structuredContent` and an output schema.
 - **An error in the arguments is a result with `isError`,** which the specification asks for so that the
@@ -408,3 +408,39 @@ edits, as the try allowed the server's tools beforehand; a big import through `i
 **Security, still open:** with Full access and no token, every program on this machine can run Python as
 the user, one of another user's too (§7). The setting's description says it in those words.
 
+## 14. Phase 3 as built
+
+| Piece | Where | Notes |
+|---|---|---|
+| The menu's entries | `mainMenuEntries()` (`usdcc/usd/main_menu_actions.h`) | As the user would see them: many menus are filled as they open, so they are filled first, unless the user has one open. `usdcc.app.menu_actions()` has the same |
+| `list_actions` | `_mcp_tools.py` | Reads, so Read only has it. `search` narrows it down; an entry says `enabled` only when it is greyed out |
+| `invoke_action` | `_mcp_tools.py`, `McpServer`'s `trigger()` | Full access. Any entry that isn't greyed out, by its path, as one undo step, "AI: Add Ground Plane". One that isn't there gets those with a similar path |
+| Plugins' tools | `usdcc.mcp.tool`, `PluginManagerSidePanel` | **Tools for AI clients** under a plugin in View > Side Panels > Plugins, with "(needs Full access)" where that is so |
+| Tests | `tests/mcp_server_test.cpp` | Over real HTTP |
+
+**How an entry is triggered:** the Python tool only checks the path. The server triggers the entry after
+it, with no Python around it and no call under way. An entry may open a dialog, which turns an event
+loop of its own until the user has answered; inside a tool, that would hold up every other call. So:
+
+- **The client is told of a dialog at once,** by its title, and goes on looking while the user answers:
+  `get_app_state`, `screenshot` and the other reading tools work. Editing calls are refused until then.
+- **What the entry does after the dialog is still the call's undo step.** An entry that goes on in the
+  background, as Mesh > Triangulate does, makes a step of its own when it is done, under its own name.
+
+**Three entries aren't for a client:** File > Exit, which would end the app before it could answer, and
+Edit > Undo and Redo, as a step can't undo another; `undo` and `redo` are there for that. Nothing else is
+left out: with Full access `run_python` could do it anyway, so a longer list would protect nothing.
+
+**Not covered:** right-click menus, such as the Outliner's. `screenshot` doesn't show the system's own
+dialogs, such as the one for opening a file.
+
+**Checked in the app** (macOS, 2026-12-27, a test profile, `--mcp=full`, Claude Code 2.1.355), with the
+Mesh plugin and a small one that has two tools:
+
+- Claude Code was asked to add a quad with the plugin's tool and to triangulate it with the Mesh menu. It
+  called `add_quad`, `list_actions` and `invoke_action`, and told the user that the Triangulate dialog
+  waits for them. A script answered the dialog; the quad was two triangles, as one step to undo and redo.
+- The Stages menu's entries were those of the open stage, though nobody had opened that menu.
+- The Plugins panel listed both tools under **Tools for AI clients**.
+
+**Not checked:** a system dialog on any platform; Windows and Linux outside the tests.
