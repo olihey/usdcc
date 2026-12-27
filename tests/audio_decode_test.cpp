@@ -3,6 +3,8 @@
 // in test_data/audio.
 #include "test_harness.h"
 
+#include "../src/cpp/audio/src/mp4.h"
+#include "../src/cpp/audio/src/system_decoder.h"
 #include "usdcc/audio/sound.h"
 
 #include <algorithm>
@@ -14,9 +16,11 @@
 #include <iterator>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace usdcc::audio;
@@ -153,6 +157,62 @@ USDCC_TEST(audio_decode_formats) {
     checkBurst(burstWav(48000, 2, 32), "wav", "32 bits");
 }
 
+// AAC through the system's decoder: from FFmpeg, from Apple's encoder, which writes its padding
+// down in another way, and with one channel.
+USDCC_TEST(audio_decode_m4a) {
+    for (const char* name : {"burst_48000.m4a", "burst_44100.m4a", "burst_mono.m4a"}) {
+        const Bytes file = sample(name);
+        CHECK(isMp4(file), "%s is there", name);
+        if constexpr (kSystemDecodesM4a) {
+            checkBurst(file, "m4a", name, std::string_view(name) == "burst_mono.m4a" ? 1.0 : 0.5);
+        } else {
+            CHECK(problemOf(file, "m4a") == "M4A can't be decoded. Convert it to MP3, WAV or FLAC.", "%s: no decoder here", name);
+        }
+    }
+    if constexpr (kSystemDecodesM4a) checkBurst(sample("burst_48000.m4a"), "mp3", "an M4A called .mp3");
+}
+
+USDCC_TEST(audio_mp4_padding) {
+    const auto says = [](const char* name, double start) {
+        const std::optional<HeardPart> part = heardPart(sample(name));
+        CHECK(part && std::abs(part->start - start) < 1e-6 && std::abs(part->length - 1.0) < 1e-6, "%s: a second from %g on (%g, %g)", name, start,
+              part ? part->start : -1.0, part ? part->length : -1.0);
+    };
+    says("burst_48000.m4a", 1024.0 / 48000.0);
+    says("burst_44100.m4a", 2112.0 / 44100.0);
+
+    // What decoders give: everything, without what is in front, and as it should be.
+    const HeardPart part{0.02, 0.1};
+    for (const auto& [before, behind] : {std::pair{960, 300}, {0, 300}, {0, 0}, {960, 0}}) {
+        std::vector<std::int16_t> stereo(static_cast<std::size_t>(before) * 2, 1);
+        stereo.insert(stereo.end(), 4800 * 2, 2);
+        stereo.insert(stereo.end(), static_cast<std::size_t>(behind) * 2, 3);
+        takePaddingOff(stereo, 48000, part);
+        CHECK(stereo.size() == 4800 * 2 && std::ranges::all_of(stereo, [](std::int16_t value) { return value == 2; }), "%d in front, %d behind",
+              before, behind);
+    }
+    std::vector<std::int16_t> few(1000, 2);
+    takePaddingOff(few, 48000, part);
+    CHECK(few.size() == 1000, "less than there should be: as it is");
+
+    // Whatever is in the file, reading it ends, inside of it.
+    std::uint32_t random = 1;
+    for (const char* name : {"burst_48000.m4a", "burst_44100.m4a"}) {
+        const Bytes whole = sample(name);
+        for (int i = 0; i < 2000; ++i) {
+            Bytes bytes = whole;
+            for (int k = 0; k < 4; ++k) {
+                random = random * 1664525U + 1013904223U;
+                bytes[(random >> 8) % bytes.size()] = static_cast<std::byte>(random & 0xff);
+            }
+            if (i % 2 == 0) bytes.resize((random >> 8) % bytes.size());
+            std::vector<std::int16_t> stereo(2000, 1);
+            if (const std::optional<HeardPart> found = heardPart(bytes)) takePaddingOff(stereo, 48000, *found);
+            CHECK(stereo.size() <= 2000, "damaged at random");
+        }
+    }
+}
+
 USDCC_TEST(audio_decode_rates) {
     for (const std::uint32_t rate : {8000U, 11025U, 22050U, 32000U, 44056U, 44100U, 88200U, 96000U, 192000U}) {
         checkBurst(burstWav(rate), "wav", std::to_string(rate) + " Hz");
@@ -224,7 +284,8 @@ USDCC_TEST(audio_decode_the_extension_is_a_hint) {
 }
 
 USDCC_TEST(audio_decode_problems) {
-    const std::string damaged = "The file is damaged, or not a WAV, MP3 or FLAC file.";
+    const std::string damaged =
+        kSystemDecodesM4a ? "The file is damaged, or not a WAV, MP3, FLAC or M4A file." : "The file is damaged, or not a WAV, MP3 or FLAC file.";
     CHECK(problemOf({}, "wav") == "The file is empty.", "an empty file");
     const std::string prose = "This is a text file, and nothing in it sounds. ";
     std::string longer;
@@ -233,7 +294,13 @@ USDCC_TEST(audio_decode_problems) {
         CHECK(problemOf(text(prose), extension) == damaged, "a short text as .%s", extension);
         CHECK(problemOf(text(longer), extension) == damaged, "a long text as .%s", extension);
     }
-    CHECK(problemOf(text(longer), "m4a") == "M4A can't be decoded. Convert it to MP3, WAV or FLAC.", "a format there is no decoder for");
+    CHECK(problemOf(text(longer), "ogg") == "OGG can't be decoded. Convert it to MP3, WAV or FLAC.", "a format there is no decoder for");
+    if constexpr (kSystemDecodesM4a) {
+        CHECK(problemOf(text(longer), "m4a") == damaged, "a text as .m4a");
+        Bytes hollow = sample("burst_48000.m4a");
+        std::fill(hollow.begin() + 16, hollow.end(), std::byte{0x55});
+        CHECK(problemOf(hollow, "m4a").starts_with("The file is damaged, protected"), "an M4A, overwritten");
+    }
 
     // The first bytes gone, or overwritten.
     for (const char* name : {"burst_48000.flac", "burst_48000.mp3"}) {

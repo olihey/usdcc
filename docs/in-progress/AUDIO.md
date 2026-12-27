@@ -7,11 +7,11 @@ scrubbing, from a place in the scene, and in a playblast.
 **Status:** planned 2026-12-27. Built: a stage's sounds play with the timeline in Real Time, with the
 speaker button, the messages and Python (§2, §3.1, §4, §5, §8.1). Nobody has checked sound against picture
 by eye and ear yet, on any system, so phase 1 isn't done (§8.2). Of phase 2, sound files can be dropped
-(§3.2), the rulers show a waveform and scrubbing is heard (§3.3). The rest of it and phases 3 to 5 aren't
-built. "Checked" below means read that day in this repository at `c1cb49d0` or in OpenUSD 26.11's source.
-"Measured" means a small test program ran it that day, on one Mac (§4); Windows and Linux aren't tried.
-Everything else is an assumption until it is. How it gets built, pull request by pull request, is in
-[AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md).
+(§3.2), the rulers show a waveform and scrubbing is heard (§3.3), and M4A files play on macOS and Windows
+(§4.1). The rest of it and phases 3 to 5 aren't built. "Checked" below means read that day in this
+repository at `c1cb49d0` or in OpenUSD 26.11's source. "Measured" means a small test program ran it that
+day, on one Mac (§4); Windows and Linux aren't tried. Everything else is an assumption until it is. How it
+gets built, pull request by pull request, is in [AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md).
 
 ## 1. Decisions
 
@@ -108,7 +108,7 @@ Checked:
 - **With Simulate on,** sound plays inside the cached frames only. Beyond them playback waits for the
   solver ([PHYSICS.md](../done/PHYSICS.md) §4.3), and the sound would stutter with it.
 - **A file that can't be played** is one line in the log and one toast per file, with the prim, the file
-  and what to do: "/World/Music: song.m4a can't be played. M4A can't be decoded. Convert it to MP3, WAV or
+  and what to do: "/World/Music: song.ogg can't be played. OGG can't be decoded. Convert it to MP3, WAV or
   FLAC." One that isn't there is named the same way. They come once the file is
   wanted, to be heard or for the waveform. The other sounds play.
 
@@ -195,7 +195,7 @@ to depend on. Without any there is no sound, and everything else works.
 
 - **macOS:** `ExtAudioFile`, from AudioToolbox (measured above, with a file on disk).
 - **Windows:** Media Foundation's source reader. The broadcast plugin already uses Media Foundation for
-  H.264. Not tried.
+  H.264. The editions without media features don't have it: the message names the Media Feature Pack.
 - **Linux:** none. The decoders there are GPL, or under licences or patents we'd have to look into, or
   FFmpeg. The message says what to convert to.
 

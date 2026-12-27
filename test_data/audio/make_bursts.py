@@ -1,7 +1,7 @@
 """Makes the sound samples of this folder: a short tone at a known place, in silence.
 
-Run by hand (`python make_bursts.py`), with `lame` and `ffmpeg` on the PATH. The tests read
-what it wrote, so they need neither.
+Run by hand (`python make_bursts.py`) on a Mac, whose `afconvert` it uses, with `lame` and
+`ffmpeg` on the PATH. The tests read what it wrote, so they need none of them.
 """
 
 import math
@@ -25,15 +25,15 @@ def burst(time: float) -> float:
     return 0.5 * (0.5 + 0.5 * math.cos(math.pi * away / HALF)) * math.cos(2 * math.pi * HERTZ * away)
 
 
-def write_wav(path: Path, rate: int) -> None:
-    """Writes the burst as 16-bit stereo."""
+def write_wav(path: Path, rate: int, channels: int = 2) -> None:
+    """Writes the burst with 16 bits, in stereo or the left channel alone."""
     with wave.open(str(path), "wb") as out:
-        out.setnchannels(2)
+        out.setnchannels(channels)
         out.setsampwidth(2)
         out.setframerate(rate)
         for n in range(int(SECONDS * rate)):
             left = round(burst(n / rate) * 32767)
-            out.writeframesraw(struct.pack("<hh", left, round(left / 2)))
+            out.writeframesraw(struct.pack("<hh", left, round(left / 2))[: 2 * channels])
 
 
 def main() -> None:
@@ -50,6 +50,16 @@ def main() -> None:
             subprocess.run(
                 ["ffmpeg", "-v", "error", "-y", "-i", wav, "-fflags", "+bitexact", "-map_metadata", "-1",
                  "-flags:a", "+bitexact", folder / f"burst_{rate}.flac"],
+                check=True,
+            )
+        apple = [Path(temporary) / "burst_44100.wav", folder / "burst_44100.m4a"]
+        subprocess.run(["afconvert", "-f", "m4af", "-d", "aac", "-b", "192000", *apple], check=True)
+        mono = Path(temporary) / "mono.wav"
+        write_wav(mono, 48000, channels=1)
+        for wav, name in ((Path(temporary) / "burst_48000.wav", "burst_48000.m4a"), (mono, "burst_mono.m4a")):
+            subprocess.run(
+                ["ffmpeg", "-v", "error", "-y", "-i", wav, "-c:a", "aac", "-b:a", "192k", "-fflags", "+bitexact",
+                 "-map_metadata", "-1", "-flags:a", "+bitexact", folder / name],
                 check=True,
             )
 

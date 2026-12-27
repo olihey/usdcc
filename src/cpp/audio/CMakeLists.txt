@@ -14,6 +14,14 @@ target_compile_options(usdcc_miniaudio PRIVATE "$<IF:$<CXX_COMPILER_ID:MSVC>,/W0
 set_target_properties(usdcc_miniaudio PROPERTIES
     POSITION_INDEPENDENT_CODE ON USDCC_NO_WARNINGS ON AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 
+if(APPLE)
+    set(_audio_system_decoder src/decode_mac.cpp)
+elseif(WIN32)
+    set(_audio_system_decoder src/decode_win.cpp)
+else()
+    set(_audio_system_decoder src/decode_none.cpp)
+endif()
+
 add_library(usdcc_audio STATIC
     include/usdcc/audio/device.h
     include/usdcc/audio/mix.h
@@ -22,12 +30,16 @@ add_library(usdcc_audio STATIC
     src/decode.cpp
     src/device.cpp
     src/mix.cpp
+    src/mp4.cpp
+    src/mp4.h
     src/peaks.cpp
     src/renderer.cpp
     src/renderer.h
     src/resample.cpp
     src/resample.h
     src/runs.h
+    src/system_decoder.h
+    ${_audio_system_decoder}
     $<TARGET_OBJECTS:usdcc_miniaudio>
 )
 target_include_directories(usdcc_audio PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
@@ -48,4 +60,7 @@ endforeach()
 if(APPLE)
     target_link_libraries(usdcc_audio PRIVATE
         "-framework CoreFoundation" "-framework CoreAudio" "-framework AudioToolbox")
+elseif(WIN32)
+    # Names of Media Foundation's, no DLL of it: decode_win.cpp loads those.
+    target_link_libraries(usdcc_audio PRIVATE mfuuid ole32 shlwapi)
 endif()

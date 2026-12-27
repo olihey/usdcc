@@ -222,8 +222,8 @@ What isn't built yet of the pages in [in-progress](in-progress):
 | [ASSET_SERVER.md](in-progress/ASSET_SERVER.md) | Metadata and search, events, tasks, virtual assets, other tools, a cloud's store (§15) |
 | [ASSET_SERVER_IMPLEMENTATION.md](in-progress/ASSET_SERVER_IMPLEMENTATION.md) | The same, as pull requests |
 | [ASSET_SOURCES.md](in-progress/ASSET_SOURCES.md) | Signing in (phase 6), planned in [ACCOUNTS.md](planned/ACCOUNTS.md) |
-| [AUDIO.md](in-progress/AUDIO.md) | Playing a stage's `SpatialAudio` prims with the timeline. They play in Real Time, with a speaker button, a waveform in the rulers and sound while scrubbing, and sound files can be dropped; not yet checked by ear, and no sound in playblasts yet |
-| [AUDIO_IMPLEMENTATION.md](in-progress/AUDIO_IMPLEMENTATION.md) | The same, as pull requests: PRs 9 and 10 of phase 2, M4A files and the choice of the output |
+| [AUDIO.md](in-progress/AUDIO.md) | Playing a stage's `SpatialAudio` prims with the timeline. They play in Real Time, with a speaker button, a waveform in the rulers and sound while scrubbing, and sound files can be dropped, M4A too on macOS and Windows; not yet checked by ear, and no sound in playblasts yet |
+| [AUDIO_IMPLEMENTATION.md](in-progress/AUDIO_IMPLEMENTATION.md) | The same, as pull requests: PR 10 of phase 2, the choice of the output |
 | [BUILD_OPTIONS.md](in-progress/BUILD_OPTIONS.md) | Leaving Peers out of a build (phase 4) |
 | [COPY_AND_FLATTEN.md](in-progress/COPY_AND_FLATTEN.md) | Extract to File (phase 5), and what §9.4 lists |
 | [CROSS_STAGE.md](in-progress/CROSS_STAGE.md) | Scripting, and the workflows of §7 (phases 6 to 8) |

@@ -11,3 +11,4 @@ deps/usd-plugins/patches/*.patch -text
 # The sound samples, encoded (test_data/audio).
 *.mp3 binary
 *.flac binary
+*.m4a binary
