@@ -106,6 +106,8 @@ the decoded sounds to them. `usdcc_node` gets no audio code.
 
 ### 3.1 PR 1: decoding and mixing
 
+**Built** 2026-12-27, issue [#388](https://github.com/olihey/usdcc/issues/388).
+
 **New:** `src/cpp/audio` (`include/usdcc/audio/sound.h`, `mix.h`; `src/decode.cpp`, `resample.cpp`, `mix.cpp`,
 `miniaudio_impl.cpp`), `test_data/audio`, `tests/audio_mix_test.cpp`, `tests/audio_decode_test.cpp`,
 `tests/audio_timeline_test.cpp`.
