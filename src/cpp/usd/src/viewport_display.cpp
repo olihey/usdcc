@@ -90,10 +90,6 @@ std::optional<std::string> cameraNavigationName(const QString& text) {
     return std::nullopt;
 }
 
-bool validRenderScale(int scale) {
-    return std::find(std::begin(kRenderScales), std::end(kRenderScales), scale) != std::end(kRenderScales);
-}
-
 bool validResolution(const std::string& text) {
     return text == kFillViewport || text == kRenderSettingsResolution || parseResolution(text).has_value();
 }
@@ -745,7 +741,7 @@ HydraViewportWindow::DisplayOptions defaultViewportDisplay() {
     if (validResolution(resolution)) options.resolution = resolution;
     bool scaleOk = false;
     if (const int scale = QString::fromStdString(settings.get<std::string>(kViewportRenderScaleKey)).toInt(&scaleOk);
-        scaleOk && validRenderScale(scale)) {
+        scaleOk && isRenderScale(scale)) {
         options.renderScale = scale;
     }
     if (const auto navigation = cameraNavigationName(QString::fromStdString(settings.get<std::string>(kViewportCameraNavigationKey)))) {
@@ -870,7 +866,7 @@ ViewportDisplayOverrides ViewportDisplayOverrides::fromJson(const QJsonObject& j
     if (const QJsonValue v = json.value(QStringLiteral("resolution")); v.isString() && validResolution(v.toString().toStdString())) {
         overrides.resolution = v.toString().toStdString();
     }
-    if (const QJsonValue v = json.value(QStringLiteral("renderScale")); v.isDouble() && validRenderScale(v.toInt())) {
+    if (const QJsonValue v = json.value(QStringLiteral("renderScale")); v.isDouble() && isRenderScale(v.toInt())) {
         overrides.renderScale = v.toInt();
     }
     if (const QJsonValue v = json.value(QStringLiteral("cameraNavigation")); v.isString()) {

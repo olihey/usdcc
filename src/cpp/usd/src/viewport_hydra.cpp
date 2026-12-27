@@ -209,8 +209,10 @@ void collectStormGarbage(const PXR_NS::HdResourceRegistrySharedPtr& resources) {
 // What a stage's scene is made with besides the stage, and may differ from viewport to viewport:
 // the engine's display style (complexity, culling), scene materials and lights, the render pass,
 // Color By, and the delegate's settings the viewport set (its renderer setting overrides, and the
-// dome light's camera visibility, a display option Storm reads as a setting). The delegate is the
-// render index's, so viewports whose settings differ can't share one either.
+// dome light's camera visibility, a display option delegates read as a setting). The delegate is
+// the render index's, so viewports whose settings differ can't share one either. On Storm the
+// dome light's visibility isn't among them: only its sky task reads it, each time it draws
+// (applyDomeVisibility()).
 struct SceneOptions {
     int refineLevel = 0;
     PXR_NS::TfToken cullStyle;
@@ -397,6 +399,8 @@ public:
         m_sceneGlobals->SetActiveRenderPassPrimPath(options.renderPass);
         if (m_colorByFilter->state() != options.colorBy) m_colorByFilter->setState(options.colorBy);
         applySettings(options.settings);
+        m_options = options;
+        if (m_isStorm) return;  // doesn't read it from the scene
         const PXR_NS::HdRenderDelegate* d = delegate();
         const bool visible = d ? d->GetRenderSetting(PXR_NS::HdRenderSettingsTokens->domeLightCameraVisibility)
                                      .GetWithDefault<bool>(true)
@@ -405,7 +409,6 @@ public:
             m_domeVisibility->SetDomeLightCameraVisibility(visible);
             m_domeCameraVisible = visible;
         }
-        m_options = options;
     }
 
     // The settings a viewport set on the delegate, and those it no longer sets back to their
@@ -639,6 +642,12 @@ public:
         }
     }
 
+    void leaveSharedScene() override {
+        if (!m_scene || m_scene.use_count() == 1) return;
+        releasePass();
+        leaveScene();
+    }
+
     bool drawsOutline() const override { return m_scene && m_scene->isStorm() && delegate(); }
     void setOutline(const Outline& outline) override { m_outlineWanted = outline; }
 
@@ -769,7 +778,17 @@ private:
         options.renderPass = m_renderPass;
         options.colorBy = m_colorBy;
         options.settings = m_settings;
+        if (m_scene->isStorm()) options.settings.erase(PXR_NS::HdRenderSettingsTokens->domeLightCameraVisibility);
         return options;
+    }
+
+    // Storm's sky is this pass's, whatever the others in the render index have: one of them may
+    // show the dome light's map and another not (a viewport and its layer).
+    void applyDomeVisibility() {
+        if (!m_scene->isStorm()) return;
+        const PXR_NS::TfToken& key = PXR_NS::HdRenderSettingsTokens->domeLightCameraVisibility;
+        const PXR_NS::VtValue wanted = rendererSetting(key);
+        if (delegate()->GetRenderSetting(key) != wanted) delegate()->SetRenderSetting(key, wanted);
     }
 
     // The scene this frame draws from (phase 5): another viewport's that shows the stage with
@@ -1077,6 +1096,7 @@ private:
         if (!m_scene || !m_scene->hasScene()) return false;
         if (!m_framePass) m_framePass = createFramePass();
         m_scene->applyOptions(options);
+        applyDomeVisibility();
         applyEffects();
         applyOutline();
         m_scene->setTime(params.frame);

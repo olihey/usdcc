@@ -142,24 +142,27 @@ USDCC_TEST(python_viewport_layers) {
               "builtins.look = v.add_layer('HdEmbreeRendererPlugin', blend='depthTested')\n"),
           "two");
     CHECK(evaluated("v.layers() == [lines, look]") == "True" && window->layers().size() == 2, "the one at the bottom first");
-    CHECK(evaluated("(lines.name, lines.renderer, lines.shading, lines.enabled, lines.render_pass, lines.blend, lines.opacity)") ==
-              "('Lines', 'HdStormRendererPlugin', 'hiddenLine', True, None, 'over', 1.0)",
-          "as it starts: %s", evaluated("(lines.name, lines.renderer, lines.shading, lines.enabled, lines.render_pass, lines.blend, lines.opacity)").c_str());
+    CHECK(evaluated("(lines.name, lines.renderer, lines.shading, lines.enabled, lines.render_pass, lines.blend, lines.opacity, lines.render_scale)") ==
+              "('Lines', 'HdStormRendererPlugin', 'hiddenLine', True, None, 'over', 1.0, None)",
+          "as it starts: %s", evaluated("(lines.name, lines.renderer, lines.shading, lines.enabled, lines.render_pass, lines.blend, lines.opacity, lines.render_scale)").c_str());
     CHECK(evaluated("(look.name, look.shading, look.blend, look.index)") == "('', 'smooth', 'depthTested', 1)", "and the other");
     CHECK(raises("v.add_layer('HdNoSuchRendererPlugin')", "ValueError"), "an unknown renderer");
     CHECK(raises("v.add_layer('HdStormRendererPlugin', blend='sideways')", "ValueError") && window->layers().size() == 2, "or blend");
 
     CHECK(run("from pxr import Sdf\n"
               "lines.name = 'Edges'\nlines.enabled = False\nlines.shading = 'wireframe'\n"
-              "lines.render_pass = Sdf.Path('/Render/Characters')\nlines.blend = 'depthTested'\nlines.opacity = 0.25\n"),
+              "lines.render_pass = Sdf.Path('/Render/Characters')\nlines.blend = 'depthTested'\nlines.opacity = 0.25\nlines.render_scale = 50\n"),
           "every property");
     const usdcc::usd::ViewportLayer& edited = window->layers()[0];
     CHECK(edited.name == "Edges" && !edited.enabled && edited.shading == usdcc::usd::ShadingMode::Wireframe &&
               edited.renderPass == PXR_NS::SdfPath("/Render/Characters") && edited.blend == usdcc::usd::LayerBlend::DepthTested &&
-              edited.opacity == 0.25,
+              edited.opacity == 0.25 && edited.renderScale == 50,
           "reaches the viewport");
     CHECK(evaluated("lines.render_pass") == "/Render/Characters" && run("lines.render_pass = None\n") && edited.renderPass.IsEmpty(),
           "a pass, and none");
+    CHECK(raises("lines.render_scale = 60", "ValueError") && evaluated("lines.render_scale") == "50" &&
+              run("lines.render_scale = None\n") && !edited.renderScale,
+          "one of the viewport's scales, or its own");
     CHECK(raises("lines.opacity = 2", "ValueError") && raises("lines.shading = 'sparkly'", "ValueError") &&
               raises("lines.blend = 'sideways'", "ValueError") && raises("lines.render_pass = 'not a path'", "ValueError") &&
               raises("lines.renderer = 'HdNoSuchRendererPlugin'", "ValueError") && edited.opacity == 0.25,

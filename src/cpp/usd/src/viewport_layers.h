@@ -3,7 +3,8 @@
 // The layers of a viewport (docs/in-progress/VIEWPORT_LAYERS.md): render delegates drawn over
 // the viewport's own renderer, each with a ViewportHydra and a framebuffer of its own, and
 // blended onto the viewport's frame. The window has one of these beside its engine and calls it
-// once a frame, after the engine has drawn.
+// once a frame, after the engine has drawn. A renderer whose picture is finished isn't asked for
+// it again until something in it changes, so one that refines doesn't make the others draw.
 
 #include "usdcc/core/export.h"
 
@@ -21,8 +22,10 @@
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usdImaging/usdImagingGL/renderParams.h>
 
+#include <QColor>
 #include <QSize>
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -33,6 +36,43 @@ namespace usdcc::usd {
 
 // What `hydra`'s renderer says about its progress, without a name.
 HudProgress rendererProgress(const ViewportHydra& hydra);
+
+// Everything a renderer's picture depends on that may differ from one frame to the next, but for
+// its settings: whoever sets those calls KeptPicture::drop().
+struct PictureOf {
+    std::uint64_t stageSerial = 0;  // HydraViewportWindow::stageSerial()
+    PXR_NS::UsdImagingGLRenderParams params;
+    PXR_NS::GfMatrix4d view{1.0}, projection{1.0};
+    std::optional<CameraLens> lens;
+    PXR_NS::GlfSimpleLightVector lights;
+    PXR_NS::GlfSimpleMaterial material;
+    PXR_NS::GfVec4f ambient{0.0f, 0.0f, 0.0f, 1.0f};
+    QSize size;
+    PXR_NS::SdfPath renderPass;
+    ShadingMode shading = ShadingMode::SmoothShaded;  // Hidden Line isn't in the params
+    // The viewport's own renderer only.
+    ViewportHydra::Effects effects;
+    PXR_NS::SdfPathVector highlighted;
+    QColor background;
+    bool operator==(const PictureOf&) const = default;
+};
+
+// What a framebuffer holds of a renderer's picture, and whether that is the finished one.
+class USDCC_USD_UI_API KeptPicture {
+public:
+    // Whether the framebuffer already has what `hydra` would draw of `wanted`.
+    bool stands(const PictureOf& wanted, const ViewportHydra& hydra) const;
+    // `hydra` has just drawn `of` into it.
+    void drawn(PictureOf of, const ViewportHydra& hydra);
+    void drop();
+    // Whether the frame it was drawn in was the last one. Not asked of the renderer later: a path
+    // tracer may have finished since, with samples that aren't in the picture yet.
+    bool finished() const { return m_finished; }
+
+private:
+    std::optional<PictureOf> m_of;
+    bool m_finished = false;
+};
 
 class USDCC_USD_UI_API ViewportLayers {
 public:
@@ -50,6 +90,7 @@ public:
     // What the viewport and all its layers have in common.
     struct Frame {
         PXR_NS::UsdStageRefPtr stage;
+        std::uint64_t stageSerial = 0;  // changes with every edit of the stage
         // The viewport's, Smooth Shaded: a layer puts its own draw mode in. The clear color is
         // the transparent one of viewportGeometryParams().
         PXR_NS::UsdImagingGLRenderParams params;
@@ -61,7 +102,7 @@ public:
         // The viewport's selection, not drawn by a layer: a render index shared with the
         // viewport's own renderer holds it.
         PXR_NS::SdfPathVector selected;
-        QSize size;                      // what a layer renders at (the render scale's)
+        QSize size;                      // what a layer without a render scale of its own renders at
         unsigned int target = 0;         // the framebuffer blended onto, bound again afterwards
         QSize targetSize;
     };
@@ -72,11 +113,17 @@ public:
         std::string reason;
     };
 
+    // To be called before the viewport's own renderer draws with `params`. If those change the
+    // scene itself (the complexity, say), the layers that share its render index leave it: alone
+    // in it, that renderer changes it in place instead of making another one, and the layers join
+    // it again when they draw.
+    void sceneChanges(const PXR_NS::UsdImagingGLRenderParams& params);
+
     // Frees the engines of all but the enabled ones of `layers`.
     void keepOnly(const std::vector<ViewportLayer>& layers);
-    // The same, and draws the enabled ones, the first at the bottom. A layer whose renderer isn't
-    // there, or that failed again after a fresh start, is left out and named in the result: the
-    // caller switches it off.
+    // The same, and draws the enabled ones, the first at the bottom. One whose finished picture
+    // still stands is only blended. A layer whose renderer isn't there, or that failed again
+    // after a fresh start, is left out and named in the result: the caller switches it off.
     std::vector<Failure> draw(const std::vector<ViewportLayer>& layers, const Frame& frame);
 
     // What the viewport's own renderer has under the cursor, and as which pass it draws.
@@ -117,6 +164,7 @@ private:
     MakeEngine m_makeEngine;
     std::vector<std::unique_ptr<Engine>> m_engines;
     std::unique_ptr<Blender> m_blender;
+    std::optional<PXR_NS::UsdImagingGLRenderParams> m_lastParams;  // the last draw()'s
     bool m_running = true;
 };
 

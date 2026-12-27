@@ -493,6 +493,16 @@ class ViewportLayer:
     def opacity(self, opacity: float) -> None:
         self._set(opacity=opacity)
 
+    @property
+    def render_scale(self) -> int | None:
+        """The size it renders at, in percent of the viewport's (100, 75, 50 or 25), or None for
+        the viewport's own render scale."""
+        return self._get("render_scale")
+
+    @render_scale.setter
+    def render_scale(self, percent: int | None) -> None:
+        self._set(render_scale=0 if percent is None else percent)
+
     def renderer_settings(self) -> dict[str, Any]:
         """What its renderer gets, as {key: value}: the defaults on Settings > Renderers with the
         layer's overrides applied."""

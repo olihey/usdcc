@@ -12,7 +12,8 @@ VL_OUT/<n>-<step>.png and <n>-<step>-base.png are those; VL_OUT/result.json says
 the layer changed. The app quits at the end, which is the exit check.
 
 With VL_TIMES=1 it measures instead: how long the main thread is busy per step of a camera move,
-and how playback runs, with and without the layer. Run that with nothing else on the machine.
+how many frames come and what each costs while the renderers refine after one, and how playback
+runs, with and without the layer. Run that with nothing else on the machine.
 VL_STAGE=<file> does it on that stage (tools/perf/make_stages.py makes large ones), and measures
 as well how long the layer's start and edits hold the main thread, and the memory it takes.
 VL_SHADING=<id> gives a Storm layer another shading than Hidden Line, VL_CYCLES=<n> hides and shows
@@ -66,6 +67,27 @@ class Memory:
     def start(self):
         if self.libc:
             self.libc.proc_reset_footprint_interval(os.getpid())
+
+
+# Without this macOS slows an app that was started in the background down after some 20 seconds (App
+# Nap): it draws 7 frames a second then where it drew 120.
+def stay_awake():
+    if sys.platform != "darwin":
+        return
+    objc = ctypes.CDLL("/usr/lib/libobjc.dylib")
+    for function in (objc.objc_getClass, objc.sel_registerName):
+        function.restype, function.argtypes = ctypes.c_void_p, [ctypes.c_char_p]
+
+    def send(target, name, *args, types=()):
+        call = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, *types)(("objc_msgSend", objc))
+        return call(target, objc.sel_registerName(name), *args)
+
+    options = 0x00FFFFFF | 0xFF00000000  # NSActivityUserInitiated and NSActivityLatencyCritical
+    reason = send(objc.objc_getClass(b"NSString"), b"stringWithUTF8String:", b"Timing", types=(ctypes.c_char_p,))
+    process = send(objc.objc_getClass(b"NSProcessInfo"), b"processInfo")
+    types = (ctypes.c_uint64, ctypes.c_void_p)
+    activity = send(process, b"beginActivityWithOptions:reason:", options, reason, types=types)
+    send(activity, b"retain")  # it ends with the app
 
 
 # VL_STAGE with a camera that sees all of it, and lights.
@@ -184,7 +206,7 @@ def Xform "World"
 try:
     import usdcc.app
     import usdcc.usd
-    from PySide6.QtCore import QCoreApplication, QEventLoop, Qt, QTimer
+    from PySide6.QtCore import SIGNAL, QCoreApplication, QEventLoop, QObject, Qt, QTimer
     from PySide6.QtGui import QAction, QGuiApplication, QImage
     from PySide6.QtWidgets import QApplication
     from pxr import Gf, UsdGeom
@@ -282,6 +304,29 @@ try:
             times.append(longest * 1000.0)
         return {"median_ms": round(statistics.median(times), 1), "max_ms": round(max(times), 1)}
 
+    # The frames that follow `change` until the renderers have converged, at most `wait` seconds of
+    # them: how many a second, and how long each held the main thread. The first two have the
+    # change itself in them.
+    def refining(change, wait=5):
+        window = next(w for w in QGuiApplication.allWindows() if w.metaObject().className().endswith("HydraViewportWindow") and w.isExposed())
+        drawn, times, ends = [0], [], []
+        count = lambda: drawn.__setitem__(0, drawn[0] + 1)
+        QObject.connect(window, SIGNAL("frameRendered()"), count)
+        change()
+        start = time.perf_counter()
+        while time.perf_counter() - start < wait and (time.perf_counter() - start < 0.5 or not viewport.is_converged()):
+            seen, before = drawn[0], time.perf_counter()
+            QCoreApplication.processEvents(QEventLoop.AllEvents, 1)
+            if drawn[0] > seen:
+                ends.append(time.perf_counter())
+                times.append((ends[-1] - before) * 1000.0)
+        QObject.disconnect(window, SIGNAL("frameRendered()"), count)
+        times, ends = times[2:], ends[2:]
+        if len(times) < 5:
+            return {"frames": len(times)}  # it converges at once
+        return {"frames": len(times), "median_ms": round(statistics.median(times), 1),
+                "a_second": round((len(ends) - 1) / (ends[-1] - ends[0]), 1)}
+
     # Runs `change`, and what comes of it: the longest the main thread was held at once, and how
     # long in all, in seconds.
     def held(change, wait):
@@ -343,6 +388,7 @@ try:
 
     camera = UsdGeom.Xformable(stage.GetPrimAtPath("/World/Camera")).GetOrderedXformOps()[0]
     if os.environ.get("VL_TIMES"):
+        stay_awake()
         # Covered, a viewport draws nothing, and what was measured is worth nothing.
         def watch():
             windows = [w for w in QGuiApplication.allWindows() if w.metaObject().className().endswith("HydraViewportWindow")]
@@ -363,12 +409,14 @@ try:
             log["converge_" + name] = settle(viewport, 60 if not STAGE else WAIT)
             log["memory_" + name] = memory.read()
             log["move_" + name] = busy(lambda i: camera.Set(at + Gf.Vec3d(side * (i + 1), 0, 0)), 60)
+            log["refine_" + name] = refining(lambda: camera.Set(at))
             if STAGE:
                 log["edits_" + name] = edits(stage)
             if stage.GetEndTimeCode() > stage.GetStartTimeCode():
                 log["playback_" + name] = playback(stage)
             camera.Set(at)
             settle(viewport)
+            log["memory_end_" + name] = memory.read()
             viewport.grab(os.path.join(OUT, name + ".png"))
             save()
 

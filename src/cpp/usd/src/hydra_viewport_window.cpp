@@ -235,6 +235,10 @@ struct HydraViewportWindow::Caches : public PXR_NS::TfWeakBase {
         std::vector<GridLine> lines;
     };
     std::optional<Grid> grid;
+
+    // With layers, what m_scaledFramebuffer has of the engine's picture. Dropped when the
+    // engine is given something that isn't in PictureOf.
+    KeptPicture picture;
 };
 
 class HydraViewportWindow::FrameScope {
@@ -343,6 +347,7 @@ void HydraViewportWindow::releaseEngine() {
     m_overlayRenderer.reset();
     m_layerRenderers.reset();
     m_engine.reset();
+    m_caches->picture.drop();
     m_colorBy->applied = false;  // that engine's
     forgetRendererHalt();
     m_framebuffer.reset();
@@ -606,6 +611,7 @@ void HydraViewportWindow::startGlDebugLog() {
 }
 
 void HydraViewportWindow::configureEngine() {
+    m_caches->picture.drop();
     requestColorAov();
     const QColor& selection = m_display.selectionColor;
     m_engine->setSelectionColor(PXR_NS::GfVec4f(static_cast<float>(selection.redF()), static_cast<float>(selection.greenF()),
@@ -631,8 +637,10 @@ void HydraViewportWindow::applyRendererSettings() {
         m_engine->setRendererSetting(key, value);
         changed = true;
     }
+    if (!changed) return;
+    m_caches->picture.drop();
     // Not renderNow(): this also runs inside it, from ensureEngine()'s configureEngine().
-    if (changed) requestUpdate();
+    requestUpdate();
 }
 
 void HydraViewportWindow::setLayers(const std::vector<ViewportLayer>& layers) {
@@ -725,6 +733,7 @@ void HydraViewportWindow::drawLayers(const usdcc::tools::ToolContext& ctx, const
     if (!shown) return;
     ViewportLayers::Frame frame;
     frame.stage = m_stage;
+    frame.stageSerial = stageSerial();
     frame.params = renderParams(ShadingMode::SmoothShaded);
     frame.params.frame = m_time;
     frame.view = ctx.viewMatrix;
@@ -765,6 +774,7 @@ bool HydraViewportWindow::runRendererCommand(const PXR_NS::TfToken& name) {
         return false;
     }
     const bool ran = m_engine->runRendererCommand(name);
+    m_caches->picture.drop();
     if (ran) {
         USDCC_LOG_INFO("usdcc.viewport", "Ran renderer command {} of {}", name.GetString(),
                        viewportRendererDisplayName(m_engine->rendererId()));
@@ -1247,6 +1257,7 @@ void HydraViewportWindow::setRendererPlugin(const PXR_NS::TfToken& pluginId) {
     }
     const PXR_NS::TfToken previous = m_engine->rendererId();
     const bool switched = m_engine->setRenderer(pluginId);
+    m_caches->picture.drop();
     if (switched) {
         if (m_engine->rendererId() != previous) forgetRendererHalt();  // a new one, running
         requestColorAov();        // a new delegate's task controller starts without it
@@ -2186,6 +2197,7 @@ void HydraViewportWindow::refreshPrimvarColoring() {
 
 void HydraViewportWindow::applyPrimvarColoring() {
     if (!m_engine) return;
+    m_caches->picture.drop();
     const PrimvarColoring& coloring = m_colorBy->coloring;
     m_colorBy->applied = coloring.active();
     if (!coloring.active()) {
@@ -2394,11 +2406,14 @@ void HydraViewportWindow::renderNow() {
     // that leftover error from unrelated places. Copied to the window below.
     bindFramebuffer(w, h);
     // Render scale (docs/done/VIEWPORT_CAMERA.md §5): Hydra renders into a smaller framebuffer,
-    // scaled up into ours below; the overlays then draw into ours at full size.
+    // scaled up into ours below; the overlays then draw into ours at full size. With layers too,
+    // which are blended over the copy: the picture itself stays for the next frame.
     const int scale = m_previewMode ? 100 : m_display.renderScale;
     const auto [hw, hh] = scaledBufferSize(w, h, scale);
     QOpenGLFramebufferObject* hydraTarget = m_framebuffer.get();
-    if (scale < 100) {
+    const bool keepsPicture = m_stage && layersShown();
+    if (!keepsPicture) m_caches->picture.drop();
+    if (scale < 100 || keepsPicture) {
         hydraTarget = bindHydraFramebuffer(hw, hh);
     } else {
         m_scaledFramebuffer.reset();
@@ -2433,7 +2448,6 @@ void HydraViewportWindow::renderNow() {
         clearTo(w, h);
         hydraTarget->bind();
     }
-    clearTo(hw, hh);
 
     const usdcc::tools::ToolContext toolCtx = buildToolContext();
 
@@ -2528,7 +2542,32 @@ void HydraViewportWindow::renderNow() {
     }
     outline.enabled = m_outlineInFrame && (!m_selectedPaths.empty() || !outline.hover.IsEmpty());
 
-    if (m_stage) try {
+    PictureOf wanted;
+    if (keepsPicture) {
+        m_layerRenderers->sceneChanges(params);
+        wanted.stageSerial = stageSerial();
+        wanted.params = params;
+        wanted.view = toolCtx.viewMatrix;
+        wanted.projection = toolCtx.projMatrix;
+        if (stageCamera) wanted.lens = stageCameraLens(*stageCamera);
+        wanted.lights = lights;
+        wanted.material = material;
+        wanted.ambient = sceneAmbient;
+        wanted.size = QSize(hw, hh);
+        wanted.renderPass = shownRenderPass();
+        wanted.shading = shading;
+        wanted.effects = effects;
+        if (params.highlight) wanted.highlighted = m_caches->engineCover;
+        wanted.background = m_display.background;
+    }
+    const bool pictureStands = keepsPicture && m_caches->picture.stands(wanted, *m_engine);
+    if (!pictureStands) {
+        m_caches->picture.drop();  // whatever happens to it below
+        hydraTarget->bind();  // leaving a shared scene frees GL objects
+        clearTo(hw, hh);
+    }
+
+    if (m_stage && !pictureStands) try {
             if (shading == ShadingMode::HiddenLine) {
                 // The surfaces first, for their depth only; their color is cleared to the
                 // background again, then come the edges.
@@ -2545,6 +2584,7 @@ void HydraViewportWindow::renderNow() {
             m_engine->setEffects(effects);
             m_engine->setOutline(outline);
             m_engine->render(m_stage->GetPseudoRoot(), params);
+            if (keepsPicture) m_caches->picture.drawn(std::move(wanted), *m_engine);
             m_engineFailures = 0;
             checkColorBuffer();
         } catch (const std::exception& error) {
@@ -2602,7 +2642,7 @@ void HydraViewportWindow::renderNow() {
     }
 
     // How far a progressive renderer has got, for the HUD's performance line.
-    const bool engineConverged = m_engine->isConverged();
+    const bool engineConverged = m_engine->isConverged() && (!keepsPicture || m_caches->picture.finished());
     const bool converged = engineConverged && m_layerRenderers->isConverged();
     m_converging = m_stage && !converged;
     m_engineConverging = m_stage && !engineConverged;

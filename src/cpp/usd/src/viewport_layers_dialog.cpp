@@ -1,5 +1,6 @@
 #include "viewport_layers_dialog.h"
 
+#include "usdcc/usd/camera_framing.h"
 #include "usdcc/usd/hydra_viewport_window.h"
 #include "usdcc/usd/render/render_pass.h"
 #include "usdcc/usd/stage.h"
@@ -92,6 +93,11 @@ public:
         m_opacity->setDecimals(0);
         m_opacity->setSingleStep(5.0);
         m_opacity->setSuffix(tr(" %"));
+        m_scale = new QComboBox(this);
+        m_scale->setObjectName(QStringLiteral("layerScale"));
+        m_scale->addItem(tr("As the viewport"), 0);
+        for (const int scale : kRenderScales) m_scale->addItem(tr("%1 %").arg(scale), scale);
+        m_scale->setToolTip(tr("Of the viewport's size: a lower one renders faster, and is scaled up"));
         m_shading = new QComboBox(this);
         m_shading->setObjectName(QStringLiteral("layerShading"));
         for (const ShadingMode shading : kShadingModes) {
@@ -111,6 +117,7 @@ public:
         form->addRow(tr("Render Pass:"), m_pass);
         form->addRow(tr("Blend:"), m_blend);
         form->addRow(tr("Opacity:"), m_opacity);
+        form->addRow(tr("Render Scale:"), m_scale);
         form->addRow(QString(), m_settings);
         layout->addLayout(form);
 
@@ -153,6 +160,12 @@ public:
         });
         connect(m_opacity, &QDoubleSpinBox::valueChanged, this, [this](double percent) {
             m_viewport->editLayer(picked(), [percent](ViewportLayer& layer) { layer.opacity = percent / 100.0; });
+        });
+        connect(m_scale, &QComboBox::activated, this, [this]() {
+            const int scale = m_scale->currentData().toInt();
+            m_viewport->editLayer(picked(), [scale](ViewportLayer& layer) {
+                layer.renderScale = scale ? std::optional<int>(scale) : std::nullopt;
+            });
         });
         connect(m_settings, &QPushButton::clicked, this, [this]() { m_panel->showLayerSettingsDialog(picked()); });
 
@@ -246,7 +259,7 @@ private:
     // The picked layer in the fields.
     void showPicked() {
         const ViewportLayer* layer = m_viewport->layer(picked());
-        for (QWidget* widget : std::initializer_list<QWidget*>{m_remove, m_name, m_renderer, m_shading, m_pass, m_blend, m_opacity, m_settings}) {
+        for (QWidget* widget : std::initializer_list<QWidget*>{m_remove, m_name, m_renderer, m_shading, m_pass, m_blend, m_opacity, m_scale, m_settings}) {
             widget->setEnabled(layer != nullptr);
         }
         const int row = m_list->currentRow();
@@ -276,6 +289,7 @@ private:
         m_shading->setCurrentIndex(m_shading->findData(static_cast<int>(drawsShading ? layer->shading : ShadingMode::SmoothShaded)));
         m_blend->setCurrentIndex(m_blend->findData(static_cast<int>(layer->blend)));
         m_opacity->setValue(layer->opacity * 100.0);
+        m_scale->setCurrentIndex(m_scale->findData(layer->renderScale.value_or(0)));
     }
 
     ViewportViewPanel* m_panel;
@@ -290,6 +304,7 @@ private:
     PassCombo* m_pass = nullptr;
     QComboBox* m_blend = nullptr;
     QDoubleSpinBox* m_opacity = nullptr;
+    QComboBox* m_scale = nullptr;
     QPushButton* m_settings = nullptr;
 };
 

@@ -130,6 +130,7 @@ struct ViewportLayer {
     PXR_NS::SdfPath renderPass;  // the RenderPass prim it's drawn as; empty: the full scene
     LayerBlend blend = LayerBlend::Over;
     double opacity = 1.0;  // 0-1
+    std::optional<int> renderScale;  // one of kRenderScales, of the viewport's size; none: the viewport's
     bool operator==(const ViewportLayer&) const = default;
 };
 
@@ -878,7 +879,8 @@ private:
     RendererSettingValues m_rendererSettings;
     // What Storm and the gizmo draw into; copied to the window each frame.
     std::unique_ptr<QOpenGLFramebufferObject> m_framebuffer;
-    // What Hydra renders into at a render scale below 100 %: then scaled up into m_framebuffer.
+    // What Hydra renders into at a render scale below 100 %, then scaled up into m_framebuffer,
+    // and with layers, which are blended over the copy.
     std::unique_ptr<QOpenGLFramebufferObject> m_scaledFramebuffer;
     // The framebuffer Hydra renders into this frame: m_framebuffer, or the scaled one.
     QOpenGLFramebufferObject* bindHydraFramebuffer(int width, int height);

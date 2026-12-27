@@ -55,6 +55,8 @@ struct Record {
     int made = 0;
     int freed = 0;
     int stagesReleased = 0;
+    int scenesLeft = 0;
+    int selections = 0;
     bool halted = false;
     bool converged = true;
     int throwsLeft = 0;
@@ -108,6 +110,7 @@ public:
                           const PXR_NS::GfVec4f&) override {}
     void setEffects(const Effects&) override {}
     void releaseStage() override { ++m_record.stagesReleased; }
+    void leaveSharedScene() override { ++m_record.scenesLeft; }
     bool drawsOutline() const override { return false; }
     void setOutline(const Outline&) override {}
     void render(const PXR_NS::UsdPrim&, const PXR_NS::UsdImagingGLRenderParams& params) override {
@@ -120,7 +123,10 @@ public:
     void setPrimvarColoring(std::shared_ptr<const usdcc::usd::PrimvarColorSceneIndex::State>) override {}
     void setRenderPass(const PXR_NS::SdfPath& pass) override { m_record.renderPass = pass; }
     void setSelectionColor(const PXR_NS::GfVec4f&) override {}
-    void setSelected(const PXR_NS::SdfPathVector& paths) override { m_record.selected = paths; }
+    void setSelected(const PXR_NS::SdfPathVector& paths) override {
+        m_record.selected = paths;
+        ++m_record.selections;
+    }
     std::optional<Hit> pick(const PXR_NS::GfMatrix4d&, const PXR_NS::GfMatrix4d&, const PXR_NS::UsdPrim&,
                             const PXR_NS::UsdImagingGLRenderParams& params) override {
         if (m_record.pickThrows) throw std::runtime_error("a stand-in's failure");
@@ -222,6 +228,88 @@ USDCC_TEST(viewport_layers_drive_their_engines) {
     CHECK(embree.freed == 2 && storm.freed == 1 && renderers.isConverged(), "no layers, no engines");
 }
 
+USDCC_TEST(viewport_layers_keep_their_pictures) {
+    TestSettings testSettings;
+    const auto stage = PXR_NS::UsdStage::CreateInMemory();
+    Records records;
+    ViewportLayers renderers(standIns(records));
+    ViewportLayers::Frame frame = frameOf(stage);
+    std::vector<ViewportLayer> layers{layerOf("1", kEmbree), layerOf("2", kStorm)};
+    Record& embree = records[kEmbree];
+    Record& storm = records[kStorm];
+    // How often each has rendered since the last time.
+    std::size_t embreeSeen = 0, stormSeen = 0;
+    const auto drawn = [&]() {
+        renderers.draw(layers, frame);
+        const std::pair<int, int> count(static_cast<int>(embree.rendered.size() - embreeSeen),
+                                        static_cast<int>(storm.rendered.size() - stormSeen));
+        embreeSeen = embree.rendered.size();
+        stormSeen = storm.rendered.size();
+        return count;
+    };
+    const std::pair<int, int> none(0, 0), both(1, 1), one(1, 0), other(0, 1);
+    embree.converged = false;
+    CHECK(drawn() == both, "both at first");
+    CHECK(drawn() == one && drawn() == one && storm.selections == 1, "then the one that refines, alone");
+    embree.converged = true;
+    CHECK(!renderers.isConverged() && drawn() == one, "finished since its last frame: once more, for what came after it");
+    CHECK(drawn() == none && renderers.isConverged(), "then neither");
+
+    layers[0].opacity = 0.5;
+    layers[0].blend = LayerBlend::DepthTested;
+    layers[0].name = "Glow";
+    std::swap(layers[0], layers[1]);
+    CHECK(drawn() == none, "how they are blended isn't in their pictures");
+    std::swap(layers[0], layers[1]);
+
+    // Whatever is in them.
+    ++frame.stageSerial;
+    CHECK(drawn() == both, "an edit");
+    frame.params.frame = PXR_NS::UsdTimeCode(7.0);
+    CHECK(drawn() == both, "the time");
+    frame.view = PXR_NS::GfMatrix4d(1.0).SetTranslate(PXR_NS::GfVec3d(1.0, 0.0, 0.0));
+    CHECK(drawn() == both, "the camera");
+    frame.lens = usdcc::usd::CameraLens{0.1, 5.0};
+    CHECK(drawn() == both, "its lens");
+    frame.lights.emplace_back();
+    CHECK(drawn() == both, "the lights");
+    frame.ambient = PXR_NS::GfVec4f(1.0f);
+    CHECK(drawn() == both, "the ambient light");
+    frame.params.showGuides = true;
+    CHECK(drawn() == both && storm.scenesLeft == 0, "a display option");
+    frame.size = QSize(160, 100);
+    CHECK(drawn() == both, "the size");
+    layers[1].shading = ShadingMode::FlatShaded;
+    CHECK(drawn() == other, "a layer's own shading");
+    layers[0].settings[PXR_NS::TfToken("ambientOcclusionSamples")] = PXR_NS::VtValue(3);
+    CHECK(drawn() == one, "or setting");
+    layers[0].renderPass = PXR_NS::SdfPath("/Render/Characters");
+    PXR_NS::UsdRenderPass::Define(stage, layers[0].renderPass);
+    CHECK(drawn() == one, "or pass");
+    renderers.settingsChanged();
+    CHECK(drawn() == both, "Settings > Renderers");
+    renderers.releaseStage();
+    CHECK(drawn() == both, "a stage that went");
+    CHECK(drawn() == none, "and nothing else");
+
+    // A render scale of its own, of the viewport's size.
+    layers[1].renderScale = 100;
+    CHECK(drawn() == other && storm.size == PXR_NS::GfVec2i(640, 400) && embree.size == PXR_NS::GfVec2i(160, 100), "sharp over a small one");
+    layers[1].renderScale = 25;
+    CHECK(drawn() == other && storm.size == PXR_NS::GfVec2i(160, 100), "or small");
+    layers[1].renderScale.reset();
+    CHECK(drawn() == none, "the viewport's, which is as small");
+
+    // What a shared render index has: they leave it before the viewport's renderer changes it.
+    renderers.sceneChanges(frame.params);
+    CHECK(storm.scenesLeft == 0, "nothing changes");
+    frame.params.complexity = 1.3f;
+    renderers.sceneChanges(frame.params);
+    CHECK(storm.scenesLeft == 1 && embree.scenesLeft == 1 && drawn() == both, "the complexity");
+    renderers.sceneChanges(frame.params);
+    CHECK(storm.scenesLeft == 1, "once");
+}
+
 USDCC_TEST(viewport_layers_have_settings_of_their_own) {
     TestSettings testSettings;
     const auto stage = PXR_NS::UsdStage::CreateInMemory();
@@ -310,7 +398,7 @@ USDCC_TEST(viewport_layers_that_fail) {
     const auto stage = PXR_NS::UsdStage::CreateInMemory();
     Records records;
     ViewportLayers renderers(standIns(records));
-    const ViewportLayers::Frame frame = frameOf(stage);
+    ViewportLayers::Frame frame = frameOf(stage);
 
     // A renderer that isn't there: the default one made in its place isn't used.
     std::vector<ViewportLayers::Failure> failures = renderers.draw({layerOf("1", kMissing), layerOf("2", kEmbree)}, frame);
@@ -321,10 +409,12 @@ USDCC_TEST(viewport_layers_that_fail) {
     // One failure starts it afresh, a second in a row gives it up.
     const std::vector<ViewportLayer> embree{layerOf("2", kEmbree)};
     records[kEmbree].throwsLeft = 1;
+    ++frame.stageSerial;  // or its picture still stands
     CHECK(renderers.draw(embree, frame).empty() && !renderers.isConverged(), "failed once: another frame is wanted");
     CHECK(renderers.draw(embree, frame).empty() && records[kEmbree].made == 2 && records[kEmbree].rendered.size() == 2,
           "which draws with a fresh engine");
     records[kEmbree].throwsLeft = 2;
+    ++frame.stageSerial;
     CHECK(renderers.draw(embree, frame).empty(), "failed once again, after a frame that drew");
     failures = renderers.draw(embree, frame);
     CHECK(failures.size() == 1 && failures[0].id == "2" && failures[0].reason == "a stand-in's failure", "and given up");
@@ -360,6 +450,7 @@ USDCC_TEST(viewport_layers_in_the_window_and_sessions) {
     std::vector<ViewportLayer> layers{layerOf("1", kStorm, ShadingMode::HiddenLine), layerOf("2", kMissing)};
     layers[0].opacity = 0.5;
     layers[0].name = "Lines";
+    layers[0].renderScale = 50;
     layers[0].blend = LayerBlend::DepthTested;
     layers[0].renderPass = PXR_NS::SdfPath("/Render/Characters");
     layers[0].settings[PXR_NS::TfToken("volumeRaymarchingStepSize")] = PXR_NS::VtValue(2.5f);
@@ -381,7 +472,7 @@ USDCC_TEST(viewport_layers_in_the_window_and_sessions) {
     entries.append(QJsonObject{{"id", "1"}, {"renderer", "HdEmbreeRendererPlugin"}});
     entries.append(QJsonObject{{"id", "3"}});
     entries.append(QJsonObject{{"renderer", "HdEmbreeRendererPlugin"}});
-    entries.append(QJsonObject{{"id", "4"}, {"renderer", "HdEmbreeRendererPlugin"}, {"opacity", 7}, {"shading", "sparkly"}, {"blend", "sideways"}, {"renderPass", "not a path"}, {"settings", 3}});
+    entries.append(QJsonObject{{"id", "4"}, {"renderer", "HdEmbreeRendererPlugin"}, {"opacity", 7}, {"shading", "sparkly"}, {"blend", "sideways"}, {"renderScale", 60}, {"renderPass", "not a path"}, {"settings", 3}});
     broken.insert("layers", entries);
     restored->restoreSessionState(broken);
     std::vector<ViewportLayer> kept = layers;
@@ -439,12 +530,13 @@ USDCC_TEST(viewport_layers_dialog) {
     auto* renderer = dialog->findChild<QComboBox*>("layerRenderer");
     auto* pass = dialog->findChild<QComboBox*>("layerPass");
     auto* opacity = dialog->findChild<QDoubleSpinBox*>("layerOpacity");
+    auto* scale = dialog->findChild<QComboBox*>("layerScale");
     auto* up = dialog->findChild<QPushButton*>("layersUp");
     auto* down = dialog->findChild<QPushButton*>("layersDown");
     auto* remove = dialog->findChild<QPushButton*>("layersRemove");
     auto* settings = dialog->findChild<QPushButton*>("layerSettings");
-    CHECK(list && name && shading && blend && renderer && pass && opacity && up && down && remove && settings, "its fields");
-    if (!(list && name && shading && blend && renderer && pass && opacity && up && down && remove && settings)) return;
+    CHECK(list && name && shading && blend && renderer && pass && opacity && scale && up && down && remove && settings, "its fields");
+    if (!(list && name && shading && blend && renderer && pass && opacity && scale && up && down && remove && settings)) return;
     CHECK(list->count() == 0 && !name->isEnabled() && !remove->isEnabled(), "nothing to edit without layers");
 
     window->addLayer(kStorm, "Lines");
@@ -462,13 +554,17 @@ USDCC_TEST(viewport_layers_dialog) {
     };
     choose(shading, "Wireframe");
     choose(blend, "Depth Tested");
+    CHECK(scale->currentIndex() == 0, "at the viewport's render scale");
+    choose(scale, "50 %");
     opacity->setValue(40.0);
     name->setText("Edges");
     Q_EMIT name->textEdited("Edges");
     const ViewportLayer* edited = window->layer("1");
     CHECK(edited->shading == ShadingMode::Wireframe && edited->blend == LayerBlend::DepthTested && edited->opacity == 0.4 &&
-              edited->name == "Edges" && list->item(1)->text() == "Edges",
+              edited->name == "Edges" && edited->renderScale == 50 && list->item(1)->text() == "Edges",
           "each at once");
+    choose(scale, "As the viewport");
+    CHECK(!edited->renderScale, "and the viewport's scale again");
     CHECK(window->layer("2")->opacity == 1.0 && window->layer("2")->name.empty(), "the other one isn't touched");
     CHECK(pass->count() == 1, "no passes without a stage");
 

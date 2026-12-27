@@ -33,6 +33,7 @@
 #include "usdcc/ui/view_panel_registry.h"
 #include "usdcc/ui/workspace_controller.h"
 #include "usdcc/ui/workspace_library.h"
+#include "usdcc/usd/camera_framing.h"
 #include "usdcc/usd/hydra_viewport_window.h"
 #include "usdcc/usd/main_menu_actions.h"
 #include "usdcc/usd/mesh_import_actions.h"
@@ -1325,6 +1326,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             result["render_pass"] = found.renderPass.GetString();
             result["blend"] = std::string(usdcc::usd::layerBlendName(found.blend));
             result["opacity"] = found.opacity;
+            result["render_scale"] = found.renderScale;
             return result;
         },
         py::arg("id"), py::arg("layer"));
@@ -1354,7 +1356,8 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
         "edit_viewport_layer",
         [](int id, const std::string& layer, const std::optional<std::string>& name, std::optional<bool> enabled,
            const std::optional<std::string>& renderer, const std::optional<std::string>& shading,
-           const std::optional<std::string>& renderPass, const std::optional<std::string>& blend, std::optional<double> opacity) {
+           const std::optional<std::string>& renderPass, const std::optional<std::string>& blend, std::optional<double> opacity,
+           std::optional<int> renderScale) {
             ViewportViewPanel& viewport = viewportWithId(id);
             layerWithId(viewport, layer);
             // All of them read first: one that is refused leaves the layer as it was.
@@ -1367,6 +1370,9 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             }
             const std::optional<usdcc::usd::LayerBlend> blended = blend ? std::optional(layerBlendOf(*blend)) : std::nullopt;
             if (opacity && !(*opacity >= 0.0 && *opacity <= 1.0)) throw py::value_error("an opacity is 0 to 1");
+            if (renderScale && *renderScale != 0 && !usdcc::usd::isRenderScale(*renderScale)) {
+                throw py::value_error("a render scale is 100, 75, 50 or 25");
+            }
             if (renderer) viewport.hydraWindow()->setLayerRenderer(layer, PXR_NS::TfToken(*renderer));
             viewport.hydraWindow()->editLayer(layer, [&](usdcc::usd::ViewportLayer& edited) {
                 if (name) edited.name = *name;
@@ -1375,11 +1381,12 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
                 if (renderPass) edited.renderPass = renderPass->empty() ? PXR_NS::SdfPath() : PXR_NS::SdfPath(*renderPass);
                 if (blended) edited.blend = *blended;
                 if (opacity) edited.opacity = *opacity;
+                if (renderScale) edited.renderScale = *renderScale ? renderScale : std::nullopt;
             });
         },
         py::arg("id"), py::arg("layer"), py::arg("name") = py::none(), py::arg("enabled") = py::none(),
         py::arg("renderer") = py::none(), py::arg("shading") = py::none(), py::arg("render_pass") = py::none(),
-        py::arg("blend") = py::none(), py::arg("opacity") = py::none());
+        py::arg("blend") = py::none(), py::arg("opacity") = py::none(), py::arg("render_scale") = py::none());
     m.def(
         "viewport_layer_settings",
         [](int id, const std::string& layer) {

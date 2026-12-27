@@ -2137,6 +2137,7 @@ static QJsonArray viewportLayersToJson(const std::vector<ViewportLayer>& layers)
         }
         if (layer.opacity != 1.0) json.insert(QStringLiteral("opacity"), layer.opacity);
         if (!layer.name.empty()) json.insert(QStringLiteral("name"), QString::fromStdString(layer.name));
+        if (layer.renderScale) json.insert(QStringLiteral("renderScale"), *layer.renderScale);
         if (layer.blend != LayerBlend::Over) json.insert(QStringLiteral("blend"), QString::fromLatin1(layerBlendName(layer.blend)));
         if (!layer.renderPass.IsEmpty()) json.insert(QStringLiteral("renderPass"), QString::fromStdString(layer.renderPass.GetString()));
         if (const QJsonObject settings = rendererValuesToJson(layer.settings); !settings.isEmpty()) {
@@ -2159,6 +2160,7 @@ static std::vector<ViewportLayer> viewportLayersFromJson(const QJsonArray& array
         layer.shading = shadingModeFromName(json.value(QStringLiteral("shading")).toString()).value_or(ShadingMode::SmoothShaded);
         layer.opacity = std::clamp(json.value(QStringLiteral("opacity")).toDouble(1.0), 0.0, 1.0);
         layer.name = json.value(QStringLiteral("name")).toString().toStdString();
+        if (const int scale = json.value(QStringLiteral("renderScale")).toInt(); isRenderScale(scale)) layer.renderScale = scale;
         layer.blend = layerBlendFromName(json.value(QStringLiteral("blend")).toString()).value_or(LayerBlend::Over);
         const std::string pass = json.value(QStringLiteral("renderPass")).toString().toStdString();
         if (PXR_NS::SdfPath::IsValidPathString(pass)) layer.renderPass = PXR_NS::SdfPath(pass);

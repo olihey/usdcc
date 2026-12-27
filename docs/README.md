@@ -235,7 +235,7 @@ What isn't built yet of the pages in [in-progress](in-progress):
 | [STAGE_PACKAGE.md](in-progress/STAGE_PACKAGE.md) | The MCP tool: [MCP.md](in-progress/MCP.md)'s server has tools that write now, so it can be added |
 | [USDA_VIEW.md](in-progress/USDA_VIEW.md) | Checks while typing (§11.6, phase 4) |
 | [USD_PLUGINS.md](in-progress/USD_PLUGINS.md) | Publishing Gatling, Aurora, and MoonRay on a GPU (phases 3, 6 and 11) |
-| [VIEWPORT_LAYERS.md](in-progress/VIEWPORT_LAYERS.md) | A pass per layer, Depth Tested, reordering, picking, the HUD and Python (phase 2); drawing only what changed (phase 3) |
+| [VIEWPORT_LAYERS.md](in-progress/VIEWPORT_LAYERS.md) | All phases are built and ran on macOS. Windows and Linux are still to run, where the layers share the viewport's GL arena |
 
 ## Planned
 
