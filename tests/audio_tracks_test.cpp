@@ -1,4 +1,4 @@
-// A stage's sounds (docs/planned/AUDIO.md §2): which prims sound, and what each playback mode,
+// A stage's sounds (docs/in-progress/AUDIO.md §2): which prims sound, and what each playback mode,
 // layer offset and animated gain come to. Nothing here plays or opens a sound.
 #include "test_harness.h"
 

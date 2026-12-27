@@ -222,8 +222,8 @@ What isn't built yet of the pages in [in-progress](in-progress):
 | [ASSET_SERVER.md](in-progress/ASSET_SERVER.md) | Metadata and search, events, tasks, virtual assets, other tools, a cloud's store (§15) |
 | [ASSET_SERVER_IMPLEMENTATION.md](in-progress/ASSET_SERVER_IMPLEMENTATION.md) | The same, as pull requests |
 | [ASSET_SOURCES.md](in-progress/ASSET_SOURCES.md) | Signing in (phase 6), planned in [ACCOUNTS.md](planned/ACCOUNTS.md) |
-| [AUDIO.md](in-progress/AUDIO.md) | Playing a stage's `SpatialAudio` prims with the timeline: only the transport's clock is ready for it |
-| [AUDIO_IMPLEMENTATION.md](in-progress/AUDIO_IMPLEMENTATION.md) | The same, as pull requests: all but PR 3 of phases 1 and 2 |
+| [AUDIO.md](in-progress/AUDIO.md) | Playing a stage's `SpatialAudio` prims with the timeline. Scripts can list them and the transport's clock is ready, but no sound is played |
+| [AUDIO_IMPLEMENTATION.md](in-progress/AUDIO_IMPLEMENTATION.md) | The same, as pull requests: all but PRs 2 and 3 of phases 1 and 2 |
 | [BUILD_OPTIONS.md](in-progress/BUILD_OPTIONS.md) | Leaving Peers out of a build (phase 4) |
 | [COPY_AND_FLATTEN.md](in-progress/COPY_AND_FLATTEN.md) | Extract to File (phase 5), and what §9.4 lists |
 | [CROSS_STAGE.md](in-progress/CROSS_STAGE.md) | Scripting, and the workflows of §7 (phases 6 to 8) |

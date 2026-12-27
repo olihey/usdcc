@@ -522,7 +522,7 @@ def diff_stages(
 
 def audio_tracks(stage: Usd.Stage | None = None) -> list[dict[str, Any]]:
     """The sounds of `stage` (default: the current stage) and when each plays
-    (docs/planned/AUDIO.md section 2): one dict per SpatialAudio prim that is active, loaded
+    (docs/in-progress/AUDIO.md section 2): one dict per SpatialAudio prim that is active, loaded
     and names a file, those inside instances once for each instance::
 
         {"prim": "/World/Music", "path": "./song.mp3", "file": "/shots/song.mp3",
