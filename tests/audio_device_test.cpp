@@ -6,6 +6,7 @@
 #include "../src/cpp/audio/src/renderer.h"
 #include "usdcc/audio/device.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -123,6 +124,39 @@ USDCC_TEST(audio_renderer_joins) {
     calls.renderer.play(std::move(early));
     calls.ask();
     CHECK(calls.renderer.position()->sample == 0, "never before the first sample");
+}
+
+// One frame's sound, and a drag, which is one after the other.
+USDCC_TEST(audio_renderer_scrubs) {
+    Calls calls;
+    const auto sound = steadySound();
+    const auto frame = [&](std::uint64_t run) {
+        auto made = playing(run, sound);
+        made->length = 2400;
+        return made;
+    };
+    calls.renderer.play(frame(1));
+    calls.ask(3000);
+    CHECK(calls.left(0) < 0.01f && isNear(calls.left(kFadeFrames), 0.5f), "it fades in");
+    CHECK(isNear(calls.left(2400 - kFadeFrames - 1), 0.5f) && calls.left(2399) < 0.01f, "and out at its end");
+    CHECK(calls.left(2400) == 0.0f && calls.left(2999) == 0.0f, "then silence");
+    calls.ask();
+    CHECK(calls.left(0) == 0.0f && calls.left(479) == 0.0f, "for good");
+
+    // A new one every 20 ms, and at last none: nowhere a step, which would click.
+    float last = 0.0f;
+    float step = 0.0f;
+    float loudest = 0.0f;
+    for (int block = 0; block < 30; ++block) {
+        if (block < 20 && block % 2 == 0) calls.renderer.play(frame(static_cast<std::uint64_t>(block) + 2));
+        calls.ask();
+        for (std::size_t i = 0; i < 480; ++i) {
+            step = std::max(step, std::abs(calls.left(i) - last));
+            last = calls.left(i);
+            loudest = std::max(loudest, last);
+        }
+    }
+    CHECK(step < 0.01f && isNear(loudest, 0.5f) && last == 0.0f, "a drag has no steps (%g), and ends silent", step);
 }
 
 USDCC_TEST(audio_renderer_frees) {

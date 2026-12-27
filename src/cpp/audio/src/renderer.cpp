@@ -7,8 +7,21 @@ namespace usdcc::audio {
 namespace {
 
 void mixPlaying(const Playing& playing, std::int64_t from, std::span<float> stereo) {
+    if (playing.length && from >= *playing.length) {
+        std::fill(stereo.begin(), stereo.end(), 0.0f);
+        return;
+    }
     mix(playing.tracks, playing.timeline, from, stereo);
     for (float& value : stereo) value *= playing.volume;
+    if (!playing.length) return;
+    constexpr auto fade = static_cast<std::int64_t>(kFadeFrames);
+    for (std::size_t i = 0; i < stereo.size() / 2; ++i) {
+        const std::int64_t sample = from + static_cast<std::int64_t>(i);
+        const std::int64_t toEdge = std::clamp<std::int64_t>(std::min(sample + 1, *playing.length - sample), 0, fade);
+        const float part = static_cast<float>(toEdge) / static_cast<float>(fade);
+        stereo[i * 2] *= part;
+        stereo[i * 2 + 1] *= part;
+    }
 }
 
 }  // namespace

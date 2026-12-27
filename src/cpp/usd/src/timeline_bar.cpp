@@ -509,7 +509,7 @@ void TimelineBar::refreshSound() {
     QString tip = tr("The stage's sounds play. Click to mute them, right-click for the volume.");
     if (m_playback->mode() == PlaybackMode::EveryFrame) {
         icon = "sound-off";
-        tip = tr("Sound plays in Real Time only. Click to play in Real Time.");
+        tip = tr("Playing has sound in Real Time only. Click to play in Real Time.");
     } else if (isAudioMuted()) {
         icon = "sound-muted";
         tip = tr("The stage's sounds are muted. Click to hear them.");
@@ -594,6 +594,12 @@ void TimelineBar::populateMenu(QMenu* menu) {
         waveform->setChecked(showsWaveform());
         waveform->setStatusTip(tr("Draw the stage's sounds in the ruler, the Dope Sheet's and the Curve Editor's too"));
         connect(waveform, &QAction::triggered, this, [](bool on) { setShowsWaveform(on); });
+        QAction* scrub = menu->addAction(tr("Sound While Scrubbing"));
+        scrub->setObjectName(QStringLiteral("timelineScrubSound"));
+        scrub->setCheckable(true);
+        scrub->setChecked(soundsWhileScrubbing());
+        scrub->setStatusTip(tr("Play the sound of each frame that is scrubbed or stepped to"));
+        connect(scrub, &QAction::triggered, this, [](bool on) { setSoundsWhileScrubbing(on); });
     }
 
     // How the stage reads between keys: a stage-wide choice in OpenUSD, not saved.

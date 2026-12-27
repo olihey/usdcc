@@ -42,6 +42,9 @@ USDCC_USD_UI_API bool setAudioMuted(bool muted);
 // Whether the rulers show the sounds.
 USDCC_USD_UI_API bool showsWaveform();
 USDCC_USD_UI_API bool setShowsWaveform(bool shows);
+// Whether the frames that are scrubbed or stepped to are heard.
+USDCC_USD_UI_API bool soundsWhileScrubbing();
+USDCC_USD_UI_API bool setSoundsWhileScrubbing(bool sounds);
 
 // Has `ruler` show the sounds of the stage that `stage` gives while that is the transport's, and
 // follow them for as long as the connection is kept. The ruler's owner says when it shows
@@ -57,10 +60,13 @@ USDCC_USD_UI_API bool setShowsWaveform(bool shows);
 // silent and joins in; playing waits only for the output, at most 300 ms. One that can't be
 // found or played is named in a toast, once for each stage.
 //
+// Scrubbing and stepping with the transport play each new frame's sound, in any mode: as long as
+// the frame, and at least 50 ms.
+//
 // The files are also read for the rulers that show them, in any mode, from the first time one of
 // those is painted.
 //
-// Defines Settings > Audio: Audio/volume, Audio/muted and Audio/waveform.
+// Defines Settings > Audio: Audio/volume, Audio/muted, Audio/waveform and Audio/scrub.
 class USDCC_USD_UI_API AudioPlayback : public QObject, private TransportClock {
     Q_OBJECT
 
@@ -134,6 +140,13 @@ private:
     // After anything that says what is heard: while playing, it is heard at once.
     void update();
 
+    // Plays the frame that `time` is in, by itself.
+    void playFrame(double time);
+    // Logs why the output failed, unless that was the last thing it logged.
+    void tellOfOutput();
+
+    // What plays from the time code `startTime` on, in the run it is in.
+    std::unique_ptr<audio::Playing> playingFrom(double startTime) const;
     // Hands the device what to play, in the run it is in.
     void hand();
     // Starts a run that comes in where the transport's timer is by now.
@@ -164,6 +177,7 @@ private:
     double m_startTime = 0.0;     // the time code playing began at
     std::uint64_t m_run = 0;      // audio::Playing::run
     std::optional<Time> m_began;  // audio::Playing::began
+    bool m_scrubbing = false;     // the device was last given a single frame
     bool m_gaveUp = false;        // the output failed since playing began
     bool m_reported = false;      // the device has said where it is in this run
     Time m_waitsUntil;            // for the device, holding the first frame

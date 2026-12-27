@@ -18,6 +18,7 @@
 #include <pxr/usd/usd/stage.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <span>
 #include <utility>
@@ -34,6 +35,7 @@ constexpr auto kCategory = "usdcc.audio";
 constexpr auto kVolumeKey = "Audio/volume";
 constexpr auto kMutedKey = "Audio/muted";
 constexpr auto kWaveformKey = "Audio/waveform";
+constexpr auto kScrubKey = "Audio/scrub";
 
 // How long playing waits for the output to begin (docs/in-progress/AUDIO_IMPLEMENTATION.md §2.2),
 // and how long an output that asks for nothing is still taken for running.
@@ -41,6 +43,8 @@ constexpr auto kPatience = 300ms;
 // How long the output stays open after the last sound: the next Play begins sooner.
 constexpr auto kKeepsOpen = 5s;
 constexpr auto kAfterEdits = 100ms;
+// The shortest sound of a frame that is scrubbed to, in seconds: less is a click.
+constexpr double kShortestScrub = 0.05;
 // Files read at the same time: each takes a thread, and a long one some 100 MB.
 constexpr int kReadsAtOnce = 4;
 
@@ -81,6 +85,15 @@ usdcc::core::Settings& audioSettings() {
             .type = usdcc::core::SettingType::Bool,
             .defaultValue = true,
         });
+        settings.define({
+            .key = kScrubKey,
+            .category = "Audio",
+            .group = "Timeline",
+            .label = "Sound While Scrubbing",
+            .description = "Play the sound of each frame that is scrubbed or stepped to in the timeline.",
+            .type = usdcc::core::SettingType::Bool,
+            .defaultValue = true,
+        });
         return true;
     }();
     (void)defined;
@@ -115,6 +128,8 @@ bool setAudioMuted(bool muted) { return audioSettings().setValue(kMutedKey, mute
 
 bool showsWaveform() { return audioSettings().get<bool>(kWaveformKey, true); }
 bool setShowsWaveform(bool shows) { return audioSettings().setValue(kWaveformKey, shows); }
+bool soundsWhileScrubbing() { return audioSettings().get<bool>(kScrubKey, true); }
+bool setSoundsWhileScrubbing(bool sounds) { return audioSettings().setValue(kScrubKey, sounds); }
 
 namespace {
 // The app's one, which the panels' rulers ask. They can be made before it.
@@ -155,6 +170,7 @@ AudioPlayback::AudioPlayback(PlaybackController* playback, MakeDevice makeDevice
     });
     connect(playback, &PlaybackController::stageChanged, this, [this]() { setStage(m_playback->stage()); });
     connect(playback, &PlaybackController::optionsChanged, this, &AudioPlayback::update);
+    connect(playback, &PlaybackController::scrubbed, this, &AudioPlayback::playFrame);
     connect(&AssetAnswers::instance(), &AssetAnswers::changed, this, [this]() {
         if (m_sources.empty()) return;
         m_tracksStale = true;
@@ -191,6 +207,7 @@ void AudioPlayback::setStage(const StageRefPtr& stage) {
     m_files.clear();
     m_tracksStale = true;
     m_stage = stage;
+    if (m_scrubbing) silence();
     if (!stage) {
         waveformChanged()();
         Q_EMIT changed();
@@ -359,6 +376,7 @@ bool AudioPlayback::canBeHeard() const { return wantsSound() && (m_tracksStale ?
 void AudioPlayback::update() {
     const bool wanted = wantsSound();
     if (wantsFiles() && m_tracksStale) readTracks();
+    if (m_scrubbing && isAudioMuted()) silence();
     if (!m_playing) return;
     if (!wanted || !hasSound() || waitsForSolver(m_stage->time())) {
         if (m_heard) silence();
@@ -373,6 +391,7 @@ void AudioPlayback::update() {
 
 void AudioPlayback::started(double time) {
     m_playing = true;
+    m_scrubbing = false;
     m_startTime = time;
     m_seconds = 0.0;
     m_secondsAt = steady_clock::now();
@@ -408,9 +427,7 @@ std::optional<double> AudioPlayback::elapsed() {
     if (!m_heard) return std::nullopt;
     const Time now = steady_clock::now();
     if (m_device->state() == audio::Device::State::Failed) {
-        const std::string problem = m_device->problem();
-        if (problem != m_problem) USDCC_LOG_WARNING(kCategory, "The timeline plays without sound. {}", problem);
-        m_problem = problem;
+        tellOfOutput();
         m_gaveUp = true;
         m_heard = false;
         m_device->close();
@@ -433,6 +450,35 @@ std::optional<double> AudioPlayback::elapsed() {
     // Late, or it asks for nothing any more: the timer goes on, and it comes in when it can.
     if (m_reported || !m_began) joinIn();
     return std::nullopt;
+}
+
+// --- Scrubbing ------------------------------------------------------------------------
+
+void AudioPlayback::playFrame(double time) {
+    if (!m_stage || m_playing || isAudioMuted() || !soundsWhileScrubbing()) return;
+    if (m_changesTimer.isActive()) readChanges();
+    // A file that isn't read yet is heard from a later frame on.
+    if (m_tracksStale) readTracks();
+    if (!hasSound()) return;
+    if (m_device && m_device->state() == audio::Device::State::Failed) {
+        tellOfOutput();
+        // Closed by the timer, and tried again after that: not for every frame of a drag.
+        if (m_closeTimer.isActive()) return;
+    }
+    openDevice();
+    ++m_run;
+    m_began.reset();
+    m_scrubbing = true;
+    std::unique_ptr<audio::Playing> playing = playingFrom(time);
+    audio::Timeline& line = playing->timeline;
+    const double seconds = std::max(kShortestScrub, 1.0 / line.timeCodesPerSecond);
+    // Past the playback range as well: the sound is there, and the last frame isn't cut short.
+    line.firstFrame = std::floor(time);
+    line.lastFrame = line.firstFrame + std::ceil(seconds * line.timeCodesPerSecond);
+    line.loops = false;
+    playing->length = std::llround(seconds * audio::kSampleRate);
+    m_device->play(std::move(playing));
+    m_closeTimer.start();
 }
 
 // --- The device -----------------------------------------------------------------------
@@ -476,11 +522,17 @@ std::vector<TimeRuler::Swing> AudioPlayback::waveform(const TimeRange& range, in
     return swings;
 }
 
-void AudioPlayback::hand() {
+void AudioPlayback::tellOfOutput() {
+    const std::string problem = m_device->problem();
+    if (problem != m_problem) USDCC_LOG_WARNING(kCategory, "The timeline plays without sound. {}", problem);
+    m_problem = problem;
+}
+
+std::unique_ptr<audio::Playing> AudioPlayback::playingFrom(double startTime) const {
     auto playing = std::make_unique<audio::Playing>();
     playing->tracks = readyTracks();
     const TimeRange frames = playbackFrames(m_stage->playbackRange());
-    playing->timeline = {.startTime = m_startTime,
+    playing->timeline = {.startTime = startTime,
                          .timeCodesPerSecond = timeCodesPerSecond(m_stage->usdStage()),
                          .firstFrame = frames.start,
                          .lastFrame = frames.end,
@@ -488,8 +540,10 @@ void AudioPlayback::hand() {
     playing->volume = static_cast<float>(audioVolume()) / static_cast<float>(kFullAudioVolume);
     playing->run = m_run;
     playing->began = m_began;
-    m_device->play(std::move(playing));
+    return playing;
 }
+
+void AudioPlayback::hand() { m_device->play(playingFrom(m_startTime)); }
 
 void AudioPlayback::joinIn() {
     openDevice();
@@ -502,6 +556,7 @@ void AudioPlayback::joinIn() {
 
 void AudioPlayback::silence() {
     m_heard = false;
+    m_scrubbing = false;
     auto nothing = std::make_unique<audio::Playing>();
     nothing->run = ++m_run;
     m_device->play(std::move(nothing));

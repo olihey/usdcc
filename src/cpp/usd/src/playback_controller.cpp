@@ -197,7 +197,10 @@ void PlaybackController::resetSimulation() {
 
 void PlaybackController::setTime(double time) {
     stop();
-    if (m_stage) m_stage->setTime(time);
+    if (!m_stage) return;
+    const double before = m_stage->time();
+    m_stage->setTime(time);
+    if (std::floor(time) != std::floor(before)) Q_EMIT scrubbed(time);
 }
 
 void PlaybackController::stepForward() {

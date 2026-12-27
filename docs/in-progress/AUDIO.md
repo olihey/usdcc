@@ -7,10 +7,10 @@ scrubbing, from a place in the scene, and in a playblast.
 **Status:** planned 2026-12-27. Built: a stage's sounds play with the timeline in Real Time, with the
 speaker button, the messages and Python (§2, §3.1, §4, §5, §8.1). Nobody has checked sound against picture
 by eye and ear yet, on any system, so phase 1 isn't done (§8.2). Of phase 2, sound files can be dropped
-(§3.2) and the rulers show a waveform (§3.3). The rest of it and phases 3 to 5 aren't built. "Checked" below
-means read that day in this repository at `c1cb49d0` or in OpenUSD 26.11's source. "Measured" means a small
-test program ran it that day, on one Mac (§4); Windows and Linux aren't tried. Everything else is an
-assumption until it is. How it gets built, pull request by pull request, is in
+(§3.2), the rulers show a waveform and scrubbing is heard (§3.3). The rest of it and phases 3 to 5 aren't
+built. "Checked" below means read that day in this repository at `c1cb49d0` or in OpenUSD 26.11's source.
+"Measured" means a small test program ran it that day, on one Mac (§4); Windows and Linux aren't tried.
+Everything else is an assumption until it is. How it gets built, pull request by pull request, is in
 [AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md).
 
 ## 1. Decisions
@@ -94,7 +94,7 @@ Checked:
   |---|---|---|
   | On | Sound plays | Mutes |
   | Muted | The user muted it | Unmutes |
-  | Struck through | **Play Every Frame** is on: "Sound plays in Real Time only" | Switches to Play in Real Time |
+  | Struck through | **Play Every Frame** is on: "Playing has sound in Real Time only" | Switches to Play in Real Time |
 
   Every Frame is the default mode, so this is what someone sees first. A stage that seems to have no
   sound for no reason would be the first bug report.
@@ -134,12 +134,14 @@ changed: a song longer than the shot stays longer.
 - The ruler is 24 pixels high (checked), which is enough to see a beat but little to work with. The
   same waveform goes into the ruler of the Dope Sheet and the Curve Editor, which use the same widget.
 - **Scrubbing sounds:** each new frame plays its own length of sound, at least 50 ms, faded at both
-  ends. Next Frame and Previous Frame do the same. Off in the timeline's menu.
+  ends. Next Frame and Previous Frame do the same. **Sound While Scrubbing** in the timeline's menu
+  switches it off, as in Settings > Audio.
 
 ### 3.4 Settings
 
-Settings > Audio: **Volume**, **Mute**, **Show Waveform**, **Output device** (the system's by default), **Sound while scrubbing**, and
-**Delay** in milliseconds, for headphones and speakers that play later than they say. Bluetooth does.
+Settings > Audio: **Volume**, **Mute**, **Show Waveform**, **Sound While Scrubbing**, **Output device**
+(the system's by default), and **Delay** in milliseconds, for headphones and speakers that play later
+than they say. Bluetooth does.
 
 ## 4. The library
 
