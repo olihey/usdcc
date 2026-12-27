@@ -130,6 +130,35 @@ USDCC_TEST(playback_steps) {
     CHECK(steppedFrame(40.0, -1, range) == 4.0, "from outside the range: into it");
 }
 
+// Real Time's wait for the next frame (docs/in-progress/AUDIO_IMPLEMENTATION.md §3.3), against
+// what frameAfter() shows then.
+USDCC_TEST(playback_next_frame) {
+    CHECK(isNear(secondsToNextFrame(0.0, 24.0), 1.0 / 24.0), "from the start: a whole frame");
+    CHECK(isNear(secondsToNextFrame(1.0, 24.0), 1.0 / 24.0), "on an edge: a whole frame");
+    CHECK(isNear(secondsToNextFrame(1.0 - 0.001, 24.0), 0.001), "just before an edge: what is left");
+    CHECK(isNear(secondsToNextFrame(0.03, 24.0), 1.0 / 24.0 - 0.03), "inside a frame: the rest of it");
+    CHECK(isNear(secondsToNextFrame(-1.0, 24.0), 1.0 / 24.0), "before the start: as at the start");
+
+    const TimeRange range{1.0, 1e6};
+    for (const double rate : {23.976, 24.0, 25.0, 29.97, 30.0, 48.0, 60.0, 120.0}) {
+        bool inside = true;
+        bool stays = true;
+        bool moves = true;
+        for (int i = 0; i < 5000; ++i) {
+            // Edges of frames, where rounding goes either way, and times between them.
+            const double elapsed = i % 2 == 0 ? 0.5 * i / rate : i * 0.00137;
+            const double wait = secondsToNextFrame(elapsed, rate);
+            const double shown = frameAfter(1.0, elapsed, rate, range, true).time;
+            inside = inside && wait >= 0.0 && wait <= 1.0 / rate + 1e-9;
+            stays = stays && frameAfter(1.0, elapsed + wait - 1e-6, rate, range, true).time <= shown;
+            moves = moves && frameAfter(1.0, elapsed + wait + 1e-6, rate, range, true).time == shown + 1.0;
+        }
+        CHECK(inside, "at %g: from 0 to a frame", rate);
+        CHECK(stays, "at %g: before it, no later frame", rate);
+        CHECK(moves, "at %g: after it, the next one", rate);
+    }
+}
+
 USDCC_TEST(time_axis) {
     TimeAxis axis;
     axis.setRange({0.0, 100.0});

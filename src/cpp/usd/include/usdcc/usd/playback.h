@@ -33,6 +33,10 @@ PlaybackStep nextFrame(double time, const TimeRange& range, bool loops);
 PlaybackStep frameAfter(double startTime, double elapsedSeconds, double timeCodesPerSecond, const TimeRange& range,
                         bool loops);
 
+// Real Time: how long until frameAfter() gives the frame after the one it gives at
+// `elapsedSeconds`. On a frame's edge that is a whole frame.
+double secondsToNextFrame(double elapsedSeconds, double timeCodesPerSecond);
+
 // One frame on or back from `time` (`frames`: 1 or -1, or more), kept inside the range:
 // a time between two frames goes to the nearer one in that direction.
 double steppedFrame(double time, int frames, const TimeRange& range);

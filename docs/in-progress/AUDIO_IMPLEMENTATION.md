@@ -4,9 +4,10 @@ How [AUDIO.md](AUDIO.md) gets built: what reading the code added to it, then pha
 requests with their files, rules and tests, then phases 3 to 5 in outline. The design isn't repeated
 here; "the design's §n" is a section of that page.
 
-**Status:** written 2026-12-27. Nothing is built. "Checked" means read that day in this repository at
-`7beb3d76` or in OpenUSD 26.11. "Measured" means a small program ran it that day on one Apple silicon
-Mac. "Computed" means arithmetic, not a run. Everything else is an assumption until it's tried.
+**Status:** written 2026-12-27. PR 3 is built (§3.3), with its numbers measured in the app (§2.1).
+"Checked" means read that day in this repository at `7beb3d76` or in OpenUSD 26.11. "Measured" means a
+small program ran it that day on one Apple silicon Mac. "Computed" means arithmetic, not a run.
+Everything else is an assumption until it's tried.
 
 ## 1. The order
 
@@ -28,8 +29,6 @@ Mac. "Computed" means arithmetic, not a run. Everything else is an assumption un
   bar, 7 and 8 its menu, 8 and 10 `AudioPlayback`. 9 is apart from all of them.
 - **Each has an issue and a branch of its own** ([CLAUDE.md](../../CLAUDE.md)), the label `enhancement`, and
   leaves `master` usable: until PR 5 there is no button, but Settings > Audio can mute.
-- **The first one merged moves this page and AUDIO.md** to `in-progress`, with their rows in
-  [README.md](../README.md).
 
 ## 2. What reading the code added
 
@@ -227,11 +226,16 @@ invisible prim (it sounds, the design's §9); one sound in three instances.
 **Changed:** `playback_controller.h` and `.cpp`, `playback.h` and `.cpp`, `tests/stage_time_test.cpp`,
 `tests/timeline_test.cpp`, [ANIMATION.md](../done/ANIMATION.md) §4.7.
 
+**Built.**
+
 - **Ticks at the frames' edges, in Real Time** (§2.1): the timer fires once, and each tick sets it again for
-  `secondsToNextFrame()`, a new function in `playback.h`, rounded up to a millisecond. Every Frame stays as it
-  is.
-- **One place that starts the clock.** `m_clock.start()` is called in `play()`, `setMode()` and `advance()`
-  with Simulate on (checked). They become `restartClock()`.
+  `secondsToNextFrame()`, a function in `playback.h`, rounded up to a millisecond. Every Frame has the
+  repeating timer it had.
+- **Counted from the frame shown, not from the end of the tick.** When a tick takes longer than a frame, the
+  next one comes at once. Set for the next edge after it, Simulate with a solver slower than the frame rate
+  would wait up to a frame after each solve.
+- **One place that starts the clock,** `restartClock()`: at `play()`, `setMode()`, in `advance()` with Simulate on,
+  and when a clock is given while playing.
 - **A clock from outside:**
 
 ```cpp
@@ -239,17 +243,24 @@ invisible prim (it sounds, the design's §9); one sound in three instances.
 class TransportClock {
 public:
     virtual ~TransportClock() = default;
-    // Playback runs from the stage's time now: at play(), and when it starts counting anew.
-    virtual void started() = 0;
+    // Playback runs from the time code `time`: at play(), and when it starts counting anew.
+    virtual void started(double time) = 0;
     virtual void stopped() = 0;
-    // Seconds since started(). Nothing: go by the timer.
+    // Seconds since started(). 0 holds the first frame. Nothing: go by the timer.
     virtual std::optional<double> elapsed() = 0;
 };
 void PlaybackController::setClock(TransportClock* clock);
 ```
 
+- **`started()` is told the time.** With Simulate on, counting starts anew before the stage is moved to the
+  frame just solved, so `Stage::time()` would still be the one before.
+- **It is asked in Real Time only.** Changing to Every Frame while playing is a `stopped()`, changing back a
+  `started()`.
+- **Waiting for a device is a 0,** not nothing: with nothing, the timer runs (§3.4).
 - **Changing from one to the other never goes back.** The transport keeps the last time it used. When the
-  sound's clock ends, the timer goes on from there.
+  sound's clock ends, the timer goes on from there. When it comes back behind that, the frame is held
+  until it has caught up.
+- **A tick at least once a frame,** so a clock that jumps is followed within a frame.
 
 **Tests:** `secondsToNextFrame()` at each rate, on an edge and just before it; a made-up clock that runs, jumps,
 stops, and comes back behind: the frames follow, and never go back within a round.
@@ -274,8 +285,8 @@ stops, and comes back behind: the frames follow, and never go back within a roun
 **`AudioPlayback`,** which is the `TransportClock`:
 
 - **The time** is `(first sample of the last block) / 48000 + (now - when it was asked for) - delay`. The delay is
-  the device's buffer (period × periods, from miniaudio). Before the first block: nothing, and after 300 ms
-  the timer (§2.2).
+  the device's buffer (period × periods, from miniaudio). Before the first block: 0, and after 300 ms
+  nothing, so that the timer runs (§2.2).
 - **Which sounds:** `audioPrims()` when the current stage changes, then only what lies under the paths that
   `Stage::changed` names, 100 ms after the last edit, as the timeline does for keys.
 - **Decoding** with `core::runOnWorker()`, `ownThread` on, since a server can take its time. It opens the file
@@ -288,7 +299,7 @@ stops, and comes back behind: the frames follow, and never go back within a roun
 - **Settings > Audio:** `Audio/volume`, 0 to 100, and `Audio/muted`, both defined here.
 
 **Tests:** `Device` on miniaudio's null backend, which has a real thread and no hardware: a thousand changes of
-what plays, under ThreadSanitizer once by hand (CI has no such job, [STABILITY.md](../in-progress/STABILITY.md)).
+what plays, under ThreadSanitizer once by hand (CI has no such job, [STABILITY.md](STABILITY.md)).
 `AudioPlayback` with the made-up device: the frame follows it; the device comes late; it never comes; it stops;
 Every Frame, muted and a stage without sound never open it. `usdcc_app_smoke` must not open one either.
 

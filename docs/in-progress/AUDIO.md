@@ -4,11 +4,11 @@ Play the sound a stage has. OpenUSD describes it with `SpatialAudio` prims; usdc
 timeline: in time with the picture, from any frame, looped with the playback range, and later while
 scrubbing, from a place in the scene, and in a playblast.
 
-**Status:** planned 2026-12-27. Nothing is built. "Checked" below means read that day in this
-repository at `c1cb49d0` or in OpenUSD 26.11's source. "Measured" means a small test program ran it
-that day, on one Mac (§4); Windows and Linux aren't tried. Everything else is an assumption until it
-is. How it gets built, pull request by pull request, is in
-[AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md).
+**Status:** planned 2026-12-27. Built: the transport's part of the clock (§5.2). No sound is played
+yet. "Checked" below means read that day in this repository at `c1cb49d0` or in OpenUSD 26.11's
+source. "Measured" means a small test program ran it that day, on one Mac (§4); Windows and Linux
+aren't tried. Everything else is an assumption until it is. How it gets built, pull request by pull
+request, is in [AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md).
 
 ## 1. Decisions
 
@@ -232,8 +232,9 @@ elapsed = first sample of the last block / 48000 + time since that block was ask
 - **Play waits for the device,** 300 ms at most: opening it takes 20 to 110 ms (measured), and the start of
   the sound would be missing. The start frame is on screen meanwhile. After that the timer runs, and the
   sound joins in at the right place.
-- **Frames change when they are due.** Today's timer ticks beside the frames' edges, so a frame is up to one
-  frame late ([AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md) §2.1). With sound that would show.
+- **Frames change when they are due** (built, [AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md) §2.1): the
+  timer is set for each frame's edge. A steady timer ticks beside the edges and shows a frame up to a
+  frame late, which with sound would be seen.
 - **A slow scene** skips frames, as Real Time does now. The sound runs on.
 - **A stage without sound, a muted one, no device, or one pulled out while playing:** the
   `QElapsedTimer`, from the same point.

@@ -71,11 +71,9 @@ void PlaybackController::play() {
     // On the last frame, or anywhere outside the range: from the top.
     if (m_stage->time() >= frames.end || m_stage->time() < frames.start) m_stage->setTime(frames.start);
     if (m_simulates) startSimulation();
-    m_startTime = m_stage->time();
-    m_clock.start();
     m_playing = true;
-    const double rate = timeCodesPerSecond(m_stage->usdStage());
-    m_timer.start(std::max(1, static_cast<int>(std::lround(1000.0 / rate))));
+    restartClock(m_stage->time());
+    scheduleTick();
     Q_EMIT playingChanged(true);
 }
 
@@ -83,6 +81,7 @@ void PlaybackController::stop() {
     if (!m_playing) return;
     m_playing = false;
     m_timer.stop();
+    if (m_transportClock && m_mode == PlaybackMode::RealTime) m_transportClock->stopped();
     Q_EMIT playingChanged(false);
 }
 
@@ -94,7 +93,59 @@ void PlaybackController::togglePlaying() {
     }
 }
 
-void PlaybackController::tick() { advance(static_cast<double>(m_clock.nsecsElapsed()) / 1e9); }
+void PlaybackController::tick() {
+    if (m_mode == PlaybackMode::EveryFrame) {
+        advance(0.0);
+        return;
+    }
+    // A clock that is behind the other one holds the frame until it has caught up.
+    m_shownSeconds = std::max(m_shownSeconds, clockSeconds());
+    advance(m_shownSeconds);
+    if (m_playing && m_mode == PlaybackMode::RealTime) scheduleTick();
+}
+
+void PlaybackController::restartClock(double time) {
+    m_startTime = time;
+    m_shownSeconds = 0.0;
+    m_clockStart = 0.0;
+    m_clock.start();
+    if (m_transportClock && m_mode == PlaybackMode::RealTime) m_transportClock->started(time);
+}
+
+double PlaybackController::clockSeconds() {
+    if (m_transportClock) {
+        if (const std::optional<double> seconds = m_transportClock->elapsed()) {
+            m_clockStart = std::max(m_shownSeconds, *seconds);
+            m_clock.start();
+            return *seconds;
+        }
+    }
+    return m_clockStart + static_cast<double>(m_clock.nsecsElapsed()) / 1e9;
+}
+
+void PlaybackController::scheduleTick() {
+    const double rate = timeCodesPerSecond(m_stage->usdStage());
+    m_timer.setSingleShot(m_mode == PlaybackMode::RealTime);
+    if (m_mode == PlaybackMode::EveryFrame) {
+        m_timer.start(std::max(1, static_cast<int>(std::lround(1000.0 / rate))));
+        return;
+    }
+    // Counted from the frame shown, so that a tick that took longer than a frame is followed by
+    // the next one at once. At most a frame: a clock from outside can be behind, or jump.
+    const double due = m_shownSeconds + secondsToNextFrame(m_shownSeconds, rate);
+    const double wait = std::clamp(due - clockSeconds(), 0.0, 1.0 / rate);
+    m_timer.start(std::max(1, static_cast<int>(std::ceil(wait * 1000.0))));
+}
+
+void PlaybackController::setClock(TransportClock* clock) {
+    if (clock == m_transportClock) return;
+    const bool running = m_playing && m_mode == PlaybackMode::RealTime;
+    if (running && m_transportClock) m_transportClock->stopped();
+    m_transportClock = clock;
+    if (!running || !clock) return;
+    restartClock(m_stage->time());
+    scheduleTick();
+}
 
 void PlaybackController::advance(double elapsedSeconds) {
     if (!m_playing || !m_stage) return;
@@ -113,8 +164,7 @@ void PlaybackController::advance(double elapsedSeconds) {
             session.stepTo(next);
             if (next < step.time) {
                 step = {next, false};
-                m_startTime = next;
-                m_clock.start();
+                restartClock(next);
             }
         }
     }
@@ -177,10 +227,11 @@ void PlaybackController::setMode(PlaybackMode mode) {
     if (mode == m_mode) return;
     m_mode = mode;
     usdcc::ui::appSettings().setValue(kEveryFrameKey, mode == PlaybackMode::EveryFrame);
-    // Real Time counts from where it is now, not from where Every Frame began.
     if (m_playing && m_stage) {
-        m_startTime = m_stage->time();
-        m_clock.start();
+        if (m_transportClock && mode == PlaybackMode::EveryFrame) m_transportClock->stopped();
+        // Real Time counts from where it is now, not from where Every Frame began.
+        restartClock(m_stage->time());
+        scheduleTick();
     }
     Q_EMIT optionsChanged();
 }
