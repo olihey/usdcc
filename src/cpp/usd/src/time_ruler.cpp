@@ -120,6 +120,7 @@ const TimeAxis& TimeRuler::axis() const {
 void TimeRuler::changeEvent(QEvent* event) {
     QWidget::changeEvent(event);
     if (event->type() == QEvent::EnabledChange) update();
+    if (event->type() == QEvent::StyleChange || event->type() == QEvent::PaletteChange) refreshWaveform();
 }
 
 void TimeRuler::paintEvent(QPaintEvent*) {
@@ -143,6 +144,7 @@ void TimeRuler::paintEvent(QPaintEvent*) {
 
     const double bottom = r.bottom();
     p.setClipPath(shape);
+    drawWaveform(p);
     p.setPen(QPen(style::border(), 1.0));
     if (steps.minor < steps.major) {
         for (const double time : shown.ticks(steps.minor)) {
@@ -223,6 +225,47 @@ void TimeRuler::paintEvent(QPaintEvent*) {
     drawMark(m_time, style::accent(), usdcc::ui::theme::color(usdcc::ui::theme::Token::OnAccent));
     // And where a dragged file would go.
     if (m_dropTime) drawMark(*m_dropTime, style::textMuted(), style::inset());
+}
+
+void TimeRuler::setWaveform(Waveform waveform) {
+    m_waveform = std::move(waveform);
+    refreshWaveform();
+}
+
+void TimeRuler::refreshWaveform() {
+    m_waveformRange.reset();
+    update();
+}
+
+void TimeRuler::drawWaveform(QPainter& p) {
+    if (!m_waveform) return;
+    const TimeAxis& shown = axis();
+    // A column for each pixel of the screen.
+    const double ratio = devicePixelRatioF();
+    const QSize size(std::max(1, static_cast<int>(std::lround((shown.right() - shown.left()) * ratio))),
+                     std::max(1, static_cast<int>(std::lround(height() * ratio))));
+    // Painted once: the ruler is again for every frame that plays.
+    if (m_waveformRange != shown.range() || m_waveformPicture.size() != size) {
+        m_waveformRange = shown.range();
+        m_waveformPicture = QPixmap(size);
+        m_waveformPicture.fill(Qt::transparent);
+        QPainter columns(&m_waveformPicture);
+        // Dim, and not in the numbers' color: they are read across it.
+        QColor fill = style::accent();
+        fill.setAlpha(95);
+        const double middle = size.height() / 2.0;
+        const double reach = middle - 2.0 * ratio;
+        int x = 0;
+        for (const Swing& swing : m_waveform(shown.range(), size.width())) {
+            if (swing.low != 0.0f || swing.high != 0.0f) {
+                const int top = static_cast<int>(std::floor(middle - static_cast<double>(swing.high) * reach));
+                const int bottom = static_cast<int>(std::ceil(middle - static_cast<double>(swing.low) * reach));
+                columns.fillRect(x, top, 1, std::max(1, bottom - top), fill);
+            }
+            ++x;
+        }
+    }
+    p.drawPixmap(QRectF(shown.left(), 0.0, size.width() / ratio, size.height() / ratio), m_waveformPicture, QRectF(m_waveformPicture.rect()));
 }
 
 double TimeRuler::frameUnder(const QPointF& position) const {

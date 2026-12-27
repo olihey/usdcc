@@ -4,11 +4,11 @@ How [AUDIO.md](AUDIO.md) gets built: what reading the code added to it, then pha
 requests with their files, rules and tests, then phases 3 to 5 in outline. The design isn't repeated
 here; "the design's §n" is a section of that page.
 
-**Status:** written 2026-12-27. PRs 1 to 6 are built (§3.1 to §3.5, §4.1), the numbers of PRs 3 and 4 measured
-in the app (§2.1, §3.4). Phase 1 still needs its check by eye and ear on three systems (§3.5). PRs 7 to 10
-aren't built. "Checked" means read that day in this repository at `7beb3d76` or in OpenUSD 26.11. "Measured"
-means a small program ran it that day on one Apple silicon Mac. "Computed" means arithmetic, not a run.
-Everything else is an assumption until it's tried.
+**Status:** written 2026-12-27. PRs 1 to 7 are built (§3.1 to §3.5, §4.1, §4.2), the numbers of PRs 3 and 4
+measured in the app (§2.1, §3.4). Phase 1 still needs its check by eye and ear on three systems (§3.5). PRs 8
+to 10 aren't built. "Checked" means read that day in this repository at `7beb3d76` or in OpenUSD 26.11.
+"Measured" means a small program ran it that day on one Apple silicon Mac. "Computed" means arithmetic, not a
+run. Everything else is an assumption until it's tried.
 
 ## 1. The order
 
@@ -441,16 +441,23 @@ Built. **Changed:** `file_drop.h` and `.cpp`, `time_ruler.h` and `.cpp`, `timeli
 
 ### 4.2 PR 7: the waveform
 
-**New:** `usdcc/audio/peaks.h` and `.cpp`. **Changed:** `time_ruler.h` and `.cpp`, `timeline_bar.cpp`,
-`dope_sheet_view_panel.cpp`, `curve_editor_view_panel.cpp`.
+Built. **New:** `usdcc/audio/peaks.h` and `peaks.cpp`, `runs.h` (which part of a file sounds when, shared with `mix()`),
+`tests/audio_peaks_test.cpp`. **Changed:** `sound.h`, `decode.cpp`, `time_ruler.h` and `.cpp`, `audio_playback.h` and
+`.cpp`, `timeline_bar.cpp`, `dope_sheet_view_panel.cpp`, `curve_editor_view_panel.cpp`.
 
-- **Peaks per sound,** the lowest and highest of every 256 samples, made with the decoding on the worker: 1.5 KB
-  a second. The ruler draws one column per pixel from them.
-- **`TimeRuler` still knows no stage:** it gets a list of columns for the range it shows, and says when it needs
-  another. Drawn first, under the ticks.
-- **It needs the file decoded, in Every Frame too.** Showing it is what starts that, so Show Waveform is on, but
-  acts only once the timeline is visible.
-- **At 24 pixels** the numbers, keys and cache band are in the way. Look at it before building the menu entry.
+- **Peaks per sound,** the lowest and highest of every 256 frames, made with the decoding on the worker: 0.75 KB
+  a second. `outline()` gives a column for each pixel from them, and from the samples themselves when a column is
+  narrower than two peaks, so a click is where it is however close the ruler is zoomed.
+- **Several sounds** in one place show the widest of them. What they add up to can't be told from peaks.
+- **`TimeRuler` still knows no stage:** it asks a function for the columns when it is painted with another range or
+  width, or after `refreshWaveform()`. `showWaveformOn()` connects a ruler to `AudioPlayback`, whichever of the two
+  is made first. A panel that shows another stage than the transport's has none.
+- **It needs the file decoded, in Every Frame too.** The first painting of a ruler is what starts that. So a file that
+  can't be played is now told of in every mode.
+- **At 24 pixels** the beats are easy to see. In the numbers' own grey it blurred them; a dim accent doesn't.
+- **What it costs,** measured on one Mac: under 0.1 ms for the columns, for 30 minutes of sound too. Drawing them took
+  1.3 ms of each repaint, which playing does for every frame, so they are kept as a picture: 0.27 ms for the ruler,
+  0.26 without a waveform.
 
 ### 4.3 PR 8: scrubbing
 

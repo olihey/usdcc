@@ -17,14 +17,17 @@ set_target_properties(usdcc_miniaudio PROPERTIES
 add_library(usdcc_audio STATIC
     include/usdcc/audio/device.h
     include/usdcc/audio/mix.h
+    include/usdcc/audio/peaks.h
     include/usdcc/audio/sound.h
     src/decode.cpp
     src/device.cpp
     src/mix.cpp
+    src/peaks.cpp
     src/renderer.cpp
     src/renderer.h
     src/resample.cpp
     src/resample.h
+    src/runs.h
     $<TARGET_OBJECTS:usdcc_miniaudio>
 )
 target_include_directories(usdcc_audio PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")

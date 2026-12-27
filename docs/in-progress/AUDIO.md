@@ -7,10 +7,11 @@ scrubbing, from a place in the scene, and in a playblast.
 **Status:** planned 2026-12-27. Built: a stage's sounds play with the timeline in Real Time, with the
 speaker button, the messages and Python (§2, §3.1, §4, §5, §8.1). Nobody has checked sound against picture
 by eye and ear yet, on any system, so phase 1 isn't done (§8.2). Of phase 2, sound files can be dropped
-(§3.2). The rest of it and phases 3 to 5 aren't built. "Checked" below means read that day in this
-repository at `c1cb49d0` or in OpenUSD 26.11's source. "Measured" means a small test program ran it that
-day, on one Mac (§4); Windows and Linux aren't tried. Everything else is an assumption until it is. How it
-gets built, pull request by pull request, is in [AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md).
+(§3.2) and the rulers show a waveform (§3.3). The rest of it and phases 3 to 5 aren't built. "Checked" below
+means read that day in this repository at `c1cb49d0` or in OpenUSD 26.11's source. "Measured" means a small
+test program ran it that day, on one Mac (§4); Windows and Linux aren't tried. Everything else is an
+assumption until it is. How it gets built, pull request by pull request, is in
+[AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md).
 
 ## 1. Decisions
 
@@ -108,9 +109,8 @@ Checked:
   solver ([PHYSICS.md](../done/PHYSICS.md) §4.3), and the sound would stutter with it.
 - **A file that can't be played** is one line in the log and one toast per file, with the prim, the file
   and what to do: "/World/Music: song.m4a can't be played. M4A can't be decoded. Convert it to MP3, WAV or
-  FLAC." One that isn't there is named the same way. They come when the stage would be heard, so not in
-  Every Frame.
-  The other sounds play.
+  FLAC." One that isn't there is named the same way. They come once the file is
+  wanted, to be heard or for the waveform. The other sounds play.
 
 ### 3.2 Adding a sound (phase 2)
 
@@ -129,7 +129,8 @@ changed: a song longer than the shot stays longer.
 ### 3.3 Seeing it (phase 2)
 
 - **A waveform in the ruler,** behind the ticks: of the selected `SpatialAudio` prim, or of everything that
-  sounds when none is selected. It follows edits, and **Show Waveform** in the timeline's menu hides it.
+  sounds when none is selected. It follows edits, and **Show Waveform** in the timeline's menu hides it, as in
+  Settings > Audio.
 - The ruler is 24 pixels high (checked), which is enough to see a beat but little to work with. The
   same waveform goes into the ruler of the Dope Sheet and the Curve Editor, which use the same widget.
 - **Scrubbing sounds:** each new frame plays its own length of sound, at least 50 ms, faded at both
@@ -137,7 +138,7 @@ changed: a song longer than the shot stays longer.
 
 ### 3.4 Settings
 
-Settings > Audio: **Volume**, **Output device** (the system's by default), **Sound while scrubbing**, and
+Settings > Audio: **Volume**, **Mute**, **Show Waveform**, **Output device** (the system's by default), **Sound while scrubbing**, and
 **Delay** in milliseconds, for headphones and speakers that play later than they say. Bluetooth does.
 
 ## 4. The library

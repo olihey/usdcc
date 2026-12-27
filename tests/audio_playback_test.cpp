@@ -9,6 +9,7 @@
 #include "usdcc/usd/audio_playback.h"
 #include "usdcc/usd/playback_controller.h"
 #include "usdcc/usd/stage_manager.h"
+#include "usdcc/usd/time_ruler.h"
 #include "usdcc/usd/timeline_bar.h"
 #include "usdcc/usd/undo_manager.h"
 
@@ -19,6 +20,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QImage>
 #include <QMenu>
 #include <QTemporaryDir>
 #include <QTest>
@@ -346,4 +348,68 @@ USDCC_TEST(audio_speaker_button) {
 
     f.stage->usdStage()->RemovePrim(SdfPath("/Sound"));
     CHECK(QTest::qWaitFor([&]() { return button->isHidden(); }, 5000), "and it goes with the last sound");
+}
+
+// The sounds in a ruler (docs/in-progress/AUDIO.md §3.3): read once it is painted, in Every Frame
+// too, the selected ones alone, and following edits.
+USDCC_TEST(audio_waveform_in_a_ruler) {
+    const QTemporaryDir folder;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       folder.filePath(QStringLiteral("ui.ini")));
+    Fixture f(true, PlaybackMode::EveryFrame);
+    f.stage->setPlaybackRange({1.0, 101.0});
+    TimelineBar bar(&f.playback, std::make_shared<UndoManager>());
+    bar.setAudioPlayback(f.sounds.get());
+    QTest::qWait(150);
+    const auto loud = [&]() {
+        // One column for each frame.
+        std::vector<int> frames;
+        const std::vector<TimeRuler::Swing> swings = f.sounds->waveform({1.0, 101.0}, 100);
+        for (std::size_t i = 0; i < swings.size(); ++i) {
+            if (swings[i].high > 0.05f) frames.push_back(static_cast<int>(i) + 1);
+        }
+        return frames;
+    };
+    CHECK(!f.sounds->isLoading() && !f.sounds->canBeHeard(), "nothing is read for a ruler that isn't seen");
+    bar.resize(1000, 52);
+    bar.show();
+    const QImage before = bar.ruler()->grab().toImage();  // which paints it
+    CHECK(QTest::qWaitFor([&]() { return !loud().empty(); }, 10000), "painted, it is read");
+    QTest::qWait(50);
+    const QImage with = bar.ruler()->grab().toImage();
+    CHECK(with != before, "and drawn");
+    const std::vector<int> first = loud();
+    CHECK(f.speaker.made == 0, "without an output");
+
+    // An edit: from frame 11, not 0.
+    const UsdMediaSpatialAudio sound(f.stage->usdStage()->GetPrimAtPath(SdfPath("/Sound")));
+    sound.CreateStartTimeAttr().Set(SdfTimeCode(11.0));
+    CHECK(QTest::qWaitFor([&]() { return !loud().empty() && loud().front() == first.front() + 11; }, 5000), "it follows edits (%d, was %d)",
+          loud().empty() ? -1 : loud().front(), first.front());
+
+    // Another, much later: both, and the selected one.
+    f.add("/Late", "burst_48000.flac").CreateStartTimeAttr().Set(SdfTimeCode(71.0));
+    CHECK(QTest::qWaitFor([&]() { return loud().back() > 70; }, 10000) && loud().front() < 30, "with nothing selected: both");
+    f.stages.setSelectedPaths(f.stage, {SdfPath("/Late")});
+    CHECK(loud().front() > 70, "a selected sound: that one (%d)", loud().front());
+    f.stages.setSelectedPaths(f.stage, {SdfPath("/")});
+    CHECK(loud().front() < 30 && loud().back() > 70, "anything else selected: both");
+
+    // The menu, and another ruler.
+    QMenu menu;
+    bar.populateMenu(&menu);
+    auto* show = menu.findChild<QAction*>(QStringLiteral("timelineWaveform"));
+    CHECK(show && show->isChecked(), "Show Waveform, on");
+    show->trigger();
+    CHECK(!showsWaveform() && loud().empty(), "switches it off");
+    setShowsWaveform(true);
+    TimeRuler other;
+    other.resize(500, 24);
+    other.setRange({1.0, 101.0});
+    StageRefPtr shown = f.stage;
+    const auto connection = showWaveformOn(&other, [&shown]() { return shown; });
+    const QImage filled = other.grab().toImage();
+    shown = nullptr;
+    other.refreshWaveform();
+    CHECK(other.grab().toImage() != filled, "another ruler: only the transport's stage");
 }

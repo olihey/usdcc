@@ -129,6 +129,7 @@ private:
     usdcc::core::Signal<>::Connection m_physicsConnection;
     usdcc::core::Signal<StageRefPtr, std::vector<PXR_NS::SdfPath>>::Connection m_selectionConnection;
     usdcc::core::Signal<bool>::Connection m_autoKeyConnection;
+    usdcc::core::Signal<>::Connection m_waveformConnection;
     QTimer* m_keysTimer;  // the key marks again, a moment after edits stop
 
     properties::NumberField* m_frame;

@@ -2,12 +2,14 @@
 
 #include "usdcc/assets/no_wait.h"
 #include "usdcc/audio/device.h"
+#include "usdcc/audio/peaks.h"
 #include "usdcc/audio/sound.h"
 #include "usdcc/core/log.h"
 #include "usdcc/core/worker.h"
 #include "usdcc/usd/asset_answers.h"
 #include "usdcc/usd/physics_session.h"
 #include "usdcc/usd/playback.h"
+#include "usdcc/usd/stage_manager.h"
 
 #include <pxr/usd/ar/asset.h>
 #include <pxr/usd/ar/resolver.h>
@@ -31,6 +33,7 @@ namespace {
 constexpr auto kCategory = "usdcc.audio";
 constexpr auto kVolumeKey = "Audio/volume";
 constexpr auto kMutedKey = "Audio/muted";
+constexpr auto kWaveformKey = "Audio/waveform";
 
 // How long playing waits for the output to begin (docs/in-progress/AUDIO_IMPLEMENTATION.md §2.2),
 // and how long an output that asks for nothing is still taken for running.
@@ -45,7 +48,7 @@ double secondsBetween(steady_clock::time_point from, steady_clock::time_point to
     return std::chrono::duration<double>(to - from).count();
 }
 
-// The settings, with Audio/volume and Audio/muted defined.
+// The settings, with those of Settings > Audio defined.
 usdcc::core::Settings& audioSettings() {
     static const bool defined = [] {
         auto& settings = usdcc::core::Settings::instance();
@@ -68,6 +71,15 @@ usdcc::core::Settings& audioSettings() {
             .description = "Play without a stage's sounds. The audio output is left alone then.",
             .type = usdcc::core::SettingType::Bool,
             .defaultValue = false,
+        });
+        settings.define({
+            .key = kWaveformKey,
+            .category = "Audio",
+            .group = "Timeline",
+            .label = "Show Waveform",
+            .description = "Draw a stage's sounds in the rulers of the timeline, the Dope Sheet and the Curve Editor.",
+            .type = usdcc::core::SettingType::Bool,
+            .defaultValue = true,
         });
         return true;
     }();
@@ -101,6 +113,30 @@ bool setAudioVolume(int percent) { return audioSettings().setValue(kVolumeKey, p
 bool isAudioMuted() { return audioSettings().get<bool>(kMutedKey); }
 bool setAudioMuted(bool muted) { return audioSettings().setValue(kMutedKey, muted); }
 
+bool showsWaveform() { return audioSettings().get<bool>(kWaveformKey, true); }
+bool setShowsWaveform(bool shows) { return audioSettings().setValue(kWaveformKey, shows); }
+
+namespace {
+// The app's one, which the panels' rulers ask. They can be made before it.
+QPointer<AudioPlayback>& shownPlayback() {
+    static QPointer<AudioPlayback> playback;
+    return playback;
+}
+usdcc::core::Signal<>& waveformChanged() {
+    static usdcc::core::Signal<> changed;
+    return changed;
+}
+}  // namespace
+
+usdcc::core::Signal<>::Connection showWaveformOn(TimeRuler* ruler, std::function<StageRefPtr()> stage) {
+    ruler->setWaveform([shown = std::move(stage)](const TimeRange& range, int columns) {
+        AudioPlayback* playback = shownPlayback();
+        const bool has = playback && playback->stage() && playback->stage() == shown();
+        return has ? playback->waveform(range, columns) : std::vector<TimeRuler::Swing>();
+    });
+    return waveformChanged().connect([ruler]() { ruler->refreshWaveform(); });
+}
+
 AudioPlayback::AudioPlayback(PlaybackController* playback, QObject* parent)
     : AudioPlayback(playback, [] { return audio::makeDevice(); }, parent) {}
 
@@ -125,10 +161,17 @@ AudioPlayback::AudioPlayback(PlaybackController* playback, MakeDevice makeDevice
         m_changesTimer.start();
     });
     m_settingsConnection = audioSettings().changed.connect([this](const std::string& key) {
+        if (key == kWaveformKey) waveformChanged()();
         if (key != kVolumeKey && key != kMutedKey) return;
         update();
         Q_EMIT changed();
     });
+    if (StageManager* stages = playback->stageManager()) {
+        m_selectionConnection = stages->selectionChanged.connect([this](const StageRefPtr& stage, const std::vector<SdfPath>&) {
+            if (stage == m_stage && !m_sources.empty()) readSelection();
+        });
+    }
+    shownPlayback() = this;
     setStage(playback->stage());
     playback->setClock(this);
 }
@@ -149,6 +192,7 @@ void AudioPlayback::setStage(const StageRefPtr& stage) {
     m_tracksStale = true;
     m_stage = stage;
     if (!stage) {
+        waveformChanged()();
         Q_EMIT changed();
         return;
     }
@@ -161,7 +205,9 @@ void AudioPlayback::setStage(const StageRefPtr& stage) {
         if (m_heard) hand();
     });
     for (const SdfPath& path : audioPrims(stage->usdStage())) m_sources.try_emplace(path);
+    readSelection();
     update();
+    waveformChanged()();
     Q_EMIT changed();
 }
 
@@ -203,7 +249,20 @@ void AudioPlayback::readChanges() {
         }
         m_tracksStale = true;
     }
+    if (!edited.empty()) readSelection();
     if (stageHasSound() != hadSound) Q_EMIT changed();
+}
+
+void AudioPlayback::readSelection() {
+    std::set<SdfPath> selected;
+    if (StageManager* stages = m_playback ? m_playback->stageManager() : nullptr) {
+        for (const SdfPath& path : stages->selectedPaths(m_stage)) {
+            if (m_sources.contains(path)) selected.insert(path);
+        }
+    }
+    if (selected == m_selected) return;
+    m_selected = std::move(selected);
+    waveformChanged()();
 }
 
 void AudioPlayback::readTracks() {
@@ -228,6 +287,7 @@ void AudioPlayback::readTracks() {
     for (const std::string& file : named) m_files.try_emplace(file);
     tellOfFailures();
     readFiles();
+    waveformChanged()();
 }
 
 void AudioPlayback::readFiles() {
@@ -250,6 +310,7 @@ void AudioPlayback::readFiles() {
                     done.failed = !done.sound;
                     if (read && done.failed) done.problem = read->problem;
                     tellOfFailures();
+                    waveformChanged()();
                 }
                 readFiles();
                 update();
@@ -297,7 +358,7 @@ bool AudioPlayback::canBeHeard() const { return wantsSound() && (m_tracksStale ?
 
 void AudioPlayback::update() {
     const bool wanted = wantsSound();
-    if (wanted && m_tracksStale) readTracks();
+    if (wantsFiles() && m_tracksStale) readTracks();
     if (!m_playing) return;
     if (!wanted || !hasSound() || waitsForSolver(m_stage->time())) {
         if (m_heard) silence();
@@ -382,10 +443,10 @@ void AudioPlayback::openDevice() {
     m_device->open();
 }
 
-void AudioPlayback::hand() {
-    auto playing = std::make_unique<audio::Playing>();
+std::vector<audio::Track> AudioPlayback::readyTracks(const std::set<SdfPath>& only) const {
+    std::vector<audio::Track> tracks;
     for (const auto& [path, source] : m_sources) {
-        if (!source.track) continue;
+        if (!source.track || (!only.empty() && !only.contains(path))) continue;
         const auto file = m_files.find(source.track->file);
         if (file == m_files.end() || !file->second.sound) continue;
         audio::Track track;
@@ -397,8 +458,27 @@ void AudioPlayback::hand() {
         track.mono = source.track->spatial;
         track.gain.assign(source.track->gain.begin(), source.track->gain.end());
         track.gainStart = source.gainStart;
-        playing->tracks.push_back(std::move(track));
+        tracks.push_back(std::move(track));
     }
+    return tracks;
+}
+
+std::vector<TimeRuler::Swing> AudioPlayback::waveform(const TimeRange& range, int columns) {
+    if (!showsWaveform() || m_sources.empty()) return {};
+    m_seen = true;
+    // Not from inside a ruler's painting.
+    if (m_tracksStale && !m_changesTimer.isActive()) m_changesTimer.start();
+    std::vector<TimeRuler::Swing> swings;
+    for (const audio::Swing& swing :
+         audio::outline(readyTracks(m_selected), timeCodesPerSecond(m_stage->usdStage()), range.start, range.end, columns)) {
+        swings.push_back({swing.low, swing.high});
+    }
+    return swings;
+}
+
+void AudioPlayback::hand() {
+    auto playing = std::make_unique<audio::Playing>();
+    playing->tracks = readyTracks();
     const TimeRange frames = playbackFrames(m_stage->playbackRange());
     playing->timeline = {.startTime = m_startTime,
                          .timeCodesPerSecond = timeCodesPerSecond(m_stage->usdStage()),

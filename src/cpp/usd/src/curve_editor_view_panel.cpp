@@ -2,6 +2,7 @@
 
 #include "usdcc/core/qt_text.h"
 #include "usdcc/ui/scaled_metrics.h"
+#include "usdcc/usd/audio_playback.h"
 #include "usdcc/usd/properties/property_style.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/time_ruler.h"
@@ -561,6 +562,7 @@ CurveEditorViewPanel::CurveEditorViewPanel(StageManager* stageManager, StageRefP
     layout->addWidget(splitter, 1);
     setContentWidget(container);
 
+    m_waveformConnection = showWaveformOn(m_ruler, [this]() { return currentStage(); });
     connect(m_ruler, &TimeRuler::timeScrubbed, this, [this](double time) {
         if (const StageRefPtr current = currentStage()) current->setTime(time);
     });
@@ -664,6 +666,7 @@ void CurveEditorViewPanel::showTreeMenu(const QPoint& position) {
 }
 
 void CurveEditorViewPanel::onStageChanged(const StageRefPtr& stage) {
+    m_ruler->refreshWaveform();
     m_changedConnection = {};
     m_timeConnection = {};
     m_picked.clear();

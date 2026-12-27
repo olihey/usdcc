@@ -207,6 +207,7 @@ private:
     usdcc::core::Signal<StageRefPtr, std::vector<PXR_NS::SdfPath>>::Connection m_selectionConnection;
     usdcc::core::Signal<const StageChanges&>::Connection m_changedConnection;
     usdcc::core::Signal<double>::Connection m_timeConnection;
+    usdcc::core::Signal<>::Connection m_waveformConnection;
     usdcc::core::Signal<>::Connection m_rangeConnection;
 };
 
