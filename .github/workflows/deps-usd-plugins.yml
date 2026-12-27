@@ -24,6 +24,7 @@ on:
       - tools/_macho.py
       - tools/ci/usd_plugin_asset.py
       - tools/ci/check_usd_plugin.py
+      - tools/ci/missing_packs.py
       - test_data/moonray/**
       - test_data/cycles/**
       - test_data/prismrt/**
@@ -453,3 +454,19 @@ jobs:
       - name: Publish
         if: steps.published.outputs.found != 'true' && steps.asset.outputs.publish == 'true' && github.ref == 'refs/heads/master'
         run: gh release upload '${{ steps.asset.outputs.tag }}' "$RUNNER_TEMP/${{ steps.asset.outputs.zip }}" --clobber
+
+  # Fails while a pack that a release needs isn't attached (tools/ci/missing_packs.py): one of
+  # the jobs above failed, or a pack built outside this repository (Arnold, RenderMan) has a
+  # new name and has to be built and copied by hand (docs/in-progress/ARNOLD_CI.md §7). Once
+  # it is, run this job again. Only on master, as only its packs are published.
+  release-packs:
+    needs: [packs, windows, linux, macos]
+    if: ${{ !cancelled() && needs.packs.result == 'success' && github.ref == 'refs/heads/master' && !inputs.pack }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that a release would find every pack
+        run: python3 tools/ci/missing_packs.py --github

@@ -239,8 +239,12 @@ header, not the SDK's `EULA.txt`.
    1. run `arnold.yml` here with the `olihey/usdcc` ref (`master`, once the change is merged);
    2. copy the three zips to the public release, by hand for now:
       `gh release download <tag> --repo olihey/usdcc-arnold --pattern '<the three names>'`, then
-      `gh release upload <tag> <the zips> --repo olihey/usdcc`. `release.yml` fails at its start
-      until they are there, and names the zip it misses.
+      `gh release upload <tag> <the zips> --repo olihey/usdcc`.
+
+   Until they are there, the `release-packs` job of `deps-usd-plugins.yml` fails on `master`,
+   from the merge that renamed the packs on, and `release.yml` fails at its start. Both name
+   every zip that is missing (`tools/ci/missing_packs.py`, which also runs by hand). Once they
+   are copied, run the failed job again.
 
    Still to do: the workflow's own last step doing 2 (a token that may only write releases of
    `olihey/usdcc`). Or, with Autodesk's CI download, the build moves into

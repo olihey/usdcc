@@ -11,6 +11,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "ci"))
@@ -18,7 +19,9 @@ import check_pack_install
 import deploy
 import fetch_usd
 import make_test_pack
+import missing_packs
 import pack_index
+import usd_asset
 import usd_plugin_asset
 
 
@@ -323,6 +326,50 @@ class LocalPackTests(unittest.TestCase):
 
     def test_the_install_check_runs_inside_usdcc(self):
         compile("RESULT = 'r'\nPACKS = {}\n" + check_pack_install.CHECK, "check.py", "exec")
+
+
+class MissingPackTests(unittest.TestCase):
+    """What a release needs on every platform, named from any machine (tools/ci/missing_packs.py)."""
+
+    def zips(self):
+        return {asset["zip"] for platform in usd_plugin_asset.CI_PLATFORMS
+                for asset in missing_packs.required_packs(platform)}
+
+    def test_this_platforms_packs_are_those_a_release_fetches(self):
+        platform = usd_plugin_asset.ASSET_PLATFORM
+        if platform not in usd_plugin_asset.CI_PLATFORMS:
+            self.skipTest(f"no release is made for {platform}")
+        self.assertEqual([asset["zip"] for asset in missing_packs.required_packs(platform)],
+                         [usd_plugin_asset.describe(pack)["zip"] for pack in fetch_usd.standard_packs(optional=True)])
+
+    def test_naming_another_platforms_packs_leaves_this_machines_as_they_were(self):
+        before = usd_plugin_asset.ASSET_PLATFORM, usd_asset.PLATFORM
+        for platform in usd_plugin_asset.CI_PLATFORMS:
+            for asset in missing_packs.required_packs(platform):
+                self.assertTrue(asset["name"].endswith(f"-{platform}-py313"), asset["name"])
+        with self.assertRaises(ValueError), missing_packs.naming_for("win64"):
+            raise ValueError
+        self.assertEqual((usd_plugin_asset.ASSET_PLATFORM, usd_asset.PLATFORM), before)
+
+    def test_a_local_pack_is_needed_where_its_pin_publishes_it(self):
+        needed = {(asset["pack"], platform) for platform in usd_plugin_asset.CI_PLATFORMS
+                  for asset in missing_packs.required_packs(platform)}
+        self.assertEqual({platform for pack, platform in needed if pack == "arnold"},
+                         {"win64", "linux-x64", "macos-arm64"})
+        self.assertEqual({platform for pack, platform in needed if pack == "prman"}, {"macos-arm64"})
+
+    def test_it_names_every_missing_pack_and_fails(self):
+        arnold = {name for name in self.zips() if name.startswith("usdplugin-arnold-")}
+        self.assertEqual(len(arnold), 3)
+        for published, missing in ((self.zips(), set()), (self.zips() - arnold, arnold)):
+            printed = io.StringIO()
+            with mock.patch.object(missing_packs, "published_names", return_value=published), \
+                    contextlib.redirect_stdout(printed):
+                self.assertEqual(missing_packs.main(["--github"]), 1 if missing else 0)
+            errors = [line for line in printed.getvalue().splitlines() if line.startswith("::error")]
+            self.assertEqual(len(errors), len(missing))
+            for name in missing:
+                self.assertTrue(any(name in line and "ARNOLD_CI.md" in line for line in errors), name)
 
 
 if __name__ == "__main__":
