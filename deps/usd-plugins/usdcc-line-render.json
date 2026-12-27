@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/olihey/usdcc-line-render",
-  "commit": "8fcf1087331c3b0c5ca890649b735e0bdae108f8",
+  "commit": "ac18954a59fcd840900f704b3bb7a59d71231d1a",
   "version": "26.12.1",
   "cmake": ["-DULR_PXR_ROOT={usd}", "-DBUILD_TESTING=OFF"],
   "platforms": ["macos-arm64", "win64", "win-arm64", "linux-x64", "linux-arm64"],
