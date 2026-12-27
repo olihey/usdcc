@@ -1,0 +1,318 @@
+# Viewport Layers (plan)
+
+Two or more Hydra render delegates in one viewport, drawn over each other: Storm's wireframe over
+Cycles, say, or a delegate of a studio's own that draws lines, annotations or simulation data over
+whatever renderer the artist works with. Today a viewport has one renderer. This plan keeps it as the
+**base** and adds a list of **layers** on top, each with a delegate, settings and a way to blend of its
+own.
+
+**Status:** planned 2026-12-26. Nothing is built. Phase 0's spike ran the same day on macOS with seven
+renderers (§9.1): the approach works, and it settled what a layer does with a dome light (§4). Windows and
+Linux are still to run. "Checked" means read in this repository, in HVT's
+source or in OpenUSD's (26.11) that day; "spike" means `tools/hvt_spike` ran it
+([HYDRA_VIEWPORT_TOOLBOX.md](../in-progress/HYDRA_VIEWPORT_TOOLBOX.md) §6). Everything else is an assumption
+until it has been tried.
+
+## 1. Decisions
+
+- **A base and layers on top.** The base is the viewport's renderer as it is now, and stays what
+  picking, the gizmos and the Renderer menu are about. It is always at the bottom. A viewport without
+  layers draws exactly as today.
+- **Each layer draws into a framebuffer of its own,** and usdcc blends it over the base (§3). Delegates
+  never draw into each other's buffers.
+- **Any delegate can be a layer,** also one from a plugin or a pack, and also the base's own. None is
+  special to the code.
+- **A layer's scene is the same stage.** What is in it is chosen with a RenderPass prim (§4).
+- **Nothing is made up for a renderer.** One that fills its background covers what is under it. This is
+  [RENDER_PASSES.md](../in-progress/RENDER_PASSES.md) §2's rule.
+- **Viewports only.** Final renders have one renderer, as now (§8).
+
+## 2. What there is
+
+| Piece | State |
+|---|---|
+| **One engine per viewport** | `HydraViewportWindow::m_engine`, a `ViewportHydra` (`viewport_hydra.h`): one render index, one delegate, one frame pass |
+| **Two delegates in one frame** | Spike: Storm's wireframe over Embree, on macOS, Windows and Linux. HVT copies the first pass's color and depth into the second's buffers |
+| **A second engine over any renderer** | Built: the selection overlay's Storm draws a mask into its own framebuffer, blended by our shaders ([VIEWPORT_SELECTION.md](../done/VIEWPORT_SELECTION.md) §3). Fixed to Storm and to the selection |
+| **Two renders into one framebuffer** | Built: Hidden Line draws twice with the same engine ([VIEWPORT_DISPLAY.md](../done/VIEWPORT_DISPLAY.md)) |
+| **How a frame reaches our framebuffer** | Checked: OpenUSD's present (`hgiInterop`) blends color by premultiplied alpha and tests depth with less-or-equal, on OpenGL and on Metal |
+| **Render indices side by side** | Built: several viewports, each with a delegate, on one Hgi. Storm ones showing the same scene share an index (`SharedScene`) |
+
+So a second `ViewportHydra` in one viewport needs no change to HVT or OpenUSD. What is new is the
+blending, and everything around it that assumes one renderer.
+
+## 3. Putting the pictures together
+
+```
+renderNow()
+  base:        render()                       -> the viewport's framebuffer (color + depth)
+  each layer:  cleared to transparent, far    -> the layer's framebuffer    (color + depth)
+               render()
+  each layer, bottom to top:
+               full-screen pass               -> blended onto the viewport's framebuffer
+  grid, light and camera gizmos, selection overlay, overlays, tool gizmo, HUD: as now
+```
+
+**Each layer has a blend:**
+
+| Blend | Drawn where | Depth left for the grid and gizmos |
+|---|---|---|
+| **Over** (the default) | Wherever the layer has alpha, whatever is in front | The base's |
+| **Depth Tested** | Where it has alpha and is not behind what is already there | The nearer of the two |
+
+- **Opacity** multiplies the layer's picture, 0 to 100 %.
+- **Why Over is the default:** depth isn't dependable across renderers. Arnold and Cycles write a distance
+  where Hydra's depth belongs (§9.1), so Depth Tested can't work with either, as the base or as the layer.
+  Between the others, lines on a surface come out dotted where the depths nearly tie. Depth Tested needs a
+  small tolerance, as the selection overlay's 0.3 % of the distance.
+- **A layer that hides its own back side** needs no depth from the base: Storm in Hidden Line mode, or a
+  line delegate that works out what is visible.
+- **Color:** each picture goes through the viewport's view transform in its own frame pass, then they are
+  blended as shown colors. That is how the base meets the background today. Blending before the view
+  transform would be right for light added to light, but needs every delegate's linear buffer in one
+  place. Not planned.
+- **Sizes:** a layer's framebuffer has the base's size (render scale) at first. As it's scaled when
+  blended, a layer can later have a scale of its own: a path tracer at 50 % under sharp lines.
+
+**Alternatives set aside:**
+
+- **HVT's chained passes** (`GetRenderBufferBindingsForNextPass()`), as in the spike. The next delegate
+  starts from the first one's color and depth, which suits Storm, as it draws into what's there. Embree
+  writes every pixel, the clear color where a ray hits nothing (checked), and other ray tracers probably
+  do too, so what's below would be lost. (With a framebuffer of its own and a transparent clear color, the
+  same habit gives a layer the right alpha.) It also can't blend with an opacity, or choose
+  the depth test without Autodesk's OpenUSD fork (Toolbox §8 item 10).
+- **Presenting every pass straight into the viewport's framebuffer.** OpenUSD's own blending is then the
+  composite, with nothing to write. But the depth test can't be turned off, there is no opacity, and all
+  layers have to be drawn again for each frame. Good enough for phase 0.
+- **One render index with two delegates.** Hydra has no such thing: an index has one delegate.
+
+## 4. What a layer is
+
+```cpp
+struct ViewportLayer {
+    std::string id;                  // stable, for sessions and Python
+    std::string name;                // shown; the renderer's name if empty
+    bool enabled = true;
+    PXR_NS::TfToken renderer;
+    RendererSettingValues settings;  // only what differs from the defaults, as a viewport's
+    ShadingMode shading;             // Storm only, as the viewport's
+    PXR_NS::SdfPath renderPass;      // empty: the full scene
+    LayerBlend blend = LayerBlend::Over;
+    double opacity = 1.0;
+};
+```
+
+**The viewport's, for the base and every layer:** the stage, the time, the camera and its lens, the size,
+the view transform, and the display options that say what is there (purposes, complexity, culling, scene
+lights and materials). Different geometry in two layers would look like a bug.
+
+**The layer's own:** the renderer, its settings, the shading mode, the pass, the blend.
+
+**Which prims it draws** is a RenderPass prim. `SceneOptions` already has one per scene, and OpenUSD applies
+its `prune` for every Hydra renderer, so "only the characters, in this renderer" needs no filter of
+ours. The base has the viewport's pass as now. What a renderer doesn't support of a pass is as in
+[RENDER_PASSES.md](../in-progress/RENDER_PASSES.md) §3.2.
+
+**A layer never shows its dome light behind the scene** (decided by phase 0, §9.1). The dome still lights the
+layer's objects; its map would cover the base. It is the setting the viewport's Show Dome Light Textures
+has, `domeLightCameraVisibility`, always off for a layer, on the delegate and in the scene index. The base
+keeps the viewport's choice.
+
+- **Storm, PrismRT and usdcc Render** follow it. Embree and MoonRay never show the dome.
+- **Cycles and Arnold ignore it,** and cover the base as soon as the stage has a dome light. If it is
+  fixed, then in their packs and not in the blend, maybe later (§9.2):
+  - **Cycles:** `HdCyclesSession` makes the background opaque whenever there is a dome light
+    (`set_transparent(false)`, read in its source). A few lines in our patch of the pack
+    (`cycles-usdcc.patch`) would make that follow the setting.
+  - **Arnold:** the dome's own `primvars:arnold:camera = 0` works (run). It is on the stage's light, so it
+    also hides the dome from an Arnold base. The delegate should take Hydra's setting: a patch of the pack, or
+    a request to arnold-usd.
+- **Until then** they cover the base in a stage with a dome light, and are right in one without. Nothing in
+  the menu says so, by §1's rule.
+- **Not done: taking the background out by depth or prim id.** It would work for all of them, but it cuts
+  antialiased edges, hair and glass hard, and hides what the renderer meant to draw.
+
+**Not for layers:** Color By, ambient occlusion, FXAA, the AOV picker and HVT's outline stay the base's.
+
+## 5. What changes in the viewport
+
+| Now | With layers |
+|---|---|
+| `renderNow()` draws `m_engine` | A `ViewportLayers` class owns a `ViewportHydra`, a framebuffer and the state for each layer, and draws and blends them after the base. The window calls it once |
+| `render()` presents into the bound framebuffer | The same: the layer's is bound |
+| The clear color is opaque for renderers other than Storm | Transparent for a layer |
+| `isConverged()` asks for another frame | Until the base and every layer have converged |
+| Pausing, and stopping while off screen (`updateRendererActivity()`) | Every engine, each paused or stopped as it can |
+| A stage change (`releaseStage()`), a new stage | Every engine lets go of the old stage |
+| An exception from Hydra (`recoverFromEngineError()`) | A layer's switches that layer off, with a toast naming it; the base goes on |
+| Solid selection, and HVT's outline, in the base's pass | A layer can cover them. With layers on, Outline is `SelectionOverlay`'s, drawn after them. Solid stays as it is |
+| The HUD's progress | The base's, then each layer that hasn't converged, by name |
+
+- **Drawing only what changed.** While a path tracer refines, the rest needn't be drawn again: a layer's
+  framebuffer is kept until something it shows changes, by the same kind of key the selection overlay
+  uses (stage, camera, time, size, options). The base's picture then needs a copy of its own, as the blend
+  draws over it. Phase 3; until then every engine draws every frame.
+- **Picking asks the base,** in the frame it drew. If it hits nothing, the layers, from the top. All
+  show the same stage, so any answer is a stage path. A layer's pass can hold prims the base's doesn't:
+  this is how they're picked.
+- **Pictures of the viewport** (`grabFrame()`, Viewport Broadcast) read the viewport's framebuffer, so the
+  layers are in them.
+- **The Material Editor's preview** has no layers.
+
+## 6. Using it
+
+- **Renderer menu > Layers:** the layers top to bottom, each with a check mark, then **Add Layer** with the
+  renderers, and **Edit Layers...**. Edit Layers is a small dialog: the list, which can be reordered, and the
+  picked layer's name, renderer, blend, opacity, shading mode, pass, and Renderer Settings.
+- **The HUD** names the layers that are on beside the renderer, so a strange picture isn't a mystery.
+- **Sessions and Duplicate** keep them, as `"layers"` in the viewport's state. A session with a renderer
+  that isn't installed keeps the layer, switched off.
+- **Python,** on `usdcc.app.Viewport`: `layers()`, `add_layer(renderer, name="", blend="over")` and
+  `remove_layer(id)`; a layer's properties and settings read and written as the viewport's are.
+- **A plugin that brings a delegate** gets a layer from the menu with nothing more to register, as Hydra
+  lists its renderer. `Host` gets nothing new at first.
+
+**A delegate made to be a layer** has to:
+
+- write `color` with alpha, premultiplied, 0 where it draws nothing, and take the clear color it's given;
+- write `depth` as Hydra defines it (0 near, 1 far) to be used with Depth Tested;
+- say when it has converged, or the viewport draws for ever.
+
+## 7. Limits
+
+- **A scene per delegate.** Each render index syncs the stage again. The selection overlay did that before
+  its filter: on a stage with 8 GB on the GPU, the second Storm took 14 GB more and stalled for 3.3 to
+  4.3 s ([VIEWPORT_SELECTION.md](../done/VIEWPORT_SELECTION.md) §3). Edits and playback cost once
+  per layer too. A pass that prunes is the way to a small layer.
+- **Storm on Storm can share:** `SharedScene` gives two viewports one index, and would do the same for a
+  layer with the same scene options.
+- **Renderers compete** for the GPU and the CPU, so two path tracers each refine more slowly.
+- **No light between layers:** no shadows, reflections or refractions of one in another.
+- **Lens effects differ.** A pinhole renderer's lines don't blur with the base's depth of field, and a
+  displacement only the base knows moves its surface away from them.
+- **One RenderMan per process** (`exclusive_renderers.h`). A second RenderMan layer is refused, as a second
+  viewport is; the message says a layer has it.
+- **RTX Render and V-Ray Render** don't go through Hydra here, so they can't be layers.
+
+## 8. Not planned
+
+- **Final renders with layers.** Compositing files is what AOVs and render passes are for. A delegate that
+  draws lines can already be a job of its own.
+- **Mattes between layers**, masks, and other blend modes (add, multiply). A new `LayerBlend` value each, if
+  someone needs one.
+- **A line renderer.** It was the question that led here ("a line delegate over any other delegate").
+  Storm's Hidden Line as a layer covers the simplest case; a real one would have its own plan and
+  follow §6.
+
+## 9. Phases
+
+| Phase | What | Done when |
+|---|---|---|
+| **0. Spike** | **Run on macOS (2026-12-26, §9.1).** In `tools/hvt_spike`, section `layers`: a second engine that isn't Storm on top, each of the packs in turn. A framebuffer each, and the blend pass | Known for each renderer: is its background transparent, is its depth right. The picture under a transparent layer is unchanged, byte for byte. Two engines in one GL context survive switches, resizes and being freed in any order, on all three platforms |
+| **1. One layer** | `ViewportLayers` with Over, opacity and the state of §5's table; the menu's Add Layer and check marks; sessions | Storm's Hidden Line over Cycles, and Embree over Storm, stay right through a camera move, an edit, a resize, a stage change, a pause and a renderer switch, also on Windows and Linux with a shared arena. How long `render()` blocks and how playback runs are measured in the app and written here. A viewport without layers is byte-identical to before (`tools/hvt_frames`) |
+| **2. Several, and editing them** | The Edit Layers dialog, order, Depth Tested, a pass per layer, picking through layers, the HUD, Python | Three layers with a pass each; a prim only a layer shows can be picked; the Python tests pass |
+| **3. Only what changed** | Pictures kept between frames, sharing an index on Storm, a render scale per layer | A converged Storm layer isn't drawn while the base refines. The frame times with and without layers are written here |
+
+**Tests:** the window's tests run offscreen, without GL, so they cover the list, sessions, Python and what
+is asked of an engine, with a stand-in `ViewportHydra`. Pictures are compared on screen, with a script beside
+`tools/hvt_frames/outline_check.py`.
+
+### 9.1 Phase 0's results
+
+Run on 2026-12-26 on macOS (Apple M5 Pro, OpenUSD 26.11, the packs of 26.12.10) with
+`hvt_spike <folder> layers 1 <plugin id>`. A cube and a sphere in the renderer under test, 512×512, in a
+framebuffer of their own cleared to transparent, blended by Over onto Storm's picture of a slab. The dome
+light has an HDR map.
+
+**The background around the objects:**
+
+| Renderer | No light, or a distant light | Dome light | Dome light, hidden by Hydra's setting |
+|---|---|---|---|
+| Storm | Transparent | Opaque | Transparent |
+| Embree | Transparent | Transparent | Transparent |
+| MoonRay | Transparent | Transparent | Transparent |
+| PrismRT | Transparent | Opaque | Transparent |
+| usdcc Render | Transparent | **The dome's color with alpha 0:** added to the base | Transparent |
+| Cycles | Transparent | Opaque | **Opaque** |
+| Arnold | Transparent | Opaque | **Opaque;** transparent with `primvars:arnold:camera = 0` |
+
+"Transparent" is alpha 0 and black at each of 225,110 pixels, and the base under them unchanged byte for
+byte. Arnold had no licence here, and its watermark is in the picture with an alpha near 0. The rest of its
+background is transparent.
+
+**The depth,** in the renderer's own buffer, on the cube (Hydra's would be 0.8979) and in a corner:
+
+| Renderer | Cube | Corner | |
+|---|---|---|---|
+| Storm, PrismRT, usdcc Render | 0.8979 | 1 | Right |
+| Embree | 0.8979 | 1 | Right. Issue #223's 0 isn't there with OpenUSD 26.11: to check on Windows and Linux |
+| MoonRay | 0.8979 | 1.0101 | Right; the background is past the far plane |
+| Cycles | 0.09 | 10,000,000,000 | The distance, 9 units, in metres |
+| Arnold | 9.0 | 115 | The distance in units. Clamped to the far plane, so everything is behind the grid: the likely cause of [#8](https://github.com/olihey/usdcc/issues/8) |
+
+**How long `render()` held the main thread** (several renderers ran at once, so these are upper bounds):
+
+| Renderer | The first in the process | Later ones, the longest |
+|---|---|---|
+| Storm | 25 ms (1.1 s for the first with a dome light) | 2 ms |
+| Embree, PrismRT | Under 20 ms | 6 ms |
+| Cycles | 4 ms | 94 ms |
+| MoonRay | 1.2 s | 22 ms |
+| usdcc Render | 0.1 to 7.3 s | 77 ms, about 35 ms on average |
+| Arnold | 10.6 s, looking for a licence | 3 ms |
+
+**Also:**
+- **Each layer survived** a resize, its base being freed and made anew, and being freed itself, without
+  a Hydra error.
+- **Cycles needs our fix to HVT.** The spike linked HVT as Autodesk has it and crashed when it freed Cycles
+  (`cmake/hvt`, "A crash when a render index of Cycles is freed"). It now builds HVT as usdcc does.
+- **Soft edges are too light.** The view transform is applied to colors already multiplied by alpha, so a
+  half covered pixel comes out brighter than both the object and what is behind it (§10 item 7).
+
+**Not run:**
+- Windows and Linux, and with them one `GlArena` for two engines (§10 item 1): Metal has none.
+- Gatling, which isn't installed here, and RenderMan, whose licence isn't for this machine.
+- The viewport's own Dome Light option, which HVT adds as a light of its frame pass, not of the stage.
+- The app itself. The packs are the ones it uses, but the scene index chain is the spike's shorter one.
+
+### 9.2 Maybe later: Cycles and Arnold with a dome light
+
+Not part of the phases, and not to be patched yet. Both ignore `domeLightCameraVisibility`, so as a layer they
+cover the base in a stage with a dome light (§4).
+
+- **Cycles:** a few lines in `cycles-usdcc.patch`, so that `HdCyclesSession` makes the background transparent
+  when the setting is off. The pack is then built again.
+- **Arnold:** a patch of the pack, or a request to arnold-usd, so that the delegate sets the skydome's
+  `camera` from the setting.
+- **Done when** both are "Transparent" in the last column of §9.1's first table.
+
+## 10. Risks and open questions
+
+The questions were answered on 2026-12-26, after phase 0. What is left is to be measured or tried.
+
+**Decided:**
+
+1. **The arena is shared if possible.** An arena holds HgiGL's framebuffer objects for one GL context, and a
+   layer draws in the viewport's context with the viewport's Hgi. So the base and its layers take one
+   `GlArena`, held by all of them and freed with the last (`HvtHydra` makes its own today). If that turns
+   out not to work, each layer gets one of its own, current while it draws. To be tried in phase 1 on Windows
+   and Linux; Metal has none.
+2. **A layer hides its dome light** (§4). Cycles and Arnold need a patch for that. Not now: §9.2.
+3. **How long `render()` blocks** isn't acted on yet. usdcc Render held the main thread for about 35 ms a
+   frame, and up to 77 ms, at 512×512 (§9.1), but several renderers ran at once in a spike. It stays
+   as it is, and is measured in the app once phase 1 works there.
+4. **Edits sync once per engine,** on the main thread. Accepted. Whether playback is still smooth with two is
+   measured with item 3.
+5. **Lines slide over the picture** while a path tracer catches up with the camera and a Storm layer is
+   already there. Accepted: the fast one isn't held back.
+6. **The base is always at the bottom.** Swapping it with a layer means switching the renderer.
+7. **Light edges aren't corrected** (§9.1). Nothing is done about them in the viewport.
+
+**Open:**
+
+8. **Where layers are kept.** In the viewport's state, as the renderer is. A studio might want them in the
+   stage or as a preset. Not before someone asks.
+
+**Elsewhere:** usdcc Render writes the dome light's color with alpha 0. A layer hides it, so it doesn't matter
+here. [olihey/usdcc-render#18](https://github.com/olihey/usdcc-render/issues/18).

@@ -133,7 +133,7 @@ Not legal advice: the reading is ours, from the texts.
 | **MSAA** switches (`enableMultisampling`, `msaaSampleCount`) | Not reachable through the engine | New, but only once HVT drives the main pass (§6 route B) |
 | **Weighted blended transparency** (`WbOitRenderTask`) | Storm's linked-list OIT | An optional faster mode. No volumes, no MSAA |
 | **Shadows** (`SetEnableShadows`, `SetShadowParams`) | Nothing | New with route B. A subclass of our engine can reach the same switch without HVT (§8 item 6) |
-| **Layered frame passes**, from different render delegates | Only the selection overlay, by hand | With route B: Storm's guides, wireframe and outline over Cycles, Arnold or MoonRay |
+| **Layered frame passes**, from different render delegates | Only the selection overlay, by hand | With route B: Storm's guides, wireframe and outline over Cycles, Arnold or MoonRay. Planned in [VIEWPORT_LAYERS.md](../planned/VIEWPORT_LAYERS.md), blended by usdcc instead |
 | **Several views on one render index** (`PickViewParams`) | Each viewport window populates the stage again | With route B: one population for all viewports of a stage. Matters on the 100k-prim stages the Outliner work targeted |
 | **Scene index filters**: bounding box, wireframe, display style override | Shading modes through `drawMode` | Heavy prims as boxes; wireframe for the selection only. Scene indices need no frame pass, but our engine has no hook to append one |
 | **Tiled rendering** (`TileIterator`) with margins for screen effects | Nothing | Storm images larger than a render buffer, for playblasts |
@@ -1119,7 +1119,8 @@ Found on the way:
   on the first pass and off on passes layered over another. Not enough for Embree (§8 item
   14), but it is what the API asks for.
 - **HVT's CMake puts the spike's program in its own output folder** (`hvt/bin/<config>`,
-  beside `hvt.dll`), the cache variables of "How it is built" at work.
+  beside `hvt.dll`), the cache variables of "How it is built" at work. Not since 2026-12-26: the spike
+  takes HVT through `cmake/hvt`, static and with our fixes, as usdcc does.
 
 ### Phase 0 results (Linux)
 
