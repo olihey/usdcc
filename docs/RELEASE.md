@@ -283,8 +283,8 @@ the GPL. The planned optional Blender configuration is covered separately below:
   QWindowKit (Apache 2.0); QtNodes, OpenColorIO, pybind11, zstd, libjpeg-turbo (BSD); Jolt
   Physics (MIT), in `plugins/physics_jolt` with its licence in that folder's `licenses/`
   (docs/done/PHYSICS.md); miniaudio (public domain or MIT-0), compiled into usdcc for a stage's
-  sounds (docs/planned/AUDIO.md §4); and MIT, zlib, ICU, PostgreSQL, Python (PSF) and public-domain licences
-  for the rest.
+  sounds (docs/planned/AUDIO.md §4); and MIT, zlib, ICU, PostgreSQL, Python (PSF) and
+  public-domain licences for the rest.
 - **LGPL:** Qt and PySide6 (LGPL v3), Qt Advanced Docking System (LGPL v2.1). Allowed
   because they stay separate DLLs the user can replace, as they already are.
 - **Dual-licensed, used under the permissive option:** freetype (FTL), zstd (BSD), Qt (LGPL).

@@ -186,9 +186,10 @@ void mix(std::span<const Track> tracks, const Timeline& timeline, std::int64_t f
 
 **The library:** `miniaudio` in `vcpkg.json`. The baseline has 0.11.25 (checked). `miniaudio_impl.cpp` is the
 only file with its code, compiled as C++ because the project enables no C, with
-`USDCC_NO_WARNINGS` as ufbx has. `decode.cpp` includes the header for its declarations, with the same defines. Defines: `MA_NO_ENCODING`, `MA_NO_GENERATION`, `MA_NO_ENGINE`,
-`MA_NO_NODE_GRAPH`, `MA_NO_RESOURCE_MANAGER`, and `MA_NO_RUNTIME_LINKING` on macOS. `tools/deploy.py` takes
-the licence along by itself (checked); RELEASE.md §6 gets the name.
+`USDCC_NO_WARNINGS` as ufbx has. `decode.cpp` includes the header for its declarations, with the same
+defines: `MA_NO_ENCODING`, `MA_NO_GENERATION`, `MA_NO_ENGINE`, `MA_NO_NODE_GRAPH`, `MA_NO_RESOURCE_MANAGER`, and
+`MA_NO_RUNTIME_LINKING` on macOS. `tools/deploy.py` takes the licence along by itself (checked); RELEASE.md §6
+gets the name.
 
 **Tests,** a program of their own, `usdcc_audio_tests`, with neither USD nor Qt, so that ThreadSanitizer can
 run it from PR 4 on:
