@@ -1,20 +1,28 @@
 // A stage's sounds with the timeline (docs/in-progress/AUDIO_IMPLEMENTATION.md §3.4), on an audio
 // output made up here: it says where it is when the test tells it to, and shows what it was given.
+#include "made_up_device.h"
 #include "test_harness.h"
 #include "test_settings.h"
 
-#include "usdcc/audio/device.h"
+#include "usdcc/core/log.h"
+#include "usdcc/ui/scale_controller.h"
 #include "usdcc/usd/audio_playback.h"
 #include "usdcc/usd/playback_controller.h"
 #include "usdcc/usd/stage_manager.h"
+#include "usdcc/usd/timeline_bar.h"
+#include "usdcc/usd/undo_manager.h"
 
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdMedia/spatialAudio.h>
 
+#include <QAction>
+#include <QApplication>
+#include <QMenu>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QToolButton>
 
 #include <cmath>
 #include <functional>
@@ -30,47 +38,6 @@ PXR_NAMESPACE_USING_DIRECTIVE
 namespace audio = usdcc::audio;
 
 namespace {
-// What the test sees of the output after AudioPlayback has it.
-struct Speaker {
-    int made = 0;
-    int opened = 0;
-    int closed = 0;
-    audio::Device::State state = audio::Device::State::Closed;
-    std::unique_ptr<const audio::Playing> playing;
-    // Seconds heard of the run it plays; nothing while it hasn't begun.
-    std::optional<double> heard;
-    std::uint64_t heardRun = 0;
-
-    // It asks for sound, and what is heard now is `seconds` into the run it was given.
-    void hears(double seconds) {
-        heard = seconds;
-        heardRun = playing ? playing->run : 0;
-    }
-    std::size_t tracks() const { return playing ? playing->tracks.size() : 0; }
-};
-
-struct MadeUpDevice : audio::Device {
-    explicit MadeUpDevice(Speaker& shown) : speaker(shown) { ++speaker.made; }
-    void open() override {
-        if (speaker.state == State::Open || speaker.state == State::Opening) return;
-        ++speaker.opened;
-        speaker.state = State::Opening;
-    }
-    void close() override {
-        ++speaker.closed;
-        speaker.state = State::Closed;
-    }
-    State state() const override { return speaker.state; }
-    std::string problem() const override { return speaker.state == State::Failed ? "Made up." : ""; }
-    void play(std::unique_ptr<const audio::Playing> playing) override { speaker.playing = std::move(playing); }
-    std::optional<audio::Position> position() const override {
-        if (!speaker.heard) return std::nullopt;
-        return audio::Position{speaker.heardRun, std::llround(*speaker.heard * audio::kSampleRate),
-                               std::chrono::steady_clock::now(), 0.0};
-    }
-    Speaker& speaker;
-};
-
 // A stage with a sound, from 1 to 1000 at 24 frames a second, and the transport in Real Time.
 struct Fixture {
     TestSettings settings;
@@ -99,6 +66,24 @@ struct Fixture {
     bool shows(double time) const {
         return QTest::qWaitFor([&]() { return stage->time() == time; }, 5000);
     }
+};
+
+// Writes down the toasts shown while it lives.
+struct Toasts {
+    struct Sink : usdcc::core::LogSink {
+        explicit Sink(std::vector<std::string>& messages) : told(messages) {}
+        void onRecord(const usdcc::core::LogRecord& record) override {
+            if (record.toast && record.category == "usdcc.audio") told.push_back(record.message);
+        }
+        std::vector<std::string>& told;
+    };
+    explicit Toasts(std::vector<std::string>& told) : sink(std::make_shared<Sink>(told)) {
+        usdcc::core::LogHub::instance().addSink(sink, false);
+    }
+    ~Toasts() { usdcc::core::LogHub::instance().removeSink(sink.get()); }
+    Toasts(const Toasts&) = delete;
+    Toasts& operator=(const Toasts&) = delete;
+    std::shared_ptr<Sink> sink;
 };
 
 // The middle of the frame `frames` after the first, in seconds.
@@ -228,14 +213,11 @@ USDCC_TEST(audio_playback_leaves_the_output_alone) {
         CHECK(QTest::qWaitFor([&]() { return f.stage->time() >= 64.0; }, 5000) && f.stage->time() < 200.0, "the frames go on (%g)",
               f.stage->time());
     }
-    {
-        Fixture f;
-        f.playback.setSimulates(true);
-        CHECK(!f.sounds->canBeHeard(), "Simulate: no sound");
-    }
 }
 
 USDCC_TEST(audio_playback_files) {
+    std::vector<std::string> told;
+    const Toasts toasts(told);
     Fixture f(false);
     f.add("/Text", "README.md");
     f.add("/Missing", "none.wav");
@@ -244,6 +226,30 @@ USDCC_TEST(audio_playback_files) {
     CHECK(!f.sounds->canBeHeard(), "a file that is no sound, and one that isn't there: nothing to hear");
     f.playback.play();
     CHECK(f.speaker.made == 0, "and no output");
+    CHECK(told.size() == 2, "each is told of (%d)", static_cast<int>(told.size()));
+    for (const std::string& message : told) {
+        const bool text = message.starts_with("/Text: ") && message.find("README.md can't be played. MD can't be decoded.") != std::string::npos;
+        const bool missing = message.starts_with("/Missing: ") && message.find("none.wav can't be found") != std::string::npos;
+        CHECK(text || missing, "with the prim, the file and why (%s)", message.c_str());
+    }
+    f.stage->setPlaybackRange({1.0, 999.0});
+    QTest::qWait(150);
+    f.playback.stop();
+    f.playback.setTime(1.0);
+    f.playback.play();
+    CHECK(told.size() == 2, "once (%d)", static_cast<int>(told.size()));
+
+    // Another stage with the same file: it is told of there too, though it isn't read again.
+    f.playback.stop();
+    const StageRefPtr first = f.stage;
+    const UsdStageRefPtr other = UsdStage::CreateInMemory();
+    UsdMediaSpatialAudio::Define(other, SdfPath("/Again")).CreateFilePathAttr().Set(SdfAssetPath(USDCC_TEST_DATA_DIR "/audio/README.md"));
+    f.stages.setCurrentStage(f.stages.adoptStage(other));
+    CHECK(QTest::qWaitFor([&]() { return told.size() == 3; }, 5000) && told.back().starts_with("/Again: "),
+          "another stage's user hears of it too (%s)", told.back().c_str());
+    f.stages.setCurrentStage(first);
+    f.playback.setTime(1.0);
+    f.playback.play();
 
     // A sound made while it plays.
     const UsdMediaSpatialAudio sound = f.add("/Sound", "burst_44100.mp3");
@@ -291,4 +297,53 @@ USDCC_TEST(audio_playback_instances) {
     UsdStage::Open(shared)->GetPrimAtPath(SdfPath("/Bell/Ring")).GetAttribute(TfToken("gain")).Set(0.5);
     CHECK(QTest::qWaitFor([&]() { return f.speaker.tracks() == 3 && f.speaker.playing->tracks[2].gain == std::vector<float>{0.5f}; }, 5000),
           "an edit reaches all three");
+}
+
+// The timeline's speaker (docs/in-progress/AUDIO.md §3.1): its three looks, what a click does,
+// and its menu.
+USDCC_TEST(audio_speaker_button) {
+    const QTemporaryDir folder;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       folder.filePath(QStringLiteral("ui.ini")));
+    Fixture f(false, PlaybackMode::EveryFrame);
+    TimelineBar bar(&f.playback, std::make_shared<UndoManager>());
+    QToolButton* button = bar.soundButton();
+    CHECK(button->isHidden(), "without an AudioPlayback: none");
+    bar.setAudioPlayback(f.sounds.get());
+    CHECK(button->isHidden(), "a stage without sound: none");
+    f.add("/Sound", "burst_48000.flac");
+    CHECK(QTest::qWaitFor([&]() { return !button->isHidden(); }, 5000), "it comes with the first sound");
+    const auto says = [&](const char* text) { return button->toolTip().contains(QLatin1String(text)); };
+
+    CHECK(says("Real Time only"), "Every Frame: struck through (%s)", qPrintable(button->toolTip()));
+    setAudioMuted(true);
+    CHECK(says("Real Time only"), "muted too");
+    button->click();
+    CHECK(f.playback.mode() == PlaybackMode::RealTime && isAudioMuted() && says("are muted"), "a click: Real Time, still muted");
+    button->click();
+    CHECK(says("Click to mute"), "it's on (%s)", qPrintable(button->toolTip()));
+    button->click();
+    CHECK(isAudioMuted() && says("are muted"), "a click mutes (%s)", qPrintable(button->toolTip()));
+    button->click();
+    CHECK(!isAudioMuted() && says("Click to mute"), "and one more doesn't");
+
+    setAudioVolume(40);
+    QMenu menu;
+    bar.populateSoundMenu(&menu);
+    auto* volumes = menu.findChild<QMenu*>(QStringLiteral("timelineVolume"));
+    CHECK(volumes && menu.findChild<QAction*>(QStringLiteral("timelineAudioSettings")), "its menu");
+    QStringList shown;
+    QString checked;
+    for (const QAction* action : volumes->actions()) {
+        shown << action->text();
+        if (action->isChecked()) checked += action->text();
+    }
+    CHECK(shown.join(' ') == "100 % 75 % 50 % 40 % 25 % 10 %" && checked == "40 %", "the volumes, with the one it is at (%s)",
+          qPrintable(shown.join(' ')));
+    volumes->actions().at(2)->trigger();
+    CHECK(audioVolume() == 50, "one sets it (%d)", audioVolume());
+    CHECK(!setAudioVolume(101) && audioVolume() == 50, "no volume over 100");
+
+    f.stage->usdStage()->RemovePrim(SdfPath("/Sound"));
+    CHECK(QTest::qWaitFor([&]() { return button->isHidden(); }, 5000), "and it goes with the last sound");
 }

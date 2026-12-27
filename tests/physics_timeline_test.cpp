@@ -1,10 +1,12 @@
 // Phase 2 of docs/done/PHYSICS.md: the timeline drives the simulation (Simulate, Reset, the
 // cached band, stale marking, the playback rule of §4.3), the Physics menu's actions, the
 // session file and the Layer Editor's entry. Runs in usdcc_ui_tests, with Jolt.
+#include "made_up_device.h"
 #include "test_harness.h"
 #include "test_settings.h"
 
 #include "jolt_backend.h"
+#include "usdcc/usd/audio_playback.h"
 #include "usdcc/usd/layer_actions.h"
 #include "usdcc/usd/layer_stack.h"
 #include "usdcc/usd/physics_backend.h"
@@ -25,6 +27,7 @@
 #include <pxr/usd/usdGeom/plane.h>
 #include <pxr/usd/usdGeom/xform.h>
 #include <pxr/usd/usdGeom/xformCache.h>
+#include <pxr/usd/usdMedia/spatialAudio.h>
 #include <pxr/usd/usdPhysics/collisionAPI.h>
 #include <pxr/usd/usdPhysics/meshCollisionAPI.h>
 #include <pxr/usd/usdPhysics/rigidBodyAPI.h>
@@ -35,6 +38,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QMenu>
+#include <QTest>
 #include <QToolButton>
 #include <QUndoStack>
 
@@ -153,6 +157,50 @@ USDCC_TEST(physics_timeline_playback) {
     playback.resetSimulation();
     CHECK(!session.cachedRange() && stage->time() == 1.0 && std::abs(height(stage, 1.0) - 5.0) < 1e-9,
           "Reset: nothing cached, at the first frame, the cube where it's authored");
+}
+
+// Sound with Simulate on (docs/in-progress/AUDIO.md §3.1): inside the cached frames, and not
+// while the solver is waited for.
+USDCC_TEST(physics_timeline_sound) {
+    TestSettings settings;
+    WithJolt jolt;
+    StageManager stages;
+    const StageRefPtr stage = cubeOverPlane(stages);
+    stage->setPlaybackRange({1.0, 48.0});
+    stage->setTime(1.0);
+    UsdMediaSpatialAudio::Define(stage->usdStage(), SdfPath("/Sound"))
+        .CreateFilePathAttr()
+        .Set(SdfAssetPath(USDCC_TEST_DATA_DIR "/audio/burst_48000.flac"));
+    PlaybackController playback(&stages);
+    playback.setMode(PlaybackMode::RealTime);
+    Speaker speaker;
+    AudioPlayback sounds(&playback, [&speaker] { return std::make_unique<MadeUpDevice>(speaker); });
+    CHECK(QTest::qWaitFor([&]() { return !sounds.isLoading(); }, 10000), "read");
+    playback.setSimulates(true);
+
+    playback.play();
+    physics::PhysicsSession& session = stage->physics();
+    CHECK(QTest::qWaitFor([&]() { return session.cachedRange() && session.cachedRange()->end >= 6.0; }, 10000), "it solves");
+    CHECK(speaker.made == 0, "solving: no sound, and no output");
+    playback.stop();
+    const double end = session.cachedRange()->end;
+
+    // Back to the start: the cached frames, then the solver again.
+    playback.setTime(1.0);
+    playback.play();
+    CHECK(speaker.opened == 1 && speaker.tracks() == 1, "inside the cache: it plays");
+    speaker.state = usdcc::audio::Device::State::Open;
+    speaker.hears(2.5 / 24.0);
+    CHECK(QTest::qWaitFor([&]() { return stage->time() == 3.0; }, 5000), "and is the clock (%g)", stage->time());
+    speaker.hears((end - 1.0 + 0.5) / 24.0);
+    CHECK(QTest::qWaitFor([&]() { return speaker.tracks() == 0; }, 5000), "at the last cached frame it falls silent");
+    CHECK(QTest::qWaitFor([&]() { return session.cachedRange()->end >= end + 3.0; }, 10000), "and the solver goes on (%g)", session.cachedRange()->end);
+    CHECK(speaker.tracks() == 0, "without sound");
+
+    // All of the range solved: round the loop, it is heard again, where the frames are.
+    CHECK(QTest::qWaitFor([&]() { return speaker.tracks() == 1; }, 20000), "looping back into the cache: it comes in");
+    CHECK(speaker.playing->began.has_value() && session.cachedRange()->end == 48.0, "in time");
+    playback.stop();
 }
 
 // The timeline's Simulate button and menu, and the cached band on the ruler.

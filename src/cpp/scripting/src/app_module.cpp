@@ -38,6 +38,7 @@
 #include "usdcc/usd/main_menu_actions.h"
 #include "usdcc/usd/mesh_import_actions.h"
 #include "usdcc/usd/physics_session.h"
+#include "usdcc/usd/audio_playback.h"
 #include "usdcc/usd/playback_controller.h"
 #include "usdcc/usd/prim_context_menu.h"
 #include "usdcc/usd/primvar_commands.h"
@@ -1625,6 +1626,11 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
     m.def("is_playing", []() { return playback().isPlaying(); });
     m.def("is_simulating", []() { return playback().simulates(); });
     m.def("set_simulating", [](bool on) { playback().setSimulates(on); }, py::arg("on"));
+    // How a stage's sounds are heard (docs/in-progress/AUDIO.md §3.1): the user's settings.
+    m.def("audio_volume", []() { return usdcc::usd::audioVolume(); });
+    m.def("set_audio_volume", [](int percent) { return usdcc::usd::setAudioVolume(percent); }, py::arg("percent"));
+    m.def("is_audio_muted", []() { return usdcc::usd::isAudioMuted(); });
+    m.def("set_audio_muted", [](bool muted) { return usdcc::usd::setAudioMuted(muted); }, py::arg("muted"));
 
     // A plugin's own settings and what it adds (src/python/usdcc/_plugins.py).
     m.def(

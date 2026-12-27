@@ -5,8 +5,10 @@
 #include "usdcc/ui/panel_icon_button.h"
 #include "usdcc/ui/panel_menu_button.h"
 #include "usdcc/ui/scaled_metrics.h"
+#include "usdcc/ui/settings_dialog.h"
 #include "usdcc/ui/app_settings.h"
 #include "usdcc/usd/anim_edit.h"
+#include "usdcc/usd/audio_playback.h"
 #include "usdcc/usd/layer_actions.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/physics_session.h"
@@ -105,6 +107,18 @@ TimelineBar::TimelineBar(PlaybackController* playback, std::shared_ptr<UndoManag
     m_loop = transportButton("loop", tr("Loop: start again after the last frame"), this);
     m_loop->setCheckable(true);
     layout->addWidget(m_loop);
+    m_sound = transportButton("sound", QString(), this);  // refreshSound() sets its icon and tooltip
+    m_sound->setObjectName(QStringLiteral("timelineSoundButton"));
+    m_sound->setContextMenuPolicy(Qt::CustomContextMenu);
+    m_sound->hide();
+    layout->addWidget(m_sound);
+    connect(m_sound, &QToolButton::clicked, this, &TimelineBar::switchSound);
+    connect(m_sound, &QWidget::customContextMenuRequested, this, [this](const QPoint& position) {
+        auto* menu = new QMenu(this);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        populateSoundMenu(menu);
+        menu->popup(m_sound->mapToGlobal(position));
+    });
     m_simulate = transportButton("simulate", tr("Simulate: playing solves the stage's physics, frame by frame"), this);
     m_simulate->setObjectName(QStringLiteral("timelineSimulateButton"));
     m_simulate->setCheckable(true);
@@ -439,6 +453,58 @@ void TimelineBar::refreshPlaying() {
 void TimelineBar::refreshOptions() {
     m_loop->setChecked(m_playback->loops());
     m_simulate->setChecked(m_playback->simulates());
+    refreshSound();
+}
+
+void TimelineBar::setAudioPlayback(AudioPlayback* sounds) {
+    if (m_sounds) m_sounds->disconnect(this);
+    m_sounds = sounds;
+    if (sounds) connect(sounds, &AudioPlayback::changed, this, &TimelineBar::refreshSound);
+    refreshSound();
+}
+
+void TimelineBar::refreshSound() {
+    m_sound->setVisible(m_sounds && m_sounds->stageHasSound());
+    const char* icon = "sound";
+    QString tip = tr("The stage's sounds play. Click to mute them, right-click for the volume.");
+    if (m_playback->mode() == PlaybackMode::EveryFrame) {
+        icon = "sound-off";
+        tip = tr("Sound plays in Real Time only. Click to play in Real Time.");
+    } else if (isAudioMuted()) {
+        icon = "sound-muted";
+        tip = tr("The stage's sounds are muted. Click to hear them.");
+    }
+    m_sound->setIcon(usdcc::ui::theme::icon(QStringLiteral(":/usdcc/theme/%1.png").arg(QLatin1String(icon))));
+    m_sound->setToolTip(tip);
+}
+
+void TimelineBar::switchSound() {
+    if (m_playback->mode() == PlaybackMode::EveryFrame) {
+        m_playback->setMode(PlaybackMode::RealTime);
+    } else {
+        setAudioMuted(!isAudioMuted());
+    }
+}
+
+void TimelineBar::populateSoundMenu(QMenu* menu) {
+    QMenu* volumes = menu->addMenu(tr("Volume"));
+    volumes->setObjectName(QStringLiteral("timelineVolume"));
+    std::vector<int> steps = {kFullAudioVolume, 75, 50, 25, 10};
+    // One set in Settings may be between them.
+    if (std::find(steps.begin(), steps.end(), audioVolume()) == steps.end()) steps.push_back(audioVolume());
+    std::sort(steps.rbegin(), steps.rend());
+    for (const int percent : steps) {
+        QAction* volume = volumes->addAction(tr("%1 %").arg(percent));
+        volume->setCheckable(true);
+        volume->setChecked(percent == audioVolume());
+        connect(volume, &QAction::triggered, this, [percent]() { setAudioVolume(percent); });
+    }
+
+    menu->addSeparator();
+    QAction* settings = menu->addAction(tr("Audio Settings..."));
+    settings->setObjectName(QStringLiteral("timelineAudioSettings"));
+    connect(settings, &QAction::triggered, this,
+            [this]() { usdcc::ui::SettingsDialog::showDialog(window())->showCategory(QStringLiteral("Audio")); });
 }
 
 void TimelineBar::populateMenu(QMenu* menu) {

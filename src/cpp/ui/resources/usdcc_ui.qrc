@@ -72,6 +72,12 @@
         <file alias="step-forward@2x.png">theme/step-forward@2x.png</file>
         <file alias="loop.png">theme/loop.png</file>
         <file alias="loop@2x.png">theme/loop@2x.png</file>
+        <file alias="sound.png">theme/sound.png</file>
+        <file alias="sound@2x.png">theme/sound@2x.png</file>
+        <file alias="sound-muted.png">theme/sound-muted.png</file>
+        <file alias="sound-muted@2x.png">theme/sound-muted@2x.png</file>
+        <file alias="sound-off.png">theme/sound-off.png</file>
+        <file alias="sound-off@2x.png">theme/sound-off@2x.png</file>
         <file alias="simulate.png">theme/simulate.png</file>
         <file alias="simulate@2x.png">theme/simulate@2x.png</file>
         <file alias="key-previous.png">theme/key-previous.png</file>

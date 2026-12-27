@@ -41,8 +41,9 @@ void makeWindow(AppContext& ctx) {
     ctx.playback = new usd::PlaybackController(&stageManager, &window);
     ctx.playback->addActions(&window);
     // The stage's sounds, with it (docs/in-progress/AUDIO.md §5).
-    new usd::AudioPlayback(ctx.playback, &window);
+    auto* sounds = new usd::AudioPlayback(ctx.playback, &window);
     auto* timelineBar = new usd::TimelineBar(ctx.playback, ctx.undoManager, &window);
+    timelineBar->setAudioPlayback(sounds);
     timelineBar->addActions(&window);  // Set Key, Next Key, Previous Key (docs/done/ANIMATION.md phase 2)
     window.setBottomBar(timelineBar, QObject::tr("Timeline"));
     // F: fit the active viewport to the selection, or to the whole stage.
