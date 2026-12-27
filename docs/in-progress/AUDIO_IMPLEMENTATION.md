@@ -35,11 +35,10 @@ Everything else is an assumption until it's tried.
 The design is right in the main. These points change it or fill a gap. Where AUDIO.md said otherwise, it
 has been corrected.
 
-### 2.1 Today's timer shows frames up to a frame late
+### 2.1 A timer at the frame rate shows frames up to a frame late
 
-`play()` starts a repeating timer of `lround(1000 / rate)` ms, and each tick shows the frame the clock says
-(checked, [playback_controller.cpp](../../src/cpp/usd/src/playback_controller.cpp)). The ticks don't fall on
-the frames' edges, and the whole milliseconds don't fit the rate:
+Until PR 3, `play()` started a repeating timer of `lround(1000 / rate)` ms, and each tick showed the frame the
+clock said. The ticks don't fall on the frames' edges, and the whole milliseconds don't fit the rate:
 
 | Rate | Timer | A frame is late by, on average | At most | Skipped in a minute |
 |---|---|---|---|---|
@@ -50,6 +49,27 @@ the frames' edges, and the whole milliseconds don't fit the rate:
 Computed, for a timer that is exactly on time and a scene that takes no time to draw. Nobody sees that
 without sound. With it, the picture would wander against the sound by up to a frame, whatever the
 clock. So in Real Time each tick asks for the next one at the next frame's edge (PR 3).
+
+**Measured in the app,** before and after PR 3, on an Apple silicon Mac with a 120 Hz display and a stage of one
+moving cube: 72 seconds of playing at 24 and at 30, 120 seconds at 60, in runs of 12 to 20 seconds that
+took turns.
+
+| Rate | | Moved to the frame late by, on average | 95% within | Skipped | Drawn late by, on average |
+|---|---|---|---|---|---|
+| 24 | before | 20 ms | 39 ms | 15 of 1724 | 31 ms |
+| | **after** | 0.6 ms | 1.0 ms | 0 of 1724 | 10 ms |
+| 30 | before | 17 ms | 31 ms | 0 of 2156 | 26 ms |
+| | **after** | 0.6 ms | 1.0 ms | 1 of 2156 | 9 ms |
+| 60 | before | 8 ms | 16 ms | 165 of 7192 | 17 ms |
+| | **after** | 0.6 ms | 1.6 ms | 62 of 7193 | 10 ms |
+
+- **What was computed is what happens.** The half millisecond left is the rounding up to a whole one.
+- **Of the 62 skipped at 60, 60 were in one run,** while other programs loaded the Mac. The other seven skipped 0 or
+  1 each; before, each skipped 14 to 32.
+- **"Drawn" is when the viewport has rendered the frame,** which includes the wait for the display. That is
+  left for the sound's delay to deal with (§6). It leaves out the runs in which another window
+  covered the viewport, as macOS draws nothing then.
+- **Not measured:** Windows, Linux, and a scene that is slow to draw.
 
 ### 2.2 Play waits for the device
 
