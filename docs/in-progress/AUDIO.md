@@ -210,8 +210,9 @@ SpatialAudio prims ──> tracks ──> mix(tracks, from, count) ──> the d
   `timeCodesPerSecond`, as frames do in `frameAfter()`.
 - **`mix()`** gives `count` samples from a time on. For each track: is it on, and where in the file is
   that? In the first run at `mediaOffset + (t - start)`; after it, wrapped over the file's length.
-- **Everything is 48 kHz stereo** from the decoder on. The device is opened so, and miniaudio converts if
-  the hardware runs otherwise.
+- **Everything is 48 kHz stereo** from the decoder on. A file at another rate is converted by usdcc's own code,
+  as miniaudio's moves it ([AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md) §3.1). The device is opened at 48 kHz,
+  and miniaudio converts if the hardware runs otherwise.
 - **Looping the playback range is part of the mix.** `frameAfter()` counts both ends: frames 1 to 100 are
   100 frames long, not 99. The sound must wrap after the same time, or it drifts by a frame each round.
 - **Several loud sounds** are added and limited to what the device takes. No automatic levelling.
@@ -298,7 +299,7 @@ Video is worth having without sound too, so this phase can become a plan of its 
 
 | Piece | Where | What it is |
 |---|---|---|
-| Decoding, `mix()`, the device | New `src/cpp/audio`, `usdcc_audio` | A static library, private to `usdcc_usd_ui`. No USD, no Qt. miniaudio is compiled in one file there and seen nowhere else |
+| Decoding, `mix()`, the device | New `src/cpp/audio`, `usdcc_audio` | A static library, private to `usdcc_usd_ui`. No USD, no Qt. miniaudio is compiled in one file there and seen nowhere outside it |
 | M4A | There too, `_mac.cpp` and `_win.cpp` | Phase 2, behind the same decoder interface |
 | Prims to tracks | `audio_tracks.h` in `usdcc_usd` | Qt-free. §2's rules, tested without a sound |
 | Playing with the transport | `AudioPlayback` in `usdcc_usd_ui` | Owns the device and the snapshot; listens to the stage |

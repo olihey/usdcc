@@ -107,8 +107,11 @@ add_executable(usdcc_tests
     xform_target_test.cpp
     anim_edit_test.cpp
     anim_paste_test.cpp
+    audio_timeline_test.cpp
     audio_tracks_test.cpp
 )
+# The sounds' timeline against the picture's (audio_timeline_test.cpp).
+target_link_libraries(usdcc_tests PRIVATE usdcc_audio)
 target_link_libraries(usdcc_tests PRIVATE usdcc_tools usdcc_usd usdcc_usd_ui Qt6::Core)
 # The version check (docs/done/UPDATES.md §9), which is the app's.
 target_include_directories(usdcc_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/cpp/app/include")
@@ -820,6 +823,15 @@ if(WIN32 AND _VCPKG_INSTALLED_DIR)
                          "PATH=path_list_prepend:${_VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin")
 endif()
 
+# usdcc_audio (docs/planned/AUDIO_IMPLEMENTATION.md §3.1), in a test program of its own: no USD
+# and no Qt, as the library has none, so that a sanitizer sees all of its code.
+add_executable(usdcc_audio_tests test_harness.h test_harness.cpp audio_test_main.cpp audio_mix_test.cpp
+                                 audio_decode_test.cpp)
+target_link_libraries(usdcc_audio_tests PRIVATE usdcc_audio)
+target_compile_definitions(usdcc_audio_tests PRIVATE USDCC_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/test_data")
+set_target_properties(usdcc_audio_tests PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME usdcc_audio_tests COMMAND usdcc_audio_tests)
+
 # The harness's crash report (test_harness.cpp): a program that crashes on purpose.
 # Its test passes when the report names the test, and the function it crashed in, which on
 # Windows needs the PDB and DbgHelp's walk, elsewhere backtrace()'s symbols.
@@ -836,7 +848,7 @@ add_test(NAME usdcc_harness_crash_check
 
 # The sanitizers' options, in every test program here (a sanitizer build only).
 foreach(_usdcc_test_program usdcc_tests usdcc_ui_tests usdcc_python_tests usdcc_assets_tests usdcc_peers_tests
-                            usdcc_harness_crash_check usdcc_log_exit_test)
+                            usdcc_audio_tests usdcc_harness_crash_check usdcc_log_exit_test)
     if(TARGET ${_usdcc_test_program})
         usdcc_sanitizer_options(${_usdcc_test_program})
     endif()
