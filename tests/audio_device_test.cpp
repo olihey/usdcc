@@ -13,6 +13,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -214,6 +215,36 @@ USDCC_TEST(audio_device_runs) {
     }
     device->play(playing(3, sound));
     CHECK(waitFor([&] { return device->state() == Device::State::Open && device->position()->run == 3; }), "it ends up as last asked");
+}
+
+USDCC_TEST(audio_device_outputs) {
+    const std::vector<std::string> names = outputNames(Output::Nothing);
+    CHECK(names.size() == 1 && !names[0].empty(), "miniaudio's output to nobody has a name (%d)", static_cast<int>(names.size()));
+    if (names.empty()) return;
+
+    const std::unique_ptr<Device> device = makeDevice(Output::Nothing);
+    const auto sound = steadySound();
+    device->setOutput(names[0]);
+    CHECK(device->state() == Device::State::Closed, "choosing one opens nothing");
+    device->open();
+    device->play(playing(1, sound));
+    const auto plays = [&](std::int64_t beyond) {
+        return waitFor([&] { return device->state() == Device::State::Open && device->position() && device->position()->sample > beyond; });
+    };
+    CHECK(plays(960), "by its name: %s", device->problem().c_str());
+
+    // One that isn't there, while it plays: the system's goes on from the same place.
+    std::int64_t sample = device->position()->sample;
+    device->setOutput("Not there");
+    CHECK(device->state() == Device::State::Opening, "another one is opened");
+    CHECK(plays(sample + 960) && device->position()->run == 1, "and goes on with what plays");
+    // Changed over and over, also while it opens.
+    for (int i = 0; i < 20; ++i) device->setOutput(i % 2 == 0 ? names[0] : "");
+    device->play(playing(2, sound));
+    CHECK(waitFor([&] { return device->state() == Device::State::Open && device->position()->run == 2; }), "it ends up as last asked");
+    device->close();
+    device->setOutput(names[0]);
+    CHECK(device->state() == Device::State::Closed, "a closed one stays closed");
 }
 
 // What ThreadSanitizer looks at: two threads, one changing what the other plays.

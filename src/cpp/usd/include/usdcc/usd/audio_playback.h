@@ -46,6 +46,16 @@ USDCC_USD_UI_API bool setShowsWaveform(bool shows);
 USDCC_USD_UI_API bool soundsWhileScrubbing();
 USDCC_USD_UI_API bool setSoundsWhileScrubbing(bool sounds);
 
+// Offers `names` in Settings > Audio > Output device, beside the system's own, and the one that is
+// chosen, whether it is there or not.
+USDCC_USD_UI_API void offerAudioOutputs(const std::vector<std::string>& names);
+// Looks for the outputs that are there, in the background, and offers those.
+USDCC_USD_UI_API void findAudioOutputs();
+// The name of the chosen one, empty for the system's.
+USDCC_USD_UI_API std::string audioOutput();
+// How much later than the output says it is heard, in milliseconds.
+USDCC_USD_UI_API int audioDelay();
+
 // Has `ruler` show the sounds of the stage that `stage` gives while that is the transport's, and
 // follow them for as long as the connection is kept. The ruler's owner says when it shows
 // another stage, with refreshWaveform().
@@ -66,7 +76,8 @@ USDCC_USD_UI_API bool setSoundsWhileScrubbing(bool sounds);
 // The files are also read for the rulers that show them, in any mode, from the first time one of
 // those is painted.
 //
-// Defines Settings > Audio: Audio/volume, Audio/muted, Audio/waveform and Audio/scrub.
+// Defines Settings > Audio: Audio/volume, Audio/muted, Audio/waveform, Audio/scrub, Audio/output
+// and Audio/delay.
 class USDCC_USD_UI_API AudioPlayback : public QObject, private TransportClock {
     Q_OBJECT
 

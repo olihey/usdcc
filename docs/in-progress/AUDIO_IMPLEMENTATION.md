@@ -4,11 +4,11 @@ How [AUDIO.md](AUDIO.md) gets built: what reading the code added to it, then pha
 requests with their files, rules and tests, then phases 3 to 5 in outline. The design isn't repeated
 here; "the design's §n" is a section of that page.
 
-**Status:** written 2026-12-27. PRs 1 to 9 are built (§3.1 to §3.5, §4.1 to §4.4), the numbers of PRs 3 and 4
-measured in the app (§2.1, §3.4). Phase 1 still needs its check by eye and ear on three systems (§3.5). PR 10
-isn't built. "Checked" means read that day in this repository at `7beb3d76` or in OpenUSD 26.11. "Measured"
-means a small program ran it that day on one Apple silicon Mac. "Computed" means arithmetic, not a run.
-Everything else is an assumption until it's tried.
+**Status:** written 2026-12-27. PRs 1 to 10 are built (§3.1 to §3.5, §4.1 to §4.5), the numbers of PRs 3 and 4
+measured in the app (§2.1, §3.4). Phase 1 still needs its check by eye and ear on three systems (§3.5).
+"Checked" means read that day in this repository at `7beb3d76` or in OpenUSD 26.11. "Measured" means a small
+program ran it that day on one Apple silicon Mac. "Computed" means arithmetic, not a run. Everything else is
+an assumption until it's tried.
 
 ## 1. The order
 
@@ -493,9 +493,20 @@ Built. **New:** `system_decoder.h`, `decode_mac.cpp`, `decode_win.cpp`, `decode_
 
 ### 4.5 PR 10: output device and delay
 
-- **Settings > Audio > Output device,** the system's by default. A choice's options are fixed when it is defined, so
-  it is defined again when the page opens. Kept by name; one that is missing falls back to the system's.
-- **Delay,** -500 to 500 ms, added in the formula of §3.4.
+Built. **Changed:** `device.h` and `.cpp`, `audio_playback.h` and `.cpp`, `setup_core.cpp`.
+
+- **Settings > Audio > Output device,** `Audio/output`, the system's by default. A choice's options are fixed when it
+  is defined, so it is defined again when the Settings dialog opens, with the outputs a worker finds meanwhile.
+- **Kept by name.** One that isn't there falls back to the system's at the next Play, and stays the chosen one: a
+  choice only keeps a value it offers, so the stored name is always among them. Two of one name can't be told
+  apart; the first is taken.
+- **`Device::setOutput()`** while it plays closes the one and opens the other on the device's thread, and the sound
+  joins in where the frames are.
+- **Delay,** `Audio/delay`, -500 to 500 ms, added in the formula of §3.4. 0 by default: what the output says is
+  believed, until someone has measured it (§3.4).
+- **Tried in the app** on one Mac, at volume 0: an output by its name, one that isn't there, after a restart too, and a
+  delay of 250 ms, which held the frames back by six at 24 a second.
+- **Not tried:** Windows, Linux, Bluetooth, and an output that is unplugged while it plays.
 
 ## 5. Phases 3 to 5, in outline
 

@@ -17,6 +17,8 @@
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/stage.h>
 
+#include <QCoreApplication>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -36,6 +38,11 @@ constexpr auto kVolumeKey = "Audio/volume";
 constexpr auto kMutedKey = "Audio/muted";
 constexpr auto kWaveformKey = "Audio/waveform";
 constexpr auto kScrubKey = "Audio/scrub";
+constexpr auto kOutputKey = "Audio/output";
+constexpr auto kDelayKey = "Audio/delay";
+
+constexpr auto kSystemOutput = "System default";
+constexpr int kMostDelay = 500;  // milliseconds
 
 // How long playing waits for the output to begin (docs/in-progress/AUDIO_IMPLEMENTATION.md §2.2),
 // and how long an output that asks for nothing is still taken for running.
@@ -50,6 +57,31 @@ constexpr int kReadsAtOnce = 4;
 
 double secondsBetween(steady_clock::time_point from, steady_clock::time_point to) {
     return std::chrono::duration<double>(to - from).count();
+}
+
+void defineOutput(usdcc::core::Settings& settings, const std::vector<std::string>& names) {
+    usdcc::core::SettingDefinition definition{
+        .key = kOutputKey,
+        .category = "Audio",
+        .group = "Output",
+        .label = "Output device",
+        .description = "Where a stage's sounds play. While the chosen one isn't connected, they play on the system's.",
+        .type = usdcc::core::SettingType::String,
+        .defaultValue = std::string(kSystemOutput),
+    };
+    // A choice keeps no value but one of its own, so the stored one is read as a text first.
+    if (!settings.contains(kOutputKey)) settings.define(definition);
+    definition.type = usdcc::core::SettingType::Choice;
+    definition.choices = {kSystemOutput};
+    const auto add = [&](const std::string& name) {
+        std::vector<std::string>& choices = definition.choices;
+        if (!name.empty() && std::find(choices.begin(), choices.end(), name) == choices.end()) choices.push_back(name);
+    };
+    for (const std::string& name : names) add(name);
+    add(settings.get<std::string>(kOutputKey));
+    // Defining it again builds an open Settings dialog anew.
+    const usdcc::core::SettingDefinition* offered = settings.definition(kOutputKey);
+    if (offered->type != definition.type || offered->choices != definition.choices) settings.define(std::move(definition));
 }
 
 // The settings, with those of Settings > Audio defined.
@@ -94,6 +126,19 @@ usdcc::core::Settings& audioSettings() {
             .type = usdcc::core::SettingType::Bool,
             .defaultValue = true,
         });
+        defineOutput(settings, {});
+        settings.define({
+            .key = kDelayKey,
+            .category = "Audio",
+            .group = "Output",
+            .label = "Delay",
+            .description = "How much later the sound is heard than the output says, in milliseconds. Raise it when the sound comes after the "
+                           "picture, as with Bluetooth headphones, and lower it when it comes before.",
+            .type = usdcc::core::SettingType::Int,
+            .defaultValue = 0,
+            .minimum = -kMostDelay,
+            .maximum = kMostDelay,
+        });
         return true;
     }();
     (void)defined;
@@ -130,6 +175,23 @@ bool showsWaveform() { return audioSettings().get<bool>(kWaveformKey, true); }
 bool setShowsWaveform(bool shows) { return audioSettings().setValue(kWaveformKey, shows); }
 bool soundsWhileScrubbing() { return audioSettings().get<bool>(kScrubKey, true); }
 bool setSoundsWhileScrubbing(bool sounds) { return audioSettings().setValue(kScrubKey, sounds); }
+
+void offerAudioOutputs(const std::vector<std::string>& names) { defineOutput(audioSettings(), names); }
+
+void findAudioOutputs() {
+    usdcc::core::runOnWorker(
+        QCoreApplication::instance(), {.category = kCategory, .what = "Looking for audio outputs", .ownThread = true}, [] { return audio::outputNames(); },
+        [](std::optional<std::vector<std::string>> names) {
+            if (names) offerAudioOutputs(*names);
+        });
+}
+
+std::string audioOutput() {
+    const std::string name = audioSettings().get<std::string>(kOutputKey);
+    return name == kSystemOutput ? std::string() : name;
+}
+
+int audioDelay() { return audioSettings().get<int>(kDelayKey, 0); }
 
 namespace {
 // The app's one, which the panels' rulers ask. They can be made before it.
@@ -178,6 +240,10 @@ AudioPlayback::AudioPlayback(PlaybackController* playback, MakeDevice makeDevice
     });
     m_settingsConnection = audioSettings().changed.connect([this](const std::string& key) {
         if (key == kWaveformKey) waveformChanged()();
+        if (key == kOutputKey && m_device) {
+            m_device->setOutput(audioOutput());
+            if (m_heard) joinIn();
+        }
         if (key != kVolumeKey && key != kMutedKey) return;
         update();
         Q_EMIT changed();
@@ -437,7 +503,7 @@ std::optional<double> AudioPlayback::elapsed() {
     if (at && at->run == m_run && now - at->asked < kPatience) {
         m_reported = true;
         m_problem.clear();
-        const double heard = static_cast<double>(at->sample) / audio::kSampleRate + secondsBetween(at->asked, now) - at->delay;
+        const double heard = static_cast<double>(at->sample) / audio::kSampleRate + secondsBetween(at->asked, now) - at->delay - audioDelay() / 1000.0;
         // The transport doesn't go back, so its timer doesn't either.
         m_seconds = std::max(m_seconds, heard);
         m_secondsAt = now;
@@ -484,7 +550,10 @@ void AudioPlayback::playFrame(double time) {
 // --- The device -----------------------------------------------------------------------
 
 void AudioPlayback::openDevice() {
-    if (!m_device) m_device = m_makeDevice();
+    if (!m_device) {
+        m_device = m_makeDevice();
+        m_device->setOutput(audioOutput());
+    }
     m_closeTimer.stop();
     m_device->open();
 }
@@ -548,7 +617,9 @@ void AudioPlayback::hand() { m_device->play(playingFrom(m_startTime)); }
 void AudioPlayback::joinIn() {
     openDevice();
     ++m_run;
-    m_began = m_secondsAt - std::chrono::duration_cast<Time::duration>(std::chrono::duration<double>(m_seconds));
+    // Ahead by the delay that the device doesn't know of.
+    const double ahead = m_seconds + audioDelay() / 1000.0;
+    m_began = m_secondsAt - std::chrono::duration_cast<Time::duration>(std::chrono::duration<double>(ahead));
     m_reported = false;
     m_heard = true;
     hand();

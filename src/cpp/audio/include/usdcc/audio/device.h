@@ -49,6 +49,10 @@ public:
     };
 
     virtual ~Device() = default;
+    // Which output to open, by its name in outputNames(): the system's own for an empty name, and
+    // for one that isn't there. One that is open is closed, and what it plays goes on on the
+    // other.
+    virtual void setOutput(const std::string& name) = 0;
     virtual void open() = 0;
     virtual void close() = 0;
     virtual State state() const = 0;
@@ -67,5 +71,9 @@ enum class Output {
 
 // Opens nothing yet. Its destructor waits for the output to close.
 std::unique_ptr<Device> makeDevice(Output output = Output::System);
+
+// The outputs that are there now, each name once. Asks the system, which can take a while: for a
+// worker.
+std::vector<std::string> outputNames(Output output = Output::System);
 
 }  // namespace usdcc::audio
