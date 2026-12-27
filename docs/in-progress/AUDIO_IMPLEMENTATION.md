@@ -472,8 +472,9 @@ Built. **Changed:** `device.h`, `renderer.cpp`, `playback_controller.h` and `.cp
 - **Works in Every Frame too,** since scrubbing has no speed. The files are read at the first frame scrubbed to, if no
   waveform has asked for them, so the first ones can be silent. Off in the timeline's menu, `Audio/scrub`.
 - **An output that failed** is tried again when it has been left alone for five seconds, not for each frame of a drag.
-- **Only through the transport:** a script's `set_current_time()` and a followed peer stay silent. So do the rulers of
-  the Dope Sheet and the Curve Editor, which set the time on their own stage.
+- **The rulers of the Dope Sheet and the Curve Editor too,** through `scrubTo()`, when they show the current stage. They
+  don't stop the timeline when it plays, so they are silent then.
+- **Only what is scrubbed by hand:** a script's `set_current_time()` and a followed peer stay silent.
 
 ### 4.4 PR 9: M4A
 

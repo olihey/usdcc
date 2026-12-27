@@ -51,6 +51,10 @@ USDCC_USD_UI_API bool setSoundsWhileScrubbing(bool sounds);
 // another stage, with refreshWaveform().
 [[nodiscard]] USDCC_USD_UI_API usdcc::core::Signal<>::Connection showWaveformOn(TimeRuler* ruler, std::function<StageRefPtr()> stage);
 
+// Moves the time of `stage` for a ruler that has a stage of its own. A new frame is heard as
+// one the transport is scrubbed to, when that is the transport's stage and isn't playing.
+USDCC_USD_UI_API void scrubTo(const StageRefPtr& stage, double time);
+
 // Plays the sounds of the current stage with the timeline (docs/in-progress/AUDIO.md §5), in Real
 // Time: the frames then follow the sound. In Every Frame, muted, or with no sound on the stage,
 // the transport goes by its own timer and no audio output is opened. With Simulate on, sound
@@ -60,8 +64,8 @@ USDCC_USD_UI_API bool setSoundsWhileScrubbing(bool sounds);
 // silent and joins in; playing waits only for the output, at most 300 ms. One that can't be
 // found or played is named in a toast, once for each stage.
 //
-// Scrubbing and stepping with the transport play each new frame's sound, in any mode: as long as
-// the frame, and at least 50 ms.
+// Scrubbing and stepping with the transport, and scrubTo(), play each new frame's sound, in any
+// mode: as long as the frame, and at least 50 ms.
 //
 // The files are also read for the rulers that show them, in any mode, from the first time one of
 // those is painted.
@@ -90,6 +94,9 @@ public:
     // What isn't read yet is missing, and changes later.
     std::vector<TimeRuler::Swing> waveform(const TimeRange& range, int columns);
     const StageRefPtr& stage() const { return m_stage; }
+
+    // Plays the frame that `time` is in, by itself. Not while the transport plays.
+    void playFrame(double time);
 
 Q_SIGNALS:
     // stageHasSound(), the volume or the mute changed.
@@ -140,8 +147,6 @@ private:
     // After anything that says what is heard: while playing, it is heard at once.
     void update();
 
-    // Plays the frame that `time` is in, by itself.
-    void playFrame(double time);
     // Logs why the output failed, unless that was the last thing it logged.
     void tellOfOutput();
 

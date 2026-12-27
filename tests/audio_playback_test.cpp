@@ -7,6 +7,8 @@
 #include "usdcc/core/log.h"
 #include "usdcc/ui/scale_controller.h"
 #include "usdcc/usd/audio_playback.h"
+#include "usdcc/usd/curve_editor_view_panel.h"
+#include "usdcc/usd/dope_sheet_view_panel.h"
 #include "usdcc/usd/playback_controller.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/time_ruler.h"
@@ -498,4 +500,44 @@ USDCC_TEST(audio_playback_scrubs) {
     // Another stage.
     f.stages.setCurrentStage(f.stages.createStage());
     CHECK(f.speaker.tracks() == 0, "changing the stage ends it");
+}
+
+// The rulers of the Dope Sheet and the Curve Editor, which move the time of their own stage.
+USDCC_TEST(audio_playback_panel_scrubs) {
+    const QTemporaryDir folder;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       folder.filePath(QStringLiteral("ui.ini")));
+    Fixture f(true, PlaybackMode::EveryFrame);
+    const auto undo = std::make_shared<UndoManager>();
+    const DopeSheetViewPanel dopeSheet(&f.stages, f.stage, undo, QStringLiteral("Dope Sheet"));
+    const CurveEditorViewPanel curves(&f.stages, f.stage, undo, QStringLiteral("Curves"));
+    double time = 10.0;
+    for (const QWidget* panel : {static_cast<const QWidget*>(&dopeSheet), static_cast<const QWidget*>(&curves)}) {
+        auto* ruler = panel->findChild<TimeRuler*>();
+        CHECK(ruler, "it has a ruler");
+        if (!ruler) continue;
+        Q_EMIT ruler->timeScrubbed(time);
+        CHECK(f.loaded(), "the first one reads the file");
+        Q_EMIT ruler->timeScrubbed(time + 1.0);
+        CHECK(f.stage->time() == time + 1.0 && f.speaker.tracks() == 1 && f.speaker.playing->length, "a scrub in it is heard");
+        CHECK(f.speaker.playing->timeline.startTime == time + 1.0, "at its frame (%g)", f.speaker.playing->timeline.startTime);
+        const std::uint64_t run = f.speaker.playing->run;
+        Q_EMIT ruler->timeScrubbed(time + 1.5);
+        CHECK(f.speaker.playing->run == run && f.stage->time() == time + 1.5, "the same frame again isn't");
+
+        // While the timeline plays, its frames would take turns with it.
+        f.playback.play();
+        Q_EMIT ruler->timeScrubbed(time + 5.0);
+        CHECK(f.speaker.playing->run == run, "nor while the timeline plays");
+        f.playback.stop();
+        time += 20.0;
+    }
+
+    // The panels' stage is another than the transport's now.
+    const StageRefPtr shown = f.stage;
+    f.stages.setCurrentStage(f.stages.createStage());
+    const std::uint64_t run = f.speaker.playing->run;
+    scrubTo(shown, 200.0);
+    CHECK(shown->time() == 200.0 && f.speaker.playing->run == run, "a stage that isn't the current one: silent");
+    scrubTo(nullptr, 1.0);
 }
