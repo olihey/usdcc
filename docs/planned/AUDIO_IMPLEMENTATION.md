@@ -106,8 +106,11 @@ the decoded sounds to them. `usdcc_node` gets no audio code.
 
 ### 3.1 PR 1: decoding and mixing
 
-**New:** `src/cpp/audio` (`include/usdcc/audio/sound.h`, `mix.h`; `src/decode.cpp`, `mix.cpp`,
-`miniaudio_impl.cpp`), `test_data/audio`, `tests/audio_mix_test.cpp`, `tests/audio_decode_test.cpp`.
+**Built** 2026-12-27, issue [#388](https://github.com/olihey/usdcc/issues/388).
+
+**New:** `src/cpp/audio` (`include/usdcc/audio/sound.h`, `mix.h`; `src/decode.cpp`, `resample.cpp`, `mix.cpp`,
+`miniaudio_impl.cpp`), `test_data/audio`, `tests/audio_mix_test.cpp`, `tests/audio_decode_test.cpp`,
+`tests/audio_timeline_test.cpp`.
 **Changed:** `vcpkg.json`, `CMakeLists.txt`, `tests/CMakeLists.txt`, [RELEASE.md](../RELEASE.md) §6.
 
 ```cpp
@@ -159,12 +162,36 @@ void mix(std::span<const Track> tracks, const Timeline& timeline, std::int64_t f
   any other is silent.
 - **Gain** is linear between frames, held at both ends, and never below 0.
 - **`mono`** is the mean of left and right, on both.
+- **It fills its buffer** rather than adding to it, and gives silence for what makes no sense: a frame rate of
+  0, a time or a gain that is no number.
+
+**Rules for `decode()`:**
+
+- **The bytes decide,** not the extension: an MP3 called `.wav` plays.
+- **miniaudio decodes at the file's own rate, and `resampled()` brings it to 48 kHz.** Its converter is made for a
+  stream, and it isn't good enough for a file. Measured with 0.11.25, on tones:
+
+  | File | Late by | 8 kHz comes out at | 15 kHz comes out at |
+  |---|---|---|---|
+  | 44.1 kHz | 1.25 samples | 90 % | 67 % |
+  | 22.05 kHz | 3.65 samples | 63 % | |
+  | 8 kHz | 10.9 samples | | |
+
+  The delay is no whole number, so cutting it off would leave up to half a sample. Without its filter 44.1 kHz is
+  still 1.1 late, and as dull. `resampled()` has the whole file, so it weighs 24 samples or more on each side of
+  a place (a windowed sinc): no delay, and tones up to 17 kHz within 0.1 % of full level, which the tests check.
+  Four minutes of 44.1 kHz stereo take 0.4 s from a WAV and 0.7 s from an MP3, with the decoding.
+- **Rates** from 8 to 384 kHz.
+- **Over 30 minutes** (`kLongestMinutes`) it stops and gives a `problem`. Only the decoder knows how long a file
+  is, before it has filled the memory.
+- **A file cut short** plays as far as it goes.
 
 **The library:** `miniaudio` in `vcpkg.json`. The baseline has 0.11.25 (checked). `miniaudio_impl.cpp` is the
-only file that includes it, compiled as C++ because the project enables no C, with
-`USDCC_NO_WARNINGS` as ufbx has. Defines: `MA_NO_ENCODING`, `MA_NO_GENERATION`, `MA_NO_ENGINE`,
-`MA_NO_NODE_GRAPH`, `MA_NO_RESOURCE_MANAGER`, and `MA_NO_RUNTIME_LINKING` on macOS. `tools/deploy.py` takes
-the licence along by itself (checked); RELEASE.md §6 gets the name.
+only file with its code, compiled as C++ because the project enables no C, with
+`USDCC_NO_WARNINGS` as ufbx has. `decode.cpp` includes the header for its declarations, with the same
+defines: `MA_NO_ENCODING`, `MA_NO_GENERATION`, `MA_NO_ENGINE`, `MA_NO_NODE_GRAPH`, `MA_NO_RESOURCE_MANAGER`, and
+`MA_NO_RUNTIME_LINKING` on macOS. `tools/deploy.py` takes the licence along by itself (checked); RELEASE.md §6
+gets the name.
 
 **Tests,** a program of their own, `usdcc_audio_tests`, with neither USD nor Qt, so that ThreadSanitizer can
 run it from PR 4 on:
@@ -173,12 +200,12 @@ run it from PR 4 on:
   a time in the middle; before the start.
 - Three rounds at 24, 23.976, 29.97 and 60: the burst is where `k` says, to the sample. A mix in one call
   equals the same in calls of 1, 480 and 4801 samples.
-- `floor(timeAt())` equals `frameAfter()` over a few thousand times, looping and not. In `usdcc_tests`,
-  which has both.
+- `floor(timeAt())` equals `frameAfter()` over a few thousand times, looping and not, and at the samples around
+  each frame's edge. In `usdcc_tests`, which has both (`audio_timeline_test.cpp`).
 - WAV written by the test; MP3 and FLAC as small files of a burst in `test_data/audio`, with a README that says
   how they were made. A damaged file, an empty one and a text file give a `problem`.
-- A 44.1 kHz file: the burst within 1 sample of where it belongs. *To check:* what miniaudio's converter
-  adds; if it is more, it is taken off in `decode()`.
+- Files from 8 to 192 kHz, 44.1 kHz among them: the burst within 0.1 samples of where it belongs, and a second is
+  48,000 samples. Tones from 100 Hz to 17 kHz come out as they went in.
 
 ### 3.2 PR 2: prims to tracks
 
@@ -291,7 +318,7 @@ stops, and comes back behind: the frames follow, and never go back within a roun
   `Stage::changed` names, 100 ms after the last edit, as the timeline does for keys.
 - **Decoding** with `core::runOnWorker()`, `ownThread` on, since a server can take its time. It opens the file
   with `ArGetResolver().OpenAsset()`, under the stage's resolver context, bound on that thread. Kept by
-  resolved path, freed when no stage's track uses it. Over 30 minutes: refused.
+  resolved path, freed when no stage's track uses it. `decode()` refuses more than 30 minutes (§3.1).
 - **It decodes when sound can play:** Real Time, not muted, and the stage is the current one. In Every Frame, the
   default, a stage with sound costs the walk and nothing else.
 - **The device opens** at the first play with sound, and closes 5 seconds after the last.
@@ -394,7 +421,7 @@ Each is planned in detail when it's next.
 | Drawing and the display add their own delay: the picture is late, not the sound | The same film | A fixed part in the delay, measured |
 | A PipeWire or a WASL machine with an odd or absent device | Playing by hand on Linux; the made-up device that never comes | The timer, which is today's behaviour |
 | Clicks when an edit changes a sound that is playing | Ears, in PR 5 | A short fade between the old tracks and the new |
-| miniaudio's converter moves 44.1 kHz files | PR 1's test | Taken off in `decode()`, or the converter's settings |
+| miniaudio's converter moves 44.1 kHz files | It did, by 1.25 samples | `decode()` has its own (§3.1) |
 
 ## 7. To confirm
 

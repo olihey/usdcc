@@ -45,6 +45,10 @@
       "name": "joltphysics",
       "$comment": "Jolt Physics, the first physics backend (docs/done/PHYSICS.md). rtti: the backend subclasses JPH::GroupFilter, and GCC only emits a class's typeinfo with its key function, inside a Jolt built without RTTI by default",
       "features": ["rtti"]
+    },
+    {
+      "name": "miniaudio",
+      "$comment": "Decodes and plays a stage's sounds (docs/planned/AUDIO.md §4). One header, public domain or MIT-0"
     }
   ]
 }
