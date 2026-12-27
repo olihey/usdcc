@@ -1,6 +1,6 @@
 #pragma once
 
-// A stage's sounds (docs/planned/AUDIO.md §2): which `SpatialAudio` prims sound, and when, from
+// A stage's sounds (docs/in-progress/AUDIO.md §2): which `SpatialAudio` prims sound, and when, from
 // what they and the stage say. Paths and times only: nothing here opens a sound file. Qt-free.
 
 #include "usdcc/usd/time_range.h"

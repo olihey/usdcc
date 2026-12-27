@@ -1,5 +1,5 @@
-// The sound's timeline and the picture's (docs/planned/AUDIO_IMPLEMENTATION.md §3.1): timeAt() has
-// to be inside the frame that frameAfter() shows, whenever it's asked.
+// The sound's timeline and the picture's (docs/in-progress/AUDIO_IMPLEMENTATION.md §3.1):
+// timeAt() has to be inside the frame that frameAfter() shows, whenever it's asked.
 #include "test_harness.h"
 
 #include "usdcc/audio/mix.h"

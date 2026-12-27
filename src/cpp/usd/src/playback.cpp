@@ -32,6 +32,13 @@ PlaybackStep frameAfter(double startTime, double elapsedSeconds, double timeCode
     return {frames.start + std::fmod(time - frames.start, count), false};
 }
 
+double secondsToNextFrame(double elapsedSeconds, double timeCodesPerSecond) {
+    const double elapsed = std::max(0.0, elapsedSeconds);
+    const double played = std::floor(elapsed * timeCodesPerSecond);
+    // Rounding can put the edge just behind `elapsed`, while frameAfter() isn't there yet.
+    return std::max(0.0, (played + 1.0) / timeCodesPerSecond - elapsed);
+}
+
 double steppedFrame(double time, int frames, const TimeRange& range) {
     const TimeRange inside = playbackFrames(range);
     if (frames == 0) return std::clamp(time, inside.start, inside.end);

@@ -48,7 +48,7 @@
     },
     {
       "name": "miniaudio",
-      "$comment": "Decodes and plays a stage's sounds (docs/planned/AUDIO.md §4). One header, public domain or MIT-0"
+      "$comment": "Decodes and plays a stage's sounds (docs/in-progress/AUDIO.md §4). One header, public domain or MIT-0"
     }
   ]
 }

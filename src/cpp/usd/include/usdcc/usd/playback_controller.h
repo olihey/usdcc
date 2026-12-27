@@ -10,6 +10,8 @@
 #include <QObject>
 #include <QTimer>
 
+#include <optional>
+
 class QAction;
 class QWidget;
 
@@ -17,13 +19,29 @@ namespace usdcc::usd {
 
 class StageManager;
 
+// What tells the transport the time in place of its own timer, while sound plays
+// (docs/in-progress/AUDIO_IMPLEMENTATION.md §3.3). Asked in Real Time only, on the UI thread.
+class TransportClock {
+public:
+    virtual ~TransportClock() = default;
+    // Playback runs from the time code `time`, and seconds count from this call: at play(), and
+    // whenever the transport starts counting anew.
+    virtual void started(double time) = 0;
+    // Playback in Real Time is over.
+    virtual void stopped() = 0;
+    // Seconds since started(). 0 holds the first frame. Nothing: the transport's own timer
+    // goes on from the time it was last told.
+    virtual std::optional<double> elapsed() = 0;
+};
+
 // The app's one transport (docs/done/ANIMATION.md §4.2, §4.7): plays, stops and steps the
 // time of the current stage, the stage of the view panel last focused. Each stage keeps
 // its own time and range (Stage::time(), playbackRange()); this moves the current one's.
 // Playing stops when the current stage changes.
 //
-// The clock is a timer on the UI thread at the stage's frame rate. Whether playback
-// loops and its mode are the user's, kept in usdcc.ini.
+// The clock is a timer on the UI thread: at the stage's frame rate in Every Frame, and set for
+// each frame's edge in Real Time, where a TransportClock can tell the time instead. Whether
+// playback loops and its mode are the user's, kept in usdcc.ini.
 //
 // With Simulate on (docs/done/PHYSICS.md §4.3), playing forward past the frames the stage's
 // simulation has cached solves the next ones first, in order, never skipping one: in Real
@@ -70,6 +88,10 @@ public:
     // play(): for tests, which have no time to wait. Does nothing when stopped.
     void advance(double elapsedSeconds);
 
+    // Takes Real Time's seconds from `clock`, which must outlive its use here: null goes back to
+    // the timer. While playing, `clock` starts at the time shown.
+    void setClock(TransportClock* clock);
+
     // Play/Stop, Next Frame and Previous Frame as actions on `window`, with keys from the
     // Shortcuts settings (Ctrl+Space, "." and ","), which this defines.
     void addActions(QWidget* window);
@@ -84,6 +106,12 @@ Q_SIGNALS:
 private:
     void onCurrentStageChanged(const StageRefPtr& stage);
     void tick();
+    // Counts the seconds from now, at the time code `time`.
+    void restartClock(double time);
+    // Seconds since restartClock(), from the TransportClock or else the timer's.
+    double clockSeconds();
+    // Sets the timer for the next tick.
+    void scheduleTick();
     // Before playing: a simulation from the range's first frame, unless one is going.
     void startSimulation();
 
@@ -91,8 +119,11 @@ private:
     StageRefPtr m_stage;
     usdcc::core::Signal<StageRefPtr>::Connection m_currentStageConnection;
     QTimer m_timer;
-    QElapsedTimer m_clock;      // since play(), for Real Time
-    double m_startTime = 0.0;   // the stage's time at play()
+    TransportClock* m_transportClock = nullptr;
+    QElapsedTimer m_clock;       // since `m_clockStart`, for Real Time
+    double m_clockStart = 0.0;   // seconds played when `m_clock` started
+    double m_shownSeconds = 0.0; // the last tick's, which none goes back behind
+    double m_startTime = 0.0;    // the time code at restartClock()
     bool m_playing = false;
     bool m_loops = true;
     PlaybackMode m_mode = PlaybackMode::EveryFrame;

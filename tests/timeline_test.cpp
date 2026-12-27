@@ -34,6 +34,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
@@ -46,6 +47,7 @@
 
 #include <cmath>
 #include <memory>
+#include <optional>
 #include <vector>
 
 using namespace usdcc::usd;
@@ -88,6 +90,17 @@ QAction* actionNamed(const QMenu& menu, const char* name) {
 }
 
 bool isNear(double a, double b) { return std::abs(a - b) < 1e-6; }
+
+// A clock that says what the test tells it to, and writes down what it is told.
+struct MadeUpClock : TransportClock {
+    std::optional<double> seconds;
+    std::vector<double> starts;
+    int stops = 0;
+
+    void started(double time) override { starts.push_back(time); }
+    void stopped() override { ++stops; }
+    std::optional<double> elapsed() override { return seconds; }
+};
 }  // namespace
 
 USDCC_TEST(time_ruler_scrubs) {
@@ -319,6 +332,94 @@ USDCC_TEST(playback_controller) {
     const double stoppedAt = timed->time();
     QTest::qWait(120);
     CHECK(timed->time() == stoppedAt, "stopped: the time stays");
+
+    // Real Time sets it for each frame's edge anew.
+    playback.setMode(PlaybackMode::RealTime);
+    playback.goToStart();
+    QElapsedTimer since;
+    since.start();
+    playback.play();
+    QTest::qWait(300);
+    const double due = 1.0 + std::floor(static_cast<double>(since.nsecsElapsed()) / 1e9 * 24.0);
+    CHECK(timed->time() > 2.0 && timed->time() <= due, "Real Time: never ahead of the clock (%g, due %g)", timed->time(), due);
+    playback.stop();
+    const double realTimeStoppedAt = timed->time();
+    QTest::qWait(120);
+    CHECK(timed->time() == realTimeStoppedAt, "stopped: the time stays in Real Time too");
+}
+
+// Real Time by a clock from outside (docs/in-progress/AUDIO_IMPLEMENTATION.md §3.3): the frames
+// follow it, and changing to it and from it never goes back.
+USDCC_TEST(playback_transport_clock) {
+    TestSettings settings;
+    StageManager stages;
+    const StageRefPtr stage = stages.createStage();  // 24 frames a second
+    stage->setPlaybackRange({1.0, 10000.0});
+    PlaybackController playback(&stages);
+    MadeUpClock clock;
+    clock.seconds = 0.0;
+    std::vector<double> shown;
+    auto connection = stage->timeChanged.connect([&](double time) { shown.push_back(time); });
+    const auto shows = [&](double time) { return QTest::qWaitFor([&]() { return stage->time() == time; }, 5000); };
+    // The middle of the frame `frames` after the first.
+    const auto middle = [](int frames) { return (frames + 0.5) / 24.0; };
+
+    playback.setClock(&clock);
+    playback.play();
+    QTest::qWait(100);
+    CHECK(clock.starts.empty() && stage->time() > 1.0, "Every Frame: the clock isn't asked (%g)", stage->time());
+    playback.stop();
+    CHECK(clock.stops == 0, "nor told of a stop");
+
+    playback.setTime(5.0);
+    playback.setMode(PlaybackMode::RealTime);
+    CHECK(clock.starts.empty(), "Real Time, stopped: nothing yet");
+    playback.play();
+    CHECK(clock.starts == std::vector<double>{5.0}, "play: it starts, at the time shown");
+    QTest::qWait(150);
+    CHECK(stage->time() == 5.0, "while it stands at 0, so does the frame (%g)", stage->time());
+    clock.seconds = middle(3);
+    CHECK(shows(8.0), "it runs: the frame it says (%g)", stage->time());
+    clock.seconds = middle(200);
+    CHECK(shows(205.0), "it jumps: so does the frame (%g)", stage->time());
+    CHECK(shown.back() == 205.0 && shown[shown.size() - 2] == 8.0, "with none of those between");
+
+    // It ends: the timer goes on from there, and it comes back behind that.
+    shown.clear();
+    clock.seconds.reset();
+    CHECK(QTest::qWaitFor([&]() { return stage->time() >= 208.0; }, 5000), "it ends: the timer goes on (%g)", stage->time());
+    CHECK(shown.front() > 205.0 && shown.front() < 400.0, "from the same place (%g)", shown.front());
+    clock.seconds = middle(100);
+    QTest::qWait(100);
+    const double held = stage->time();
+    QTest::qWait(150);
+    CHECK(stage->time() == held && held >= 208.0, "back, but behind: the frame waits for it (%g)", stage->time());
+    clock.seconds = middle(static_cast<int>(held) - 5 + 2);
+    CHECK(shows(held + 2.0), "and follows once it has caught up (%g)", stage->time());
+    bool forward = true;
+    for (std::size_t i = 1; i < shown.size(); ++i) forward = forward && shown[i] > shown[i - 1];
+    CHECK(forward, "the frames never went back");
+    CHECK(clock.starts.size() == 1 && clock.stops == 0, "all in one run of it");
+
+    playback.stop();
+    CHECK(clock.stops == 1, "stop: it's told");
+    playback.play();
+    playback.setMode(PlaybackMode::EveryFrame);
+    CHECK(clock.starts.size() == 2 && clock.stops == 2, "Every Frame while playing: it's over for the clock");
+    playback.setMode(PlaybackMode::RealTime);
+    CHECK(clock.starts.size() == 3 && clock.starts.back() == stage->time(), "and Real Time again: it starts anew");
+
+    // Taken away and given again while playing.
+    playback.setClock(nullptr);
+    CHECK(clock.stops == 3 && playback.isPlaying(), "taken away: stopped, and playing goes on");
+    const double before = stage->time();
+    CHECK(QTest::qWaitFor([&]() { return stage->time() >= before + 2.0; }, 5000), "by the timer");
+    clock.seconds = 0.0;
+    playback.setClock(&clock);
+    CHECK(clock.starts.size() == 4 && clock.starts.back() == stage->time(), "given while playing: from the time shown");
+    playback.stop();
+    playback.setClock(nullptr);
+    CHECK(clock.stops == 4, "taken away while stopped: nothing to stop");
 }
 
 USDCC_TEST(timeline_bar) {

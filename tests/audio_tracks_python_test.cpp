@@ -1,5 +1,5 @@
-// usdcc.usd.audio_tracks (docs/planned/AUDIO.md §2): the sounds of a stage that is open in the app
-// and of one that isn't, as dicts. Runs in usdcc_python_tests.
+// usdcc.usd.audio_tracks (docs/in-progress/AUDIO.md §2): the sounds of a stage that is open in
+// the app and of one that isn't, as dicts. Runs in usdcc_python_tests.
 #include "python_test_app.h"
 #include "test_harness.h"
 
