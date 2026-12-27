@@ -27,9 +27,12 @@ public:
     bool start(std::function<void(const QJsonArray&)> changed, QString* error);
     void stop();
 
+    // The undo step a call is, "AI: Scale the cube"; empty when it is none: the tool only reads,
+    // or undoes. `full`: with Full access.
+    QString step(const QString& name, const QJsonObject& arguments, bool full);
     // Runs a tool: its result as tools/call gives it. What it raises is a result too, with
-    // `isError` and the traceback.
-    QJsonObject call(const QString& name, const QJsonObject& arguments);
+    // `isError` and the traceback. Without `full`, only one that reads.
+    QJsonObject call(const QString& name, const QJsonObject& arguments, bool full);
 
 private:
     struct Impl;

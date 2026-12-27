@@ -96,7 +96,7 @@ was built with.
 | Viewport Broadcast | `USDCC_BUILD_VIEWPORT_BROADCAST` | Plugin | On | Opens a port and serves a page | Small |
 | UV View | `USDCC_BUILD_UV_VIEW` | Plugin | On | Hardly; the Primvars panel's UV tab ([PRIMVAR_VIEWER.md](../done/PRIMVAR_VIEWER.md) §18) | Small: new, built for it |
 | Remote asset protocols | `USDCC_BUILD_HTTP`, `_WEBDAV`, `_S3`, `_ASSETSERVER` | USD plugins | On | Assets only from the studio's storage | Small |
-| FBX files | `USDCC_BUILD_FBX` | USD plugin | On | Hardly; only FBX through Autodesk's own `usdfbx` ([MESH_IMPORT.md](MESH_IMPORT.md) §8.1) | Small: new, built for it |
+| FBX files | `USDCC_BUILD_FBX` | USD plugin | On | Hardly; only FBX through Autodesk's own `usdfbx` ([MESH_IMPORT.md](../done/MESH_IMPORT.md) §8.1) | Small: new, built for it |
 | Jolt Physics | `USDCC_BUILD_PHYSICS_JOLT` | Plugin | On | Hardly; for completeness | Small |
 | V-Ray Render | `USDCC_BUILD_VRAY_RENDER` | Python plugin, deploy only | On | Not licensed | Small: deploy and the id |
 | RTX Render | `USDCC_BUILD_RTX_RENDER` | Plugin | Off (as today) | | Rename with an alias |
@@ -105,7 +105,7 @@ was built with.
 | Packs | `USDCC_BUILD_PACKS` | In the app (`app_packs.cpp`) | On | Nothing should be downloaded into a studio's seats, or it copies packs there itself. A pack that is in the store is still loaded ([USD_PLUGINS.md](USD_PLUGINS.md) §10) | Done: sources and `#if USDCC_FEATURE_PACKS` in the app's startup steps (`src/cpp/app/src/app_setup.h`) and `app_updates.cpp` |
 | Peers | `USDCC_BUILD_PEERS` | A library (`usdcc_peers`), linked by `usdcc_usd`, `usdcc_ui`, `usdcc_app` and `usdcc_node` (*checked*) | On | A build that never opens a connection | **Large:** the shared stage, rendering with peers, the render queue and the Peers panel all build on it. Its own plan when it's wanted |
 | Editor link | `USDCC_BUILD_EDITOR_LINK` | In a library (`usdcc_scripting_app`) | On | Other programs running scripts in the app ([VSCODE.md](../done/VSCODE.md)) | Done with its first phase |
-| MCP server | `USDCC_BUILD_MCP` | A library (`usdcc_mcp`), linked by the app | On | Other programs on the machine looking at what is open ([MCP.md](MCP.md)) | Done with its first phase |
+| MCP server | `USDCC_BUILD_MCP` | A library (`usdcc_mcp`), linked by the app | On | Other programs on the machine looking at what is open, or running Python in the app ([MCP.md](MCP.md)) | Done with its first phase |
 
 Not candidates: Python scripting and the plugin SDK. Plugins, settings and much of the UI rely on
 them.

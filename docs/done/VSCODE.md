@@ -152,7 +152,7 @@ came first and built it, in `usdcc_scripting_app`, for both:
 - **Stopping a script** (§6.2).
 
 The transports stay separate. The pipe is the user's own and needs no token; MCP is HTTP on loopback,
-off by default, with a token and access levels.
+off by default, with access levels and, so far, no token.
 
 ## 4. Completion
 

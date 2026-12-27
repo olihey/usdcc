@@ -182,7 +182,7 @@ void DependenciesViewPanel::refresh() {
         // With an overlay, which server's file it is (docs/in-progress/REMOTE_ASSETS.md §5).
         if (!file.origin.empty()) state << tr("from %1").arg(qs(file.origin));
         if (!file.unloaded.empty()) state << tr("%1 unloaded").arg(file.unloaded.size());
-        // A conversion whose source has changed since (docs/in-progress/MESH_IMPORT.md §7).
+        // A conversion whose source has changed since (docs/done/MESH_IMPORT.md §7).
         if (!file.missing && !file.resolving && (file.kinds & (Dependency::Reference | Dependency::Payload))) {
             const mesh_import::Provenance from = mesh_import::provenanceOf(file.resolvedPath);
             if (from.imported && mesh_import::sourceState(from) == mesh_import::SourceState::Changed) {

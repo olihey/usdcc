@@ -3,10 +3,11 @@
 An MCP server inside usdcc, so an AI client (Claude Code, Claude Desktop, Cursor, …) can see and
 drive the running app: read its stages, look at the viewport, and edit, with every edit undoable.
 
-**Status:** investigated 2026-11-16. Phase 1 of §8, the server and the reading tools, was built
-2026-12-26: §12 says what is there, what differs from the plan and what wasn't checked. **An AI
-client can look, and can't change anything:** `run_python` and everything else that edits come with
-phase 2. Facts about MCP come from the specification's 2026-07-28 revision (§10).
+**Status:** investigated 2026-11-16. Phase 1 of §8, the server and the reading tools, and phase 2,
+editing, were built 2026-12-26: §12 and §13 say what is there, what differs from the plan and what
+wasn't checked. **An AI client can look; with Full access, which is off until the user chooses it,
+it can also edit and run Python.** Menus (phase 3) and Claude Desktop (phase 4)
+are missing. Facts about MCP come from the specification's 2026-07-28 revision (§10).
 
 ## 1. Goal
 
@@ -72,8 +73,9 @@ httpx2, pyjwt, opentelemetry-api, jsonschema, sse-starlette, and pywin32 on Wind
    value and the undo steps, with the step's name given by the caller. `RunCapture` moves out of
    the Script Editor to be shared. Partly there since the VS Code link
    ([VSCODE.md](../done/VSCODE.md)): `ScriptRunner::execute()` takes the step's name and returns a
-   `Result` with the error and the number of undo steps, and `RunCapture` is shared. The last
-   expression's value is still missing.
+   `Result` with the error and the number of undo steps, and `RunCapture` is shared. *Built in
+   phase 2:* `ScriptRunner::runAsOneStep()` for work that isn't a script, and the last expression's
+   value, which `run_python` takes itself (`_mcp_tools.py`).
 4. **Python couldn't ask for** a picture, the log's records, the menu's actions, or whether a
    dialog is open. *Built in phase 1:* `usdcc.app`'s `window_picture()`, `Viewport.picture()`,
    `panel_picture()`, `panels()`, `menu_actions()` and `open_dialog()`, and `usdcc.log.records()`
@@ -139,12 +141,13 @@ client ──POST──▶ server thread ──queued──▶ main thread: one 
 - **One call at a time.** One that arrives while another MCP call runs waits for it, up to 32 of
   them, as Claude Code sends several reading calls at once. One that arrives inside a running script
   (a script pumping events) is refused as busy.
-- **A timeout** (`timeout_s`, 60 by default): the reply says the call is still running. It isn't
-  killed; closing the connection asks for the interrupt of §4 item 5.
+- **A timeout** (`timeout_s`, 60 by default) stops the call with the interrupt of §4 item 5, as
+  closing the connection does. A call inside one long operation, or that waits for the user, can't
+  be: the reply says that it is still running, and why (§13).
 - **Dialogs.** Queued calls are also delivered while a modal dialog runs its own event loop, where
   a script could close the stage the dialog is about. So while one is open
   (`QApplication::activeModalWidget()`), only the reading tools and the screenshot work, and the
-  rest answer "a dialog is open: <title>". A script that opens one itself waits for the user, and
+  rest answer "usdcc is showing a dialog: <title>". So they do while a menu is open or the user drags. A script that opens one itself waits for the user, and
   the timeout says so.
 
 ### 5.3 Undo
@@ -168,10 +171,10 @@ Few on purpose: every tool's description is sent to the model with every convers
 | `screenshot` | The window, a viewport or a panel as an image, scaled down to a longest side | 1 |
 | `python_api` | The signatures and docstrings of a `usdcc` module, read from the running app, so it matches the build and its plugins | 1 |
 | `run_python` | Runs code as one undo step. Returns the output, the last expression's value, the traceback, warnings logged meanwhile, and the undo steps | 2 |
-| `validate_stage` | `usdcc.validation.run()` ([VALIDATION.md](../in-progress/VALIDATION.md) §9): the findings by severity and rule, in pages | 2 |
+| `validate_stage` | `usdcc.validation.run()` ([VALIDATION.md](../done/VALIDATION.md) §9): the findings by severity and rule, in pages | 2 |
 | `undo`, `redo` | The current stage's stack | 2 |
 | `list_actions`, `invoke_action` | The main menu's entries by path, with enabled and checked; triggers one. Reaches what has no Python API, such as the Mesh menu | 3 |
-| `import_asset` | File > Import... for a path: `usdcc.usd.import_asset()` ([MESH_IMPORT.md](../in-progress/MESH_IMPORT.md) §10), returning the new prim, the files written and the warnings. Added 2026-11-30, as importing is a dialog and a worker thread that `run_python` can call but a model rarely gets right | 2 |
+| `import_asset` | File > Import... for a path: `usdcc.usd.import_asset()` ([MESH_IMPORT.md](../done/MESH_IMPORT.md) §10), returning the new prim, the files written and the warnings. Added 2026-11-30, as importing is a dialog and a worker thread that `run_python` can call but a model rarely gets right | 2 |
 
 **No `set_attribute`, `create_prim`, `select`, `open_stage` tools at first.** Each is one line in
 `run_python`. They come later if transcripts show the model getting them wrong (§11 #7).
@@ -206,20 +209,20 @@ after changing something, ask `python_api` before guessing a function.
 too, but here the text comes from a model, and the model reads stages. A USD file from elsewhere
 can hold text written to steer it. Nothing in the app can rule that out, so:
 
-- **Off by default.** Edit > Settings > AI: **Let AI clients connect** (`Mcp/enabled`), the port,
-  and the access level. `usdcc --mcp[=read|full]` turns it on for one run without changing the
+- **Off by default.** Edit > Settings > AI: **Let AI clients connect** (`Mcp/enabled`), the port
+  (`Mcp/port`), and the access level (`Mcp/access`). `usdcc --mcp[=read|full]` turns it on for one run without changing the
   setting, for test runs.
-- **Two access levels:** **Read only**, the default (the phase 1 tools), and **Full** (everything).
+- **Two access levels:** **Read only**, the default (the tools marked `read_only`), and **Full** (everything).
   Tools are marked read-only or not in `tools/list`, so a client can ask before the others.
 - **Loopback only.** A web page in a browser can reach 127.0.0.1 too. So `Origin` has to be this
   machine's when there is one, `Host` has to name this machine (a page whose own name was pointed at
   127.0.0.1 passes every check but this), and `Content-Type: application/json` is required. **Copy
   Client Setup** in the settings copies the line of §6.
 - **No token, for now** (*decided 2026-12-26*). **So any program on this machine can read what is
-  open in usdcc, one of another user's too;** the setting's description says so. **A token may be
-  added later:** a bearer token, made once per profile, with **Copy** and **New Token** in the
-  settings, and a `--header` in the line of §6. Decide it again before phase 2 offers Full access,
-  where the same program could run Python with the user's rights.
+  open in usdcc, one of another user's too, and with Full access run Python with the user's
+  rights;** the settings' descriptions say so. **A token may be added later:** a bearer token, made
+  once per profile, with **Copy** and **New Token** in the settings, and a `--header` in the line of
+  §6. Phase 2 was built without one, as decided; **decide it again before a release has Full access.**
 - **Seen:** every call is a record with the source `mcp` in the Log panel (tool, client name,
   time taken); a mark in the status bar while a client has called in the last minute; a toast
   the first time a client connects in a run.
@@ -230,7 +233,7 @@ can hold text written to steer it. Nothing in the app can rule that out, so:
 | Phase | Builds | Exit |
 |---|---|---|
 | **1. Server, reading** *(done, §12)* | `usdcc_mcp`, both eras, `Origin` and `Host`, the queue, settings and `--mcp`, `usdcc.mcp`, the bindings of §4 item 4, the phase 1 tools | Claude Code describes an open stage and shows its viewport, with the screen locked (*not checked locked*) |
-| **2. Editing** | `ScriptRunner` results, `run_python`, undo and redo, access levels, the dialog rule, timeout, the interrupt, the status-bar mark | §1's exit criterion |
+| **2. Editing** *(done, §13)* | `ScriptRunner` results, `run_python`, undo and redo, access levels, the dialog rule, timeout, the interrupt, the status-bar mark | §1's exit criterion |
 | **3. Menu and plugins** | `list_actions`, `invoke_action`; tools from plugins, shown in View > Side Panels > Plugins | A plugin's tool is called; Mesh > Triangulate runs from a client |
 | **4. stdio bridge** | `usdcc-mcp.exe`, the instance files, starting the app, the deploy | Claude Desktop drives a deployed usdcc |
 
@@ -271,10 +274,10 @@ change notices; structured edit tools.
 | 1 | The server in C++, or the Python SDK in the interpreter? | C++ (§5.1). The stateless revision made it small, and the SDK's packages would sit in the plugins' environment. *Built so* |
 | 2 | Qt's `QHttpServer` (the vcpkg port `qthttpserver`, a new module to build), or HTTP by hand on `QTcpServer`? | By hand: Qt HttpServer is GPL-3.0 only, which the BSD-3-Clause release can't ship ([RELEASE.md](../RELEASE.md) §6). *Built so* |
 | 3 | Serve the older `initialize` opening too? | Yes, without sessions: 2025-11-25 and 2025-06-18. Claude Code no longer needs it; Cursor and others weren't checked. Drop it once nobody does. *Confirmed 2026-12-26* |
-| 4 | A token on loopback, or none for ease? | **None for now** (*decided 2026-12-26*), maybe later (§7) |
-| 5 | The access level when first turned on | Read only, the only one in phase 1. *Confirmed 2026-12-26* |
-| 6 | `run_python`'s variables | Open, for phase 2. Recommended: fresh for each call; `keep_variables` uses a namespace of the server's own, not the Script Editor's |
-| 7 | Structured edit tools (`set_attribute`, …)? | Open, for phase 2. Recommended: not at first (§5.4) |
+| 4 | A token on loopback, or none for ease? | **None for now** (*decided 2026-12-26*), maybe later. Open again before a release has Full access (§7) |
+| 5 | The access level when first turned on | Read only. *Confirmed 2026-12-26* |
+| 6 | `run_python`'s variables | Fresh for each call; `keep_variables` uses a namespace of the server's own, not the Script Editor's. *Built so* |
+| 7 | Structured edit tools (`set_attribute`, …)? | Not at first (§5.4). *Built so* |
 | 8 | Built in, or a plugin? | Built in. The queue, the access level and the status bar belong to the app, and a plugin shouldn't be able to open this door. A studio can leave it out of its build (`USDCC_BUILD_MCP`) |
 | 9 | The default port | 47811, a setting. macOS's `/etc/services` has nobody there, and Viewport Broadcast has 47810. It is inside Linux's range for outgoing connections, so it can be taken there by chance; then the next one is used. *Confirmed 2026-12-26* |
 
@@ -298,9 +301,9 @@ Then **Copy Client Setup**, and the line it copies in a terminal, once.
 
 - **No token,** and `Host` is checked as well as `Origin` (§7).
 - **Calls wait for each other** instead of being refused (§5.2).
-- **Only tools marked `read_only` are offered,** wherever they come from: another is neither listed nor
-  run. `--mcp=full` is refused with an error in the log, and `--mcp` doesn't beat a studio that has
-  locked the setting off ([STUDIO_CONFIG.md](../done/STUDIO_CONFIG.md)).
+- **Only tools marked `read_only` are offered with Read only,** wherever they come from: another is
+  neither listed nor run. `--mcp` doesn't beat a studio that has locked the setting off
+  ([STUDIO_CONFIG.md](../done/STUDIO_CONFIG.md)).
 - **A plugin's tools already work,** and go when it is reloaded. Showing them in View > Side Panels >
   Plugins is still phase 3, as are the tools over `menu_actions()`.
 - **Every open stage has an id,** which each tool takes as `stage`.
@@ -308,8 +311,7 @@ Then **Copy Client Setup**, and the line it copies in a terminal, once.
 - **An error in the arguments is a result with `isError`,** which the specification asks for so that the
   model can correct itself.
 
-**Not there yet,** and listed under later phases: the timeout, the interrupt and the status-bar mark
-(2), the files that say which apps run (4).
+**Not there yet,** and listed under a later phase: the files that say which apps run (4).
 
 **Checked in the app** (macOS arm64, 2026-12-26, a test profile, Claude Code 2.1.355):
 
@@ -319,7 +321,7 @@ Then **Copy Client Setup**, and the line it copies in a terminal, once.
   and of the whole window are complete, and a color changed by a script after that is in the next
   picture. Phase 2 needs just that.
 - **A second usdcc** gets port 47812, and each answers for its own stages.
-- **`--mcp=full`** is refused in the log, and the app quits cleanly while the server runs.
+- **The app quits cleanly** while the server runs.
 
 **The official conformance suite** (`@modelcontextprotocol/conformance` 0.2.0, 2026-12-26, the same
 machine) found two mistakes, both in telling the two forms apart, and both corrected:
@@ -359,3 +361,50 @@ usdcc as it is, and again with three of its tools (text, image, error) added by 
 - **Windows and Linux,** and any client but Claude Code.
 - **A build with `USDCC_BUILD_MCP=OFF`** was only compiled, the app's own sources, not linked or
   started. CI builds one after a merge.
+
+## 13. Phase 2 as built
+
+**Turning it on:** Edit > Settings > AI > **Access** > Full, or `usdcc --mcp=full` for one run. Read only
+stays the default, and changing it applies at once, to a call that already waits too.
+
+| Piece | Where | Notes |
+|---|---|---|
+| Access | `mcp_server.h` (`Access`), `mcp_service.h` (`Mcp/access`) | With Read only, a tool that edits is neither listed nor run, and a client that asks for one by name is told where the user can allow it. A studio that locks the setting to Read only beats `--mcp=full` |
+| The undo step | `ScriptRunner::runAsOneStep()`, `usdcc.mcp._step()` | Any tool not marked `read_only`, a plugin's too: "AI: " and its `description` argument, else the tool's name. `undo` and `redo` are no step |
+| Its report | `mcp_server.cpp` | A second text after the tool's own answer: `undo_steps`, `undo_step` and `output`, what it printed and logged (the last 40,000 characters) |
+| Tools | `_mcp_tools.py` | `run_python`, `undo`, `redo`, `import_asset`; and `validate_stage`, which reads, so Read only has it too |
+| Stopping | `PythonRuntime::stop()`, asked for by the server's thread | When the time is up, or the client closes the connection. Only the call it is meant for, never a script after it |
+| The user first | `openDialogText()` (`user_dialog.h`, shared with the editor link), `ScriptRunner::isMidEdit()` | No editing call while a dialog or menu is open, or during a drag |
+| The mark | `usdcc/mcp/client_mark.h` | "AI: Claude Code" in the status bar for a minute after a call, with the last one in its tooltip. A click opens Settings > AI |
+| The log | `mcp_server.cpp` | An editing call is written before it runs, with its code, so it is there after a crash too |
+| Tests | `tests/mcp_server_test.cpp` | Over real HTTP: each of the above |
+
+**What differs from the plan:**
+
+- **The timeout stops the call.** The plan let it run on and only said so. A model does write a loop that
+  doesn't end, and then nothing could end it but killing the app, with the user's unsaved work: the main
+  thread is busy, so no button works. What the call did until then stays, as a "(failed)" step to undo.
+  A longer job asks for a longer `timeout_s`, up to an hour.
+- **Two calls can't be stopped:** one inside a single long operation (opening a big stage, `time.sleep()`)
+  stops when that returns, and one that opened a dialog waits for the user. After the timeout the client
+  is told which it is, and `get_log` says how it ended.
+- **Only a tool with a `timeout_s` parameter has a timeout.** An import or a validation doesn't: stopped
+  halfway, or right after it was done, it would only look failed.
+- **`undo` says what it undid,** and its description asks the model to leave the user's own steps alone.
+  They are in one history, selections included.
+
+**Checked in the app** (macOS, 2026-12-26, a test profile, `--mcp=full`, Claude Code 2.1.355):
+
+- Claude Code was asked to open a stage, make its cube twice as big and show it. It called
+  `get_app_state`, `python_api`, `run_python` and `screenshot`; the edit was one step, "AI: Make the cube
+  twice as big", and `undo` reverted it. The file wasn't touched.
+- `while True: pass` with a `timeout_s` of 2 came back after 2.4 s, and the app went on.
+- The mark showed "AI: Claude Code", and a click on it opened Settings > AI.
+- The app quit cleanly while the server ran.
+
+**Not checked:** Windows and Linux outside the tests; Claude Code's own question before a tool that
+edits, as the try allowed the server's tools beforehand; a big import through `import_asset`.
+
+**Security, still open:** with Full access and no token, every program on this machine can run Python as
+the user, one of another user's too (§7). The setting's description says it in those words.
+

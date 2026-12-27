@@ -1,6 +1,6 @@
 #pragma once
 
-// Checks made by filling in a form rather than writing code (docs/in-progress/VALIDATION.md §5.3).
+// Checks made by filling in a form rather than writing code (docs/done/VALIDATION.md §5.3).
 // Qt-free.
 
 #include "usdcc/usd/validation_finding.h"

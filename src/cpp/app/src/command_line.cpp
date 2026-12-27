@@ -41,7 +41,8 @@ CommandLine::CommandLine(const QCoreApplication& app)
 #if USDCC_FEATURE_MCP
       ,
       mcp(QStringLiteral("mcp"),
-          QObject::tr("Let AI clients on this machine connect this time, to read (docs/in-progress/MCP.md). --mcp alone is --mcp=read."),
+          QObject::tr("Let AI clients on this machine connect this time (docs/in-progress/MCP.md): \"read\" to look, \"full\" to edit and run Python too. "
+                      "--mcp alone is --mcp=read."),
           QObject::tr("access"))
 #endif
 {

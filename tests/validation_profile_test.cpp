@@ -1,4 +1,4 @@
-// Validation profiles and checks (docs/in-progress/VALIDATION.md §5.3, §6): precedence, what a file
+// Validation profiles and checks (docs/done/VALIDATION.md §5.3, §6): precedence, what a file
 // keeps, the library, each kind of check finding and passing, severities, and ignored findings.
 // Runs in usdcc_tests.
 #include "test_harness.h"

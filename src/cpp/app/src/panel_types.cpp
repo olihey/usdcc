@@ -98,7 +98,7 @@ void registerPanelTypes(AppContext& ctx) {
                                                 QWidget* parent) -> ui::ViewPanel* {
                        return new usd::CurveEditorViewPanel(&stageManager, stage, undoManager, title, parent);
                    });
-    // Validation profiles (docs/in-progress/VALIDATION.md §6), before a panel shows them.
+    // Validation profiles (docs/done/VALIDATION.md §6), before a panel shows them.
     {
         std::vector<std::filesystem::path> folders = scripting::ValidationRuleFiles::defaultFolders();
         const std::filesystem::path user = folders.front();
@@ -108,7 +108,7 @@ void registerPanelTypes(AppContext& ctx) {
         }
         usd::validation::ProfileLibrary::instance().setFolders(user, std::move(folders));
     }
-    // What OpenUSD's validators say about the stage (docs/in-progress/VALIDATION.md).
+    // What OpenUSD's validators say about the stage (docs/done/VALIDATION.md).
     panelTypes.add(QStringLiteral("validation"), QObject::tr("Validation"),
                    [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,
                                                 QWidget* parent) -> ui::ViewPanel* {

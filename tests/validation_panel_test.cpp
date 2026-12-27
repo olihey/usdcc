@@ -1,4 +1,4 @@
-// The Validation panel (docs/in-progress/VALIDATION.md §8): running, grouping, filtering, selecting
+// The Validation panel (docs/done/VALIDATION.md §8): running, grouping, filtering, selecting
 // prims from rows, going stale, an edit or Cancel ending a run, and closing during one. Runs in
 // usdcc_ui_tests (offscreen).
 #include "test_harness.h"

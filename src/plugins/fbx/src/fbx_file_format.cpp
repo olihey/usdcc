@@ -1,5 +1,5 @@
 // UsdccFbxFileFormat: .fbx as a read-only USD layer, through ufbx
-// (docs/in-progress/MESH_IMPORT.md §8.1), and UsdccFbxPackageResolver, which serves the images
+// (docs/done/MESH_IMPORT.md §8.1), and UsdccFbxPackageResolver, which serves the images
 // embedded in an FBX as "<file>.fbx[<name>]", as usdGltf's resolver does for a .glb.
 
 #include "fbx_reader.h"

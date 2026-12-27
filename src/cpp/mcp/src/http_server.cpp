@@ -172,7 +172,11 @@ void HttpServer::read(QTcpSocket* socket) {
 
     auto exchange = std::make_shared<HttpExchange>();
     exchange->socket = socket;
-    connect(socket, &QTcpSocket::disconnected, this, [exchange]() { exchange->gone = true; });
+    connect(socket, &QTcpSocket::disconnected, this, [this, exchange]() {
+        exchange->gone = true;
+        // Answered, it has no socket any more.
+        if (exchange->socket && onGone) onGone(exchange);
+    });
     if (onRequest) {
         onRequest(request, exchange);
     } else {

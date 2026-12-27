@@ -1,7 +1,7 @@
 #pragma once
 
 // Which rules run, how severe they are and with which parameters
-// (docs/in-progress/VALIDATION.md §6). Qt-free.
+// (docs/done/VALIDATION.md §6). Qt-free.
 
 #include "usdcc/core/signal.h"
 #include "usdcc/usd/validation_rules.h"
