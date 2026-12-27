@@ -6,6 +6,7 @@
 
 #include "usdcc/core/settings.h"
 #include "usdcc/usd/anim_edit.h"
+#include "usdcc/usd/audio_tracks.h"
 #include "usdcc/usd/physics_bake.h"
 #include "usdcc/usd/physics_check.h"
 #include "usdcc/usd/physics_session.h"
@@ -43,6 +44,15 @@ namespace {
 StageRefPtr openStageWithId(const StageManager& manager, long cacheId) {
     StageRefPtr stage = manager.findByCacheId(cacheId);
     if (!stage) throw py::value_error("no open stage with cache id " + std::to_string(cacheId));
+    return stage;
+}
+
+// The stage of a pxr `Usd.Stage`, one of the app's or not, or a TypeError or ValueError.
+PXR_NS::UsdStageRefPtr stageFromPython(const py::object& object) {
+    const PXR_NS::pxr_boost::python::extract<PXR_NS::UsdStagePtr> extracted(object.ptr());
+    if (!extracted.check()) throw py::type_error("it isn't a Usd.Stage");
+    const PXR_NS::UsdStageRefPtr stage(extracted());
+    if (!stage) throw py::value_error("the stage is closed");
     return stage;
 }
 }  // namespace
@@ -141,20 +151,13 @@ void bindStageManager(py::module_& m) {
     m.def(
         "stage_diff",
         [](py::object pythonA, py::object pythonB, bool layers, double tolerance, bool instances, const std::string& root) {
-            const auto stageOf = [](const py::object& object) {
-                const PXR_NS::pxr_boost::python::extract<PXR_NS::UsdStagePtr> extracted(object.ptr());
-                if (!extracted.check()) throw py::type_error("it isn't a Usd.Stage");
-                const PXR_NS::UsdStageRefPtr stage(extracted());
-                if (!stage) throw py::value_error("the stage is closed");
-                return stage;
-            };
             if (tolerance < 0.0) throw py::value_error("the tolerance is 0 or more");
             if (!root.empty() && !PXR_NS::SdfPath::IsValidPathString(root)) throw py::value_error("it isn't a path: " + root);
             diff::Options options;
             options.layers = layers;
             options.tolerance = tolerance;
             options.instances = instances;
-            diff::StageDiff run(stageOf(pythonA), stageOf(pythonB), options,
+            diff::StageDiff run(stageFromPython(pythonA), stageFromPython(pythonB), options,
                                 root.empty() ? PXR_NS::SdfPath::AbsoluteRootPath() : PXR_NS::SdfPath(root));
             {
                 const py::gil_scoped_release unlocked;
@@ -167,6 +170,38 @@ void bindStageManager(py::module_& m) {
             return lines;
         },
         py::arg("a"), py::arg("b"), py::arg("layers"), py::arg("tolerance"), py::arg("instances"), py::arg("root"));
+    // usdcc.usd.audio_tracks(): any stage. Without `range`, the stage's own.
+    m.def(
+        "audio_tracks",
+        [](py::object pythonStage, const std::optional<std::pair<double, double>>& range) {
+            const PXR_NS::UsdStageRefPtr stage = stageFromPython(pythonStage);
+            std::vector<AudioTrack> tracks;
+            {
+                const py::gil_scoped_release unlocked;
+                const TimeRange played = range ? TimeRange{range->first, range->second} : stageTimeRange(stage);
+                for (const PXR_NS::SdfPath& path : audioPrims(stage)) {
+                    if (std::optional<AudioTrack> track = audioTrack(stage->GetPrimAtPath(path), played)) {
+                        tracks.push_back(*std::move(track));
+                    }
+                }
+            }
+            py::list result;
+            for (const AudioTrack& track : tracks) {
+                py::dict each;
+                each["prim"] = track.prim.GetString();
+                each["path"] = track.authoredPath;
+                each["file"] = track.file;
+                each["start"] = track.start;
+                each["end"] = track.end;
+                each["loops"] = track.loops;
+                each["media_offset"] = track.mediaOffset;
+                each["spatial"] = track.spatial;
+                each["gain"] = track.gain;
+                result.append(each);
+            }
+            return result;
+        },
+        py::arg("stage"), py::arg("range"));
     m.def("validation_profiles", []() {
         std::vector<std::string> names;
         for (const validation::Profile& profile : validation::ProfileLibrary::instance().profiles()) names.push_back(profile.name);

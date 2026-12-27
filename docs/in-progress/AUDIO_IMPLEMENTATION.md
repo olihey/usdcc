@@ -201,20 +201,23 @@ run it from PR 4 on:
 
 ### 3.2 PR 2: prims to tracks
 
-**New:** `audio_tracks.h` and `.cpp` in `usdcc_usd`, `tests/audio_tracks_test.cpp`. **Changed:** `bind_usd.cpp`,
+**Built** 2026-12-27, issue [#389](https://github.com/olihey/usdcc/issues/389).
+
+**New:** `audio_tracks.h` and `.cpp` in `usdcc_usd`, `tests/audio_tracks_test.cpp` and
+`tests/audio_tracks_python_test.cpp`. **Changed:** `bind_usd.cpp`,
 `src/python/usdcc/usd.py`, `src/python/stubs/_usdcc_app.pyi` (by `tools/app_stub.py`).
 
 ```cpp
 struct AudioTrack {
     PXR_NS::SdfPath prim;
-    std::string authoredPath;
+    std::string authoredPath;    // its variables filled in
     std::string file;            // resolved; empty when it doesn't
     double start = 0.0;          // time codes, in order
     std::optional<double> end;   // none: the end of the file
     bool loops = false;
     double mediaOffset = 0.0;
     bool spatial = true;
-    std::vector<double> gain;    // one, or one per whole frame of `range`
+    std::vector<double> gain;    // 0 or more: one, or one per whole frame of `range`
 };
 // The prims that sound: active, loaded and defined, in instances too.
 std::vector<PXR_NS::SdfPath> audioPrims(const PXR_NS::UsdStagePtr& stage, const PXR_NS::SdfPath& under = {});
@@ -231,11 +234,19 @@ std::optional<AudioTrack> audioTrack(const PXR_NS::UsdPrim& prim, const TimeRang
 
 - **"Stage's"** is `stageTimeRange()` if both ends are authored, else `range`, the playback range.
 - **`gain`** is one number unless it might vary over time. Then it is read at every whole frame of `range`,
-  which covers time samples, splines and Held Between Keys alike.
+  which covers time samples, splines and Held Between Keys alike. The first is at
+  `playbackFrames(range).start`. A single key counts too: the one number is read at that frame, not at the
+  default time. At most a million frames are read, so that a range written by mistake doesn't fill the
+  memory; the last value holds.
+- **`end` is never before `start`.** A `loopFromStart` that begins after the stage's end lasts no time; its ends
+  aren't swapped.
+- **Not a number, or infinite,** counts as 0, for `gain` too. Negative gain is 0 here already.
+- **Instances** are entered one by one, only those whose prototype has a sound (§2.5).
 - **An empty `filePath`** is no track and no message: Create has just made the prim.
 
-**Python:** `usdcc.usd.audio_tracks(stage)`, a list of dicts, moved here from phase 2 since it is what makes this
-PR testable from the Script Editor.
+**Python:** `usdcc.usd.audio_tracks(stage)`, a list of dicts (`prim`, `path`, `file`, `start`, `end`, `loops`,
+`media_offset`, `spatial`, `gain`) over the playback range, or the stage's own for one that isn't open. Moved
+here from phase 2 since it is what makes this PR testable from the Script Editor.
 
 **Tests:** each mode; the ends the wrong way round; a stage with and without a range; a sublayer with an
 offset, with a scale and with another frame rate; animated gain; an inactive prim, an unloaded payload, an
