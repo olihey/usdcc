@@ -7,6 +7,7 @@ for.
 from __future__ import annotations
 
 import ast
+import difflib
 import fnmatch
 import importlib.util
 import inspect
@@ -22,7 +23,7 @@ from pxr import Sdf, Tf, Usd, UsdGeom
 
 import usdcc
 from usdcc import app, log, tools, usd
-from usdcc.mcp import Image, ToolError
+from usdcc.mcp import Image, ToolError, _MenuAction
 
 StageId = Annotated[int | None, "An open stage's id, from get_app_state; without it, the current stage"]
 
@@ -435,6 +436,26 @@ def validate_stage(
     }
 
 
+# --- The main menu -----------------------------------------------------------
+
+
+def list_actions(search: Annotated[str, "Only entries with this in their path: \"mesh\""] = "") -> Any:
+    """The main menu's entries, by path, as they are at this moment: greyed out ones have
+    `enabled` false, and ones that can be ticked have `checked`. One that ends in "..." or "…"
+    opens a dialog. What a plugin added is here too."""
+    found = []
+    for entry in app.menu_actions():
+        if search.lower() not in entry["path"].lower():
+            continue
+        shown = {"path": entry["path"]}
+        if not entry["enabled"]:
+            shown["enabled"] = False
+        if entry["checked"] is not None:
+            shown["checked"] = entry["checked"]
+        found.append(shown)
+    return {"actions": found}
+
+
 # --- usdcc's Python ----------------------------------------------------------
 
 
@@ -610,7 +631,30 @@ def import_asset(
         raise ToolError(str(error)) from None
 
 
-TOOLS = (get_app_state, list_prims, get_prim, get_layers, get_log, screenshot, python_api, validate_stage)
+def invoke_action(path: Annotated[str, "The entry's path, as list_actions gives it: \"Mesh/Triangulate\""]) -> Any:
+    """Triggers an entry of the main menu, as a click on it does: for what has no Python function.
+    It works on the user's selection, in the current stage. What it changes is one undo step. When it
+    opens a dialog, the result says so at once: only the user can go on there, so tell them."""
+    entries = {entry["path"]: entry for entry in app.menu_actions()}
+    entry = entries.get(path)
+    if entry is None:
+        close = difflib.get_close_matches(path, entries, 5, 0.5)
+        raise ToolError("the menu has no %s. %s" % (path, "Close to it: " + ", ".join(close) if close else "list_actions says what it has"))
+    if path in _NOT_INVOKED:
+        raise ToolError("%s isn't for a client: %s" % (path, _NOT_INVOKED[path]))
+    if not entry["enabled"]:
+        raise ToolError("%s is greyed out now. Many entries need a selection, or a stage" % path)
+    return _MenuAction(path, path.rsplit("/", 1)[-1].rstrip(".\u2026"))
+
+
+# What a call can't do to the app it runs in, or to the undo step it is.
+_NOT_INVOKED = {
+    "File/Exit": "it would end the app before it could answer",
+    "Edit/Undo": "use the tool undo",
+    "Edit/Redo": "use the tool redo",
+}
+
+TOOLS = (get_app_state, list_prims, get_prim, get_layers, get_log, screenshot, python_api, validate_stage, list_actions)
 
 # Each with what names its undo step, from the call's arguments: None for a call that is no step.
 EDITING_TOOLS = (
@@ -618,4 +662,5 @@ EDITING_TOOLS = (
     (undo, lambda arguments: None),
     (redo, lambda arguments: None),
     (import_asset, lambda arguments: "Import " + os.path.basename(arguments["path"])),
+    (invoke_action, lambda arguments: None),  # the server makes the step, around the entry
 )

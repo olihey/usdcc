@@ -12,6 +12,7 @@
 #include "usdcc/mcp/mcp_service.h"
 #include "usdcc/scripting/app_module.h"
 #include "usdcc/scripting/plugin_manager.h"
+#include "usdcc/scripting/plugin_manager_side_panel.h"
 #include "usdcc/scripting/python_runtime.h"
 #include "usdcc/scripting/script_runner.h"
 #include "usdcc/tools/tool_set.h"
@@ -41,7 +42,9 @@
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QTreeWidget>
 #include <QUndoStack>
+#include <QWidgetAction>
 
 #include <atomic>
 #include <filesystem>
@@ -196,7 +199,7 @@ USDCC_TEST(mcp_opens_in_both_forms) {
     CHECK(initialized.status == 202 && initialized.body.isEmpty(), "a notification is accepted, without a body: %d", initialized.status);
     CHECK(namedMethod.status == 202, "the version header says which form it is, whatever other headers there are: %d %s", namedMethod.status, namedMethod.body.constData());
     CHECK(ping.status == 200 && ping.json().value("result").isObject(), "ping");
-    CHECK(namesIn(listed) == QStringList({"get_app_state", "list_prims", "get_prim", "get_layers", "get_log", "screenshot", "python_api", "validate_stage"}),
+    CHECK(namesIn(listed) == QStringList({"get_app_state", "list_prims", "get_prim", "get_layers", "get_log", "screenshot", "python_api", "validate_stage", "list_actions"}),
           "the tools that read: %s", qPrintable(namesIn(listed).join(' ')));
     CHECK(namesIn(legacyListed) == namesIn(listed) && !legacyListed.result().contains("resultType"), "the same tools in the older form");
     CHECK(legacyCall.status == 200 && !legacyCall.failed() && legacyCall.data().contains("stages"), "and calls: %s", legacyCall.body.constData());
@@ -425,7 +428,128 @@ USDCC_TEST(mcp_screenshot_and_menu) {
                     "entries = {each['path']: each for each in usdcc.app.menu_actions()}\n"
                     "assert entries['File/Snap Now']['checked'] is True and entries['File/Snap Now']['enabled'], entries\n"
                     "assert entries['File/Off']['checked'] is None and not entries['File/Off']['enabled'], entries\n"),
-          "the main menu's entries, for phase 3");
+          "the main menu's entries");
+}
+
+// The main menu, for what has no Python function: what there is, and a click on it (§5.4).
+USDCC_TEST(mcp_menu_entries) {
+    const TestSettings settings;
+    auto& app = pythonTestApp();
+    const auto stage = app.stages.createStage();
+    const auto has = [&](const char* path) { return bool(stage->usdStage()->GetPrimAtPath(PXR_NS::SdfPath(path))); };
+    usdcc::ui::MainWindow window;
+    usdcc::ui::ViewPanelRegistry panels;
+    int exits = 0;
+    auto* file = window.mainMenuBar()->addMenu(QStringLiteral("&File"));
+    QObject::connect(file->addAction(QStringLiteral("E&xit")), &QAction::triggered, &window, [&] { ++exits; });
+    // Filled as it opens, as many of usdcc's are.
+    auto* things = window.mainMenuBar()->addMenu(QStringLiteral("&Things"));
+    int filled = 0;
+    QObject::connect(things, &QMenu::aboutToShow, things, [&] {
+        things->clear();
+        ++filled;
+        things->addAction(QStringLiteral("Add &Prim\tCtrl+P"), things, [&] { stage->usdStage()->DefinePrim(PXR_NS::SdfPath("/FromMenu")); });
+        things->addAction(QStringLiteral("Not Now"))->setEnabled(false);
+        things->addAction(new QWidgetAction(things));
+    });
+    QAction* grid = window.mainMenuBar()->addMenu(QStringLiteral("&View"))->addMenu(QStringLiteral("Show"))->addAction(QStringLiteral("Grid"));
+    grid->setCheckable(true);
+    const usdcc::scripting::AppContextScope context({&app.stages, &app.undo, &app.tools, &window, &panels});
+    CHECK(runPython("import usdcc.app\n"
+                    "def fails():\n"
+                    "    raise ValueError('not today')\n"
+                    "usdcc.app.add_menu_action('Things2/Fails', fails)\n"),
+          "an entry of a script's");
+    const Bench reading;
+    const Bench bench(Access::Full);
+    Reply all, some, withheld, added, ticked, off, missing, exit, undo, failing;
+    talk([&] {
+        all = callTool(reading.port, "list_actions");
+        some = callTool(reading.port, "list_actions", {{"search", "THINGS/"}});
+        withheld = callTool(reading.port, "invoke_action", {{"path", "Things/Add Prim"}});
+        added = callTool(bench.port, "invoke_action", {{"path", "Things/Add Prim"}});
+    });
+    const auto entry = [](const Reply& reply, const char* path) {
+        for (const QJsonValue& each : reply.data().value("actions").toArray()) {
+            if (each.toObject().value("path") == path) return each.toObject();
+        }
+        return QJsonObject();
+    };
+    CHECK(filled > 0 && !entry(all, "Things/Add Prim").isEmpty() && !entry(all, "Things/Add Prim").contains("enabled"), "a menu filled as it opens: %s", all.body.constData());
+    CHECK(entry(all, "Things/Not Now").value("enabled") == QJsonValue(false) && entry(all, "View/Show/Grid").value("checked") == QJsonValue(false), "greyed out, and ticked or not");
+    CHECK(some.data().value("actions").toArray().size() == 2, "a search: %s", some.body.constData());
+    CHECK(withheld.errorCode() == -32602, "Read only triggers nothing");
+    CHECK(!added.failed() && added.data().value("path") == "Things/Add Prim" && has("/FromMenu") && added.report().value("undo_step") == "AI: Add Prim" &&
+              app.undo.stack(stage)->undoText() == "AI: Add Prim",
+          "a click, as one step: %s", added.body.constData());
+    app.undo.stack(stage)->undo();
+    CHECK(!has("/FromMenu"), "to undo");
+
+    const int steps = app.undo.stack(stage)->count();
+    talk([&] {
+        ticked = callTool(bench.port, "invoke_action", {{"path", "View/Show/Grid"}});
+        off = callTool(bench.port, "invoke_action", {{"path", "Things/Not Now"}});
+        missing = callTool(bench.port, "invoke_action", {{"path", "Things/Add Prims"}});
+        exit = callTool(bench.port, "invoke_action", {{"path", "File/Exit"}});
+        undo = callTool(bench.port, "invoke_action", {{"path", "Edit/Undo"}});
+        failing = callTool(bench.port, "invoke_action", {{"path", "Things2/Fails"}});
+    });
+    CHECK(grid->isChecked() && ticked.data().value("checked") == QJsonValue(true) && ticked.report().value("undo_steps").toInt() == 0, "ticked: %s", ticked.body.constData());
+    CHECK(off.failed() && off.text().contains("greyed out"), "greyed out: %s", off.body.constData());
+    CHECK(missing.failed() && missing.text().contains("Things/Add Prim"), "one that isn't there, and what is close: %s", missing.body.constData());
+    CHECK(exit.failed() && exits == 0 && undo.failed(), "Exit isn't for a client: %s", exit.body.constData());
+    CHECK(failing.report().value("output").toString().contains("not today"), "what went wrong: %s", failing.body.constData());
+    CHECK(app.undo.stack(stage)->count() == steps, "none of these is a step");
+    CHECK(runPython("import usdcc.app\nusdcc.app.remove_menu_action('Things2/Fails')\n"), "removed");
+    app.stages.closeStage(stage);
+}
+
+// An entry with a dialog: the client hears of it at once, and can look while the user answers.
+USDCC_TEST(mcp_menu_entry_with_a_dialog) {
+    const TestSettings settings;
+    auto& app = pythonTestApp();
+    const auto stage = app.stages.createStage();
+    usdcc::ui::MainWindow window;
+    usdcc::ui::ViewPanelRegistry panels;
+    window.mainMenuBar()->addMenu(QStringLiteral("File"))->addAction(QStringLiteral("Name It..."), &window, [&] {
+        QDialog dialog(&window);
+        dialog.setObjectName(QStringLiteral("mcpName"));
+        dialog.setWindowTitle(QStringLiteral("Which name?"));
+        if (dialog.exec() == QDialog::Accepted) stage->usdStage()->DefinePrim(PXR_NS::SdfPath("/Named"));
+    });
+    QDialog open(&window);
+    open.setWindowTitle(QStringLiteral("Still here"));
+    window.mainMenuBar()->addMenu(QStringLiteral("View"))->addAction(QStringLiteral("Open It..."), &open, &QDialog::open);
+    const usdcc::scripting::AppContextScope context({&app.stages, &app.undo, &app.tools, &window, &panels});
+    const Bench bench(Access::Full);
+    Reply opened, state, edit, after, shown;
+    bool cursor = true;
+    talk([&] {
+        opened = callTool(bench.port, "invoke_action", {{"path", "File/Name It..."}});
+        state = callTool(bench.port, "get_app_state");
+        edit = callTool(bench.port, "run_python", {{"code", "1"}});
+        QMetaObject::invokeMethod(qApp, [&] {
+            cursor = QGuiApplication::overrideCursor();
+            for (QWidget* widget : QApplication::topLevelWidgets()) {
+                if (widget->objectName() == "mcpName") static_cast<QDialog*>(widget)->accept();
+            } }, Qt::QueuedConnection);
+        // Until the dialog has closed, an editing call is refused.
+        for (int i = 0; i < 100; ++i) {
+            after = callTool(bench.port, "run_python", {{"code", "import usdcc.usd\nbool(usdcc.usd.current_stage().GetPrimAtPath('/Named'))"}});
+            if (!after.failed()) break;
+            QThread::msleep(20);
+        }
+    });
+    CHECK(!opened.failed() && opened.data().value("waits_for_the_user").toString().contains("Which name?"), "it says so at once: %s", opened.body.constData());
+    CHECK(state.data().value("open_dialog") == "Which name?", "looking goes on: %s", state.body.constData());
+    CHECK(edit.failed() && edit.text().contains("Which name?"), "editing waits: %s", edit.body.constData());
+    CHECK(!cursor, "no busy cursor over the dialog");
+    CHECK(after.data().value("value") == QJsonValue(true) && app.undo.stack(stage)->undoText() == "AI: Name It", "what it did after is the step: %s, %s", after.body.constData(),
+          qPrintable(app.undo.stack(stage)->undoText()));
+    talk([&] { shown = callTool(bench.port, "invoke_action", {{"path", "View/Open It..."}}); });
+    CHECK(shown.data().value("waits_for_the_user").toString().contains("Still here"), "one that doesn't hold up the entry: %s", shown.body.constData());
+    open.close();
+    app.stages.closeStage(stage);
 }
 
 // Calls wait for each other, and one a running script's own event loop delivers is refused.
@@ -544,7 +668,7 @@ USDCC_TEST(mcp_full_access_offers_the_rest) {
     });
     CHECK(discover.result().value("instructions").toString().contains("run_python"), "the model is told");
     const QStringList names = namesIn(listed);
-    for (const char* name : {"run_python", "undo", "redo", "import_asset", "add_prim"}) CHECK(names.contains(name), "%s is offered: %s", name, qPrintable(names.join(' ')));
+    for (const char* name : {"run_python", "undo", "redo", "import_asset", "invoke_action", "add_prim"}) CHECK(names.contains(name), "%s is offered: %s", name, qPrintable(names.join(' ')));
     for (const QJsonValue& tool : listed.result().value("tools").toArray()) {
         if (tool.toObject().value("name") != "run_python") continue;
         const QJsonObject hints = tool.toObject().value("annotations").toObject();
@@ -947,7 +1071,9 @@ USDCC_TEST(mcp_plugin_tools_go_on_reload) {
         if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) file.write(content);
     };
     const auto code = [](const QByteArray& name) {
-        return "import usdcc.mcp\ndef activate(plugin):\n    @usdcc.mcp.tool(read_only=True)\n    def " + name + "() -> str:\n        'From a plugin.'\n        return 'hello'\n";
+        return "import usdcc.mcp\ndef activate(plugin):\n    @usdcc.mcp.tool(read_only=True)\n    def " + name +
+               "() -> str:\n        'From a plugin.'\n        return 'hello'\n"
+               "    @usdcc.mcp.tool\n    def plugin_edit() -> str:\n        'Edits.'\n        return 'edited'\n";
     };
     write("mcpplug/usdcc-plugin.json", R"({"api": 1, "id": "test.mcpplug", "name": "MCP Plug", "version": "1.0.0", "python": {"module": "mcpplug"}})");
     write("mcpplug/python/mcpplug/__init__.py", code("plugin_look"));
@@ -955,9 +1081,23 @@ USDCC_TEST(mcp_plugin_tools_go_on_reload) {
     options.folders = {std::filesystem::path(folder.path().toStdString())};
     options.crashMarker = std::filesystem::path(folder.filePath("marker.txt").toStdString());
     usdcc::scripting::PluginManager plugins(options);
+    auto& app = pythonTestApp();
+    usdcc::ui::MainWindow window;
+    usdcc::ui::ViewPanelRegistry panels;
+    const usdcc::scripting::AppContextScope context({&app.stages, &app.undo, &app.tools, &window, &panels, &plugins});
     const Bench bench;
     plugins.scan();
     plugins.activate(pythonTestApp().python);
+    // What the Plugins panel lists of it.
+    const auto listed = [&plugins] {
+        QStringList names;
+        for (const auto& added : plugins.find("test.mcpplug")->contributions) names << QString::fromStdString(added.kind + ": " + added.name);
+        return names;
+    };
+    CHECK(listed() == QStringList({"AI tool: plugin_look", "AI tool: plugin_edit (needs Full access)"}), "in the Plugins panel: %s", qPrintable(listed().join(", ")));
+    usdcc::scripting::PluginManagerSidePanel panel(plugins);
+    panel.refresh();
+    CHECK(!panel.findChild<QTreeWidget*>()->findItems(QStringLiteral("Tools for AI clients (2)"), Qt::MatchExactly | Qt::MatchRecursive).isEmpty(), "under a title of its own");
     Reply before, called, after;
     talk([&] {
         before = Modern("tools/list").post(bench.port);
@@ -969,5 +1109,5 @@ USDCC_TEST(mcp_plugin_tools_go_on_reload) {
     CHECK(namesIn(before).contains("plugin_look") && called.text() == "hello", "the plugin's tool: %s", qPrintable(namesIn(before).join(' ')));
     CHECK(reloaded.ok && !namesIn(after).contains("plugin_look") && namesIn(after).contains("plugin_look_again"), "after a reload: %s %s", qPrintable(namesIn(after).join(' ')), reloaded.failure.c_str());
     plugins.deactivate(pythonTestApp().python);
-    runPython("import usdcc.mcp\nusdcc.mcp.remove_tool('plugin_look_again')\n");
+    runPython("import usdcc.mcp\nusdcc.mcp.remove_tool('plugin_look_again')\nusdcc.mcp.remove_tool('plugin_edit')\n");
 }

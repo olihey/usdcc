@@ -99,6 +99,7 @@ constexpr KindGroup kKindGroups[] = {
     {"Renderer profile", QT_TRANSLATE_NOOP("PluginManagerSidePanel", "Renderer profiles")},
     {"Relationship rule", QT_TRANSLATE_NOOP("PluginManagerSidePanel", "Relationship rules")},
     {"Physics backend", QT_TRANSLATE_NOOP("PluginManagerSidePanel", "Physics backends")},
+    {"AI tool", QT_TRANSLATE_NOOP("PluginManagerSidePanel", "Tools for AI clients")},
     // What its USD folders added (PluginInfo::usd).
     {"Prim type", QT_TRANSLATE_NOOP("PluginManagerSidePanel", "Prim types")},
     {"API schema", QT_TRANSLATE_NOOP("PluginManagerSidePanel", "API schemas")},
