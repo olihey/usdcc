@@ -148,8 +148,8 @@ A `QTimer` advances the stage's time; viewports redraw through the `requestUpdat
 use, which coalesces. Two modes: **Every Frame** (never skips; as slow as the scene), with the timer
 at the frame rate, and **Real Time** (jumps to where the clock says it should be), with the timer set
 for each frame's edge, so that a frame is shown when it is due. Real Time's clock is the time since
-Play, or a `TransportClock` from outside: that is how sound will lead the picture
-([AUDIO_IMPLEMENTATION.md](../in-progress/AUDIO_IMPLEMENTATION.md) §3.3). No render thread: Hydra
+Play, or a `TransportClock` from outside: that is how sound leads the picture
+([AUDIO_IMPLEMENTATION.md](../in-progress/AUDIO_IMPLEMENTATION.md) §3.3, §3.4). No render thread: Hydra
 is driven from the UI thread everywhere in this app, and a playback thread would have to fight that.
 
 ## 5. Design

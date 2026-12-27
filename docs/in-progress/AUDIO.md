@@ -4,8 +4,9 @@ Play the sound a stage has. OpenUSD describes it with `SpatialAudio` prims; usdc
 timeline: in time with the picture, from any frame, looped with the playback range, and later while
 scrubbing, from a place in the scene, and in a playblast.
 
-**Status:** planned 2026-12-27. Built: decoding and mixing (§4, §5.1), which prims sound and when
-(§2), and the transport's part of the clock (§5.2). Nothing plays yet. "Checked" below means read that
+**Status:** planned 2026-12-27. Built: a stage's sounds play with the timeline in Real Time, with a volume
+and a mute in Settings > Audio (§2, §4, §5). There is no button yet (§3.1), and how far sound and picture are
+apart hasn't been measured on any system. "Checked" below means read that
 day in this repository at `c1cb49d0` or in OpenUSD 26.11's source. "Measured" means a small test
 program ran it that day, on one Mac (§4); Windows and Linux aren't tried. Everything else is an
 assumption until it is. How it gets built, pull request by pull request, is in

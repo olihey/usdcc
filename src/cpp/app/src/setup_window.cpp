@@ -8,6 +8,7 @@
 #include "usdcc/tools/tool_set.h"
 #include "usdcc/ui/log_panel.h"
 #include "usdcc/ui/workspace_applier.h"
+#include "usdcc/usd/audio_playback.h"
 #include "usdcc/usd/element_tools.h"
 #include "usdcc/usd/playback_controller.h"
 #include "usdcc/usd/timeline_bar.h"
@@ -39,6 +40,8 @@ void makeWindow(AppContext& ctx) {
     // in a bar under the dock area. Both are the window's.
     ctx.playback = new usd::PlaybackController(&stageManager, &window);
     ctx.playback->addActions(&window);
+    // The stage's sounds, with it (docs/in-progress/AUDIO.md §5).
+    new usd::AudioPlayback(ctx.playback, &window);
     auto* timelineBar = new usd::TimelineBar(ctx.playback, ctx.undoManager, &window);
     timelineBar->addActions(&window);  // Set Key, Next Key, Previous Key (docs/done/ANIMATION.md phase 2)
     window.setBottomBar(timelineBar, QObject::tr("Timeline"));

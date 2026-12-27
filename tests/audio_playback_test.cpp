@@ -1,0 +1,294 @@
+// A stage's sounds with the timeline (docs/in-progress/AUDIO_IMPLEMENTATION.md §3.4), on an audio
+// output made up here: it says where it is when the test tells it to, and shows what it was given.
+#include "test_harness.h"
+#include "test_settings.h"
+
+#include "usdcc/audio/device.h"
+#include "usdcc/usd/audio_playback.h"
+#include "usdcc/usd/playback_controller.h"
+#include "usdcc/usd/stage_manager.h"
+
+#include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/usd/prim.h>
+#include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usdMedia/spatialAudio.h>
+
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <cmath>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace usdcc::usd;
+using namespace std::chrono_literals;
+PXR_NAMESPACE_USING_DIRECTIVE
+namespace audio = usdcc::audio;
+
+namespace {
+// What the test sees of the output after AudioPlayback has it.
+struct Speaker {
+    int made = 0;
+    int opened = 0;
+    int closed = 0;
+    audio::Device::State state = audio::Device::State::Closed;
+    std::unique_ptr<const audio::Playing> playing;
+    // Seconds heard of the run it plays; nothing while it hasn't begun.
+    std::optional<double> heard;
+    std::uint64_t heardRun = 0;
+
+    // It asks for sound, and what is heard now is `seconds` into the run it was given.
+    void hears(double seconds) {
+        heard = seconds;
+        heardRun = playing ? playing->run : 0;
+    }
+    std::size_t tracks() const { return playing ? playing->tracks.size() : 0; }
+};
+
+struct MadeUpDevice : audio::Device {
+    explicit MadeUpDevice(Speaker& shown) : speaker(shown) { ++speaker.made; }
+    void open() override {
+        if (speaker.state == State::Open || speaker.state == State::Opening) return;
+        ++speaker.opened;
+        speaker.state = State::Opening;
+    }
+    void close() override {
+        ++speaker.closed;
+        speaker.state = State::Closed;
+    }
+    State state() const override { return speaker.state; }
+    std::string problem() const override { return speaker.state == State::Failed ? "Made up." : ""; }
+    void play(std::unique_ptr<const audio::Playing> playing) override { speaker.playing = std::move(playing); }
+    std::optional<audio::Position> position() const override {
+        if (!speaker.heard) return std::nullopt;
+        return audio::Position{speaker.heardRun, std::llround(*speaker.heard * audio::kSampleRate),
+                               std::chrono::steady_clock::now(), 0.0};
+    }
+    Speaker& speaker;
+};
+
+// A stage with a sound, from 1 to 1000 at 24 frames a second, and the transport in Real Time.
+struct Fixture {
+    TestSettings settings;
+    StageManager stages;
+    StageRefPtr stage = stages.createStage();
+    PlaybackController playback{&stages};
+    Speaker speaker;
+    std::unique_ptr<AudioPlayback> sounds;
+
+    explicit Fixture(bool hasSound = true, PlaybackMode mode = PlaybackMode::RealTime) {
+        stage->setPlaybackRange({1.0, 1000.0});
+        stage->setTime(1.0);
+        if (hasSound) add("/Sound", "burst_48000.flac");
+        playback.setMode(mode);
+        sounds = std::make_unique<AudioPlayback>(&playback, [this] { return std::make_unique<MadeUpDevice>(speaker); });
+    }
+
+    UsdMediaSpatialAudio add(const char* path, const std::string& file) {
+        const UsdMediaSpatialAudio sound = UsdMediaSpatialAudio::Define(stage->usdStage(), SdfPath(path));
+        sound.CreateFilePathAttr().Set(SdfAssetPath(USDCC_TEST_DATA_DIR "/audio/" + file));
+        return sound;
+    }
+    bool loaded() const {
+        return QTest::qWaitFor([&]() { return !sounds->isLoading(); }, 10000);
+    }
+    bool shows(double time) const {
+        return QTest::qWaitFor([&]() { return stage->time() == time; }, 5000);
+    }
+};
+
+// The middle of the frame `frames` after the first, in seconds.
+double middle(int frames) { return (frames + 0.5) / 24.0; }
+}  // namespace
+
+USDCC_TEST(audio_playback_is_the_clock) {
+    Fixture f;
+    CHECK(f.sounds->canBeHeard() && f.sounds->isLoading(), "Real Time: its file is read before Play");
+    CHECK(f.loaded(), "and is there");
+    CHECK(f.speaker.made == 0, "with no output yet");
+
+    f.playback.play();
+    CHECK(f.speaker.made == 1 && f.speaker.opened == 1, "Play opens the output");
+    CHECK(f.speaker.tracks() == 1 && f.speaker.playing->tracks[0].sound, "and gives it the sound");
+    const audio::Timeline line = f.speaker.playing->timeline;
+    CHECK(line.startTime == 1.0 && line.firstFrame == 1.0 && line.lastFrame == 1000.0 && line.timeCodesPerSecond == 24.0 && line.loops,
+          "with the transport's times");
+    CHECK(!f.speaker.playing->began && f.speaker.playing->volume == 1.0f, "from the start, at full volume");
+    QTest::qWait(120);
+    CHECK(f.stage->time() == 1.0, "the first frame stays while the output opens (%g)", f.stage->time());
+    f.speaker.state = audio::Device::State::Open;
+    f.speaker.hears(-0.03);
+    QTest::qWait(100);
+    CHECK(f.stage->time() == 1.0, "and while nothing is heard of it yet (%g)", f.stage->time());
+    f.speaker.hears(middle(3));
+    CHECK(f.shows(4.0), "then the frame is the sound's (%g)", f.stage->time());
+    f.speaker.hears(middle(300));
+    CHECK(f.shows(301.0), "wherever that goes (%g)", f.stage->time());
+
+    // Settings and the range, while it plays: the same run goes on.
+    const std::uint64_t run = f.speaker.playing->run;
+    usdcc::core::Settings::instance().setValue("Audio/volume", 50);
+    CHECK(f.speaker.playing->volume == 0.5f && f.speaker.playing->run == run, "the volume changes at once");
+    f.playback.setLoops(false);
+    CHECK(!f.speaker.playing->timeline.loops && f.speaker.playing->run == run, "so does Loop");
+    f.stage->setPlaybackRange({1.0, 900.0});
+    CHECK(f.speaker.playing->timeline.lastFrame == 900.0 && f.speaker.playing->run == run, "and the range");
+
+    f.playback.stop();
+    CHECK(f.speaker.tracks() == 0 && f.speaker.playing->run != run, "Stop: silence");
+    CHECK(f.speaker.closed == 0, "the output stays open for the next Play");
+    f.playback.setTime(50.0);
+    f.playback.play();
+    CHECK(f.speaker.opened == 1 && f.speaker.playing->timeline.startTime == 50.0, "which begins where the timeline is");
+    QTest::qWait(100);
+    CHECK(f.stage->time() == 50.0, "what the output said of the last run doesn't count (%g)", f.stage->time());
+    f.playback.stop();
+    CHECK(QTest::qWaitFor([&]() { return f.speaker.closed == 1; }, 8000), "some seconds later it closes");
+}
+
+USDCC_TEST(audio_playback_output_late) {
+    Fixture f;
+    CHECK(f.loaded(), "read");
+    f.playback.play();
+    // Nothing for 300 ms: the timer goes on.
+    CHECK(QTest::qWaitFor([&]() { return f.stage->time() >= 4.0; }, 5000), "an output that is late: the frames go on (%g)", f.stage->time());
+    CHECK(f.speaker.playing->began.has_value() && f.speaker.opened == 1, "and the sound is to come in where they are");
+    const double due = std::chrono::duration<double>(std::chrono::steady_clock::now() - *f.speaker.playing->began).count() * 24.0;
+    CHECK(std::abs(1.0 + due - f.stage->time()) < 3.0, "within a frame or so (%g, frame %g)", 1.0 + due, f.stage->time());
+    const std::uint64_t run = f.speaker.playing->run;
+    QTest::qWait(200);
+    CHECK(f.speaker.playing->run == run, "it is asked for that once");
+    f.speaker.state = audio::Device::State::Open;
+    f.speaker.hears(middle(100));
+    CHECK(f.shows(101.0), "it comes: the frames follow it (%g)", f.stage->time());
+
+    // It asks for nothing any more, without a word.
+    f.speaker.heard.reset();
+    CHECK(QTest::qWaitFor([&]() { return f.stage->time() >= 105.0; }, 5000), "it falls silent: the frames go on (%g)", f.stage->time());
+    CHECK(f.speaker.playing->run != run && f.speaker.playing->began, "and it may come in again");
+}
+
+USDCC_TEST(audio_playback_output_fails) {
+    Fixture f;
+    CHECK(f.loaded(), "read");
+    f.playback.play();
+    f.speaker.state = audio::Device::State::Failed;
+    CHECK(QTest::qWaitFor([&]() { return f.stage->time() >= 3.0; }, 5000), "no output: the timer (%g)", f.stage->time());
+    f.playback.stop();
+
+    f.playback.setTime(1.0);
+    f.playback.play();
+    CHECK(f.speaker.opened == 2, "the next Play tries again");
+    f.speaker.state = audio::Device::State::Open;
+    f.speaker.hears(middle(200));
+    CHECK(f.shows(201.0), "and has it (%g)", f.stage->time());
+    f.speaker.state = audio::Device::State::Failed;  // pulled out
+    CHECK(QTest::qWaitFor([&]() { return f.stage->time() >= 204.0; }, 5000), "pulled out: the frames go on (%g)", f.stage->time());
+    CHECK(f.stage->time() < 300.0 && f.playback.isPlaying(), "from the same place");
+}
+
+USDCC_TEST(audio_playback_leaves_the_output_alone) {
+    {
+        Fixture f(true, PlaybackMode::EveryFrame);
+        CHECK(!f.sounds->canBeHeard() && !f.sounds->isLoading(), "Every Frame: no file is read");
+        f.playback.play();
+        QTest::qWait(100);
+        CHECK(f.stage->time() > 1.0 && f.speaker.made == 0, "and no output opened");
+        f.playback.setMode(PlaybackMode::RealTime);
+        CHECK(f.speaker.opened == 1, "Real Time while playing: it is");
+        f.playback.setMode(PlaybackMode::EveryFrame);
+        CHECK(f.speaker.tracks() == 0, "and silent again in Every Frame");
+    }
+    {
+        Fixture f(false);
+        CHECK(!f.sounds->canBeHeard(), "a stage without sound");
+        f.playback.play();
+        CHECK(QTest::qWaitFor([&]() { return f.stage->time() >= 4.0; }, 5000), "plays by the timer (%g)", f.stage->time());
+        CHECK(f.speaker.made == 0, "with no output");
+    }
+    {
+        Fixture f;
+        usdcc::core::Settings::instance().setValue("Audio/muted", true);
+        CHECK(!f.sounds->canBeHeard() && f.loaded(), "muted");
+        f.playback.play();
+        CHECK(QTest::qWaitFor([&]() { return f.stage->time() >= 4.0; }, 5000), "it plays by the timer (%g)", f.stage->time());
+        CHECK(f.speaker.made == 0, "with no output");
+        // Heard from here on, and muted again.
+        usdcc::core::Settings::instance().setValue("Audio/muted", false);
+        CHECK(f.speaker.opened == 1 && f.speaker.playing->began, "unmuted: the sound joins in");
+        f.speaker.state = audio::Device::State::Open;
+        f.speaker.hears(middle(60));
+        CHECK(f.shows(61.0), "and is the clock (%g)", f.stage->time());
+        usdcc::core::Settings::instance().setValue("Audio/muted", true);
+        CHECK(f.speaker.tracks() == 0, "muted: silence");
+        CHECK(QTest::qWaitFor([&]() { return f.stage->time() >= 64.0; }, 5000) && f.stage->time() < 200.0, "the frames go on (%g)",
+              f.stage->time());
+    }
+    {
+        Fixture f;
+        f.playback.setSimulates(true);
+        CHECK(!f.sounds->canBeHeard(), "Simulate: no sound");
+    }
+}
+
+USDCC_TEST(audio_playback_files) {
+    Fixture f(false);
+    f.add("/Text", "README.md");
+    f.add("/Missing", "none.wav");
+    QTest::qWait(150);
+    CHECK(f.loaded(), "read");
+    CHECK(!f.sounds->canBeHeard(), "a file that is no sound, and one that isn't there: nothing to hear");
+    f.playback.play();
+    CHECK(f.speaker.made == 0, "and no output");
+
+    // A sound made while it plays.
+    const UsdMediaSpatialAudio sound = f.add("/Sound", "burst_44100.mp3");
+    CHECK(QTest::qWaitFor([&]() { return f.speaker.tracks() == 1; }, 10000), "a new sound is heard while it plays");
+    CHECK(f.speaker.playing->began.has_value(), "where the frames are");
+    f.speaker.state = audio::Device::State::Open;
+    f.speaker.hears(middle(80));
+    CHECK(f.shows(81.0), "as the clock (%g)", f.stage->time());
+    const std::uint64_t run = f.speaker.playing->run;
+    f.add("/Other", "burst_48000.flac");
+    CHECK(QTest::qWaitFor([&]() { return f.speaker.tracks() == 2; }, 10000) && f.speaker.playing->run == run, "one more: nothing starts again");
+    sound.CreateGainAttr().Set(0.25);
+    sound.CreateStartTimeAttr().Set(SdfTimeCode(12.0));
+    const auto edited = [&]() {
+        for (const audio::Track& track : f.speaker.playing->tracks) {
+            if (track.gain == std::vector<float>{0.25f} && track.start == 12.0) return true;
+        }
+        return false;
+    };
+    CHECK(QTest::qWaitFor(edited, 5000), "an edit is heard a moment later");
+    f.stage->usdStage()->GetPrimAtPath(SdfPath("/Other")).SetActive(false);
+    CHECK(QTest::qWaitFor([&]() { return f.speaker.tracks() == 1; }, 5000), "a deactivated one isn't any more");
+    sound.GetPrim().SetActive(false);
+    CHECK(QTest::qWaitFor([&]() { return f.speaker.tracks() == 0; }, 5000) && f.playback.isPlaying(), "nor the last one");
+    const double before = f.stage->time();
+    CHECK(QTest::qWaitFor([&]() { return f.stage->time() > before + 2.0; }, 5000), "and the timer goes on");
+}
+
+// A sound that three instances share, edited in what they share.
+USDCC_TEST(audio_playback_instances) {
+    Fixture f(false);
+    const SdfLayerRefPtr shared = SdfLayer::CreateAnonymous("shared.usda");
+    CHECK(shared->ImportFromString("#usda 1.0\ndef Xform \"Bell\" {\n    def SpatialAudio \"Ring\" {\n        uniform asset filePath = @" USDCC_TEST_DATA_DIR
+                                   "/audio/burst_48000.flac@\n    }\n}\n"),
+          "the shared layer");
+    for (const char* path : {"/A", "/B", "/C"}) {
+        const UsdPrim prim = f.stage->usdStage()->DefinePrim(SdfPath(path));
+        prim.GetReferences().AddReference(shared->GetIdentifier(), SdfPath("/Bell"));
+        prim.SetInstanceable(true);
+    }
+    f.playback.play();
+    CHECK(QTest::qWaitFor([&]() { return f.speaker.tracks() == 3; }, 10000), "each of them sounds (%d)", static_cast<int>(f.speaker.tracks()));
+    f.speaker.state = audio::Device::State::Open;
+    f.speaker.hears(middle(20));
+    UsdStage::Open(shared)->GetPrimAtPath(SdfPath("/Bell/Ring")).GetAttribute(TfToken("gain")).Set(0.5);
+    CHECK(QTest::qWaitFor([&]() { return f.speaker.tracks() == 3 && f.speaker.playing->tracks[2].gain == std::vector<float>{0.5f}; }, 5000),
+          "an edit reaches all three");
+}
