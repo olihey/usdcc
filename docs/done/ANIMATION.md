@@ -60,7 +60,7 @@ About 40 call sites pass `UsdTimeCode::Default()`. They fall into three groups (
 | **C. Key editing** | A dope sheet: move, scale, copy, paste and delete keys across prims and attributes | Medium |
 | **D. Curves** | A curve editor on USD splines for scalar attributes: knots, tangents, extrapolation, loops; convert samples to a curve and bake back | Large |
 | **E. Output** | The render plugins render the current time; a sequence render; a viewport playblast | Medium, per renderer |
-| Not offered | Rigging, constraints, IK, joint posing, retargeting, simulation, audio | See §9 |
+| Not offered | Rigging, constraints, IK, joint posing, retargeting | See §9 |
 
 Tier A alone makes usdcc usable for reviewing animated assets and shots, which it can't do at all
 today. Tier B is what makes it an animation *tool*. Tiers C to E are refinements on top.
@@ -438,6 +438,6 @@ Believed, not yet tested here, except the first:
 - **Rigging, constraints, IK, joint posing, retargeting.** USD stores results, not rigs. OpenExec
   is where this will come from; it is in the build but new, and nothing here depends on it.
 - **Editing `SkelAnimation` joints.** Skeletons play back (phase 1); posing them is a rig tool.
-- **Reducing samples to curves**, motion paths, ghosting, animation layers, audio, video
+- **Reducing samples to curves**, motion paths, ghosting, animation layers, video
   encoding (a playblast writes images).
 - **Motion blur settings.** A renderer's own business once it gets the time.

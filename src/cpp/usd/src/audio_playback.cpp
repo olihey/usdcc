@@ -6,6 +6,7 @@
 #include "usdcc/core/log.h"
 #include "usdcc/core/worker.h"
 #include "usdcc/usd/asset_answers.h"
+#include "usdcc/usd/physics_session.h"
 #include "usdcc/usd/playback.h"
 
 #include <pxr/usd/ar/asset.h>
@@ -44,7 +45,8 @@ double secondsBetween(steady_clock::time_point from, steady_clock::time_point to
     return std::chrono::duration<double>(to - from).count();
 }
 
-void defineAudioSettings() {
+// The settings, with Audio/volume and Audio/muted defined.
+usdcc::core::Settings& audioSettings() {
     static const bool defined = [] {
         auto& settings = usdcc::core::Settings::instance();
         settings.define({
@@ -54,9 +56,9 @@ void defineAudioSettings() {
             .label = "Volume",
             .description = "How loud a stage's sounds are when the timeline plays, in percent.",
             .type = usdcc::core::SettingType::Int,
-            .defaultValue = 100,
+            .defaultValue = kFullAudioVolume,
             .minimum = 0,
-            .maximum = 100,
+            .maximum = kFullAudioVolume,
         });
         settings.define({
             .key = kMutedKey,
@@ -70,6 +72,7 @@ void defineAudioSettings() {
         return true;
     }();
     (void)defined;
+    return usdcc::core::Settings::instance();
 }
 
 struct ReadSound {
@@ -93,12 +96,16 @@ ReadSound readSound(const std::string& file, const PXR_NS::ArResolverContext& co
 }
 }  // namespace
 
+int audioVolume() { return audioSettings().get<int>(kVolumeKey, kFullAudioVolume); }
+bool setAudioVolume(int percent) { return audioSettings().setValue(kVolumeKey, percent); }
+bool isAudioMuted() { return audioSettings().get<bool>(kMutedKey); }
+bool setAudioMuted(bool muted) { return audioSettings().setValue(kMutedKey, muted); }
+
 AudioPlayback::AudioPlayback(PlaybackController* playback, QObject* parent)
     : AudioPlayback(playback, [] { return audio::makeDevice(); }, parent) {}
 
 AudioPlayback::AudioPlayback(PlaybackController* playback, MakeDevice makeDevice, QObject* parent)
     : QObject(parent), m_playback(playback), m_makeDevice(std::move(makeDevice)) {
-    defineAudioSettings();
     m_changesTimer.setSingleShot(true);
     m_changesTimer.setInterval(kAfterEdits);
     connect(&m_changesTimer, &QTimer::timeout, this, [this]() {
@@ -117,8 +124,10 @@ AudioPlayback::AudioPlayback(PlaybackController* playback, MakeDevice makeDevice
         m_tracksStale = true;
         m_changesTimer.start();
     });
-    m_settingsConnection = usdcc::core::Settings::instance().changed.connect([this](const std::string& key) {
-        if (key == kVolumeKey || key == kMutedKey) update();
+    m_settingsConnection = audioSettings().changed.connect([this](const std::string& key) {
+        if (key != kVolumeKey && key != kMutedKey) return;
+        update();
+        Q_EMIT changed();
     });
     setStage(playback->stage());
     playback->setClock(this);
@@ -139,7 +148,10 @@ void AudioPlayback::setStage(const StageRefPtr& stage) {
     m_files.clear();
     m_tracksStale = true;
     m_stage = stage;
-    if (!stage) return;
+    if (!stage) {
+        Q_EMIT changed();
+        return;
+    }
     m_changedConnection = stage->changed.connect([this](const StageChanges& changes) { onStageChanged(changes); });
     m_rangeConnection = stage->playbackRangeChanged.connect([this]() {
         if (m_sources.empty()) return;
@@ -150,6 +162,7 @@ void AudioPlayback::setStage(const StageRefPtr& stage) {
     });
     for (const SdfPath& path : audioPrims(stage->usdStage())) m_sources.try_emplace(path);
     update();
+    Q_EMIT changed();
 }
 
 void AudioPlayback::onStageChanged(const StageChanges& changes) {
@@ -177,9 +190,10 @@ void AudioPlayback::onStageChanged(const StageChanges& changes) {
 
 void AudioPlayback::readChanges() {
     m_changesTimer.stop();
-    const std::set<SdfPath> changed = std::exchange(m_changed, {});
+    const std::set<SdfPath> edited = std::exchange(m_changed, {});
+    const bool hadSound = stageHasSound();
     SdfPath done;
-    for (const SdfPath& path : changed) {
+    for (const SdfPath& path : edited) {
         // In order, a prim comes before what is below it.
         if (!done.IsEmpty() && path.HasPrefix(done)) continue;
         done = path;
@@ -189,6 +203,7 @@ void AudioPlayback::readChanges() {
         }
         m_tracksStale = true;
     }
+    if (stageHasSound() != hadSound) Q_EMIT changed();
 }
 
 void AudioPlayback::readTracks() {
@@ -197,8 +212,13 @@ void AudioPlayback::readTracks() {
     const usdcc::assets::NoWait noWait;
     const TimeRange range = m_stage->playbackRange();
     for (auto& [path, source] : m_sources) {
+        const std::size_t unanswered = usdcc::assets::NoWait::unanswered();
         source.track = audioTrack(m_stage->usdStage()->GetPrimAtPath(path), range);
         source.gainStart = playbackFrames(range).start;
+        const bool missing = source.track && source.track->file.empty();
+        if (missing && usdcc::assets::NoWait::unanswered() == unanswered) {
+            tellOnce(source.track->authoredPath, path.GetString() + ": " + source.track->authoredPath + " can't be found, so it isn't heard.");
+        }
     }
     std::set<std::string> named;
     for (const auto& [path, source] : m_sources) {
@@ -206,6 +226,7 @@ void AudioPlayback::readTracks() {
     }
     std::erase_if(m_files, [&](const auto& file) { return !named.contains(file.first); });
     for (const std::string& file : named) m_files.try_emplace(file);
+    tellOfFailures();
     readFiles();
 }
 
@@ -227,7 +248,8 @@ void AudioPlayback::readFiles() {
                     done.asked = true;
                     done.sound = read ? read->sound : nullptr;
                     done.failed = !done.sound;
-                    if (read && done.failed) USDCC_LOG_WARNING(kCategory, "{} can't be played. {}", path, read->problem);
+                    if (read && done.failed) done.problem = read->problem;
+                    tellOfFailures();
                 }
                 readFiles();
                 update();
@@ -235,11 +257,24 @@ void AudioPlayback::readFiles() {
     }
 }
 
+void AudioPlayback::tellOfFailures() {
+    for (const auto& [path, source] : m_sources) {
+        if (!source.track) continue;
+        const auto file = m_files.find(source.track->file);
+        if (file == m_files.end() || file->second.problem.empty()) continue;
+        tellOnce(file->first, path.GetString() + ": " + source.track->authoredPath + " can't be played. " + file->second.problem);
+    }
+}
+
+void AudioPlayback::tellOnce(const std::string& file, const std::string& message) {
+    if (!m_told[m_stage->cacheId()].insert(file).second) return;
+    USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Warning, kCategory, (usdcc::core::ToastRequest{.title = "Sound"}), "{}", message);
+}
+
 // --- Whether it is heard --------------------------------------------------------------
 
 bool AudioPlayback::wantsSound() const {
-    return m_playback && m_stage && m_playback->mode() == PlaybackMode::RealTime && !m_playback->simulates() &&
-           !usdcc::core::Settings::instance().get<bool>(kMutedKey);
+    return m_playback && m_stage && m_playback->mode() == PlaybackMode::RealTime && !isAudioMuted();
 }
 
 bool AudioPlayback::hasSound() const {
@@ -250,13 +285,21 @@ bool AudioPlayback::hasSound() const {
     });
 }
 
+bool AudioPlayback::waitsForSolver(double shown) const {
+    if (!m_playback->simulates()) return false;
+    const physics::PhysicsSession* session = m_stage->physicsIfStarted();
+    if (!session || !session->hasWorld()) return false;
+    const std::optional<TimeRange> cached = session->cachedRange();
+    return cached && nextFrame(shown, m_stage->playbackRange(), m_playback->loops()).time > cached->end;
+}
+
 bool AudioPlayback::canBeHeard() const { return wantsSound() && (m_tracksStale ? !m_sources.empty() : hasSound()); }
 
 void AudioPlayback::update() {
     const bool wanted = wantsSound();
     if (wanted && m_tracksStale) readTracks();
     if (!m_playing) return;
-    if (!wanted || !hasSound()) {
+    if (!wanted || !hasSound() || waitsForSolver(m_stage->time())) {
         if (m_heard) silence();
     } else if (m_heard) {
         hand();
@@ -272,9 +315,10 @@ void AudioPlayback::started(double time) {
     m_startTime = time;
     m_seconds = 0.0;
     m_secondsAt = steady_clock::now();
+    m_gaveUp = false;
     if (m_changesTimer.isActive()) readChanges();
     if (wantsSound() && m_tracksStale) readTracks();
-    if (!wantsSound() || !hasSound()) {
+    if (!wantsSound() || !hasSound() || waitsForSolver(time)) {
         if (m_heard) silence();
         return;
     }
@@ -293,12 +337,20 @@ void AudioPlayback::stopped() {
 }
 
 std::optional<double> AudioPlayback::elapsed() {
+    if (m_playback->simulates()) {
+        // The transport says nothing when it comes to the end of the cached frames, or, looping,
+        // back to them.
+        const bool waits = waitsForSolver(m_stage->time());
+        if (waits && m_heard) silence();
+        if (!waits && !m_heard && !m_gaveUp && wantsSound() && hasSound()) joinIn();
+    }
     if (!m_heard) return std::nullopt;
     const Time now = steady_clock::now();
     if (m_device->state() == audio::Device::State::Failed) {
         const std::string problem = m_device->problem();
         if (problem != m_problem) USDCC_LOG_WARNING(kCategory, "The timeline plays without sound. {}", problem);
         m_problem = problem;
+        m_gaveUp = true;
         m_heard = false;
         m_device->close();
         return std::nullopt;
@@ -353,7 +405,7 @@ void AudioPlayback::hand() {
                          .firstFrame = frames.start,
                          .lastFrame = frames.end,
                          .loops = m_playback->loops()};
-    playing->volume = static_cast<float>(usdcc::core::Settings::instance().get<int>(kVolumeKey, 100)) / 100.0f;
+    playing->volume = static_cast<float>(audioVolume()) / static_cast<float>(kFullAudioVolume);
     playing->run = m_run;
     playing->began = m_began;
     m_device->play(std::move(playing));

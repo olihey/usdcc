@@ -270,6 +270,13 @@ ICONS["loop"] = (
     ],
 )
 
+# The timeline's speaker (docs/in-progress/AUDIO.md §3.1): with two waves, with a cross for muted,
+# and struck through where sound can't play.
+_SPEAKER = [(2, 6), (4.5, 6), (8, 3), (8, 13), (4.5, 10), (2, 10), (2, 6)]
+ICONS["sound"] = (1.3, LIGHT, [_SPEAKER, _arc(8, 8, 2.8, -45, 45, 8), _arc(8, 8, 5.4, -45, 45, 12)])
+ICONS["sound-muted"] = (1.3, LIGHT, [_SPEAKER, [(10.5, 6), (14.5, 10)], [(14.5, 6), (10.5, 10)]])
+ICONS["sound-off"] = (1.3, LIGHT, [_SPEAKER, _arc(8, 8, 2.8, -45, 45, 8), _arc(8, 8, 5.4, -45, 45, 12), [(2.5, 14), (13.5, 2)]])
+
 # The timeline's Simulate toggle (docs/done/PHYSICS.md §5.4): a ball dropping onto the ground.
 ICONS["simulate"] = (
     1.3,

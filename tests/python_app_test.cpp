@@ -633,6 +633,26 @@ USDCC_TEST(python_time) {
     app.stages.closeStage(stage);
 }
 
+// How loud the timeline plays a stage's sounds (docs/in-progress/AUDIO.md §8.1).
+USDCC_TEST(python_audio_volume) {
+    auto& app = pythonTestApp();
+    TestSettings settings;
+    const bool ok = app.runner.run(
+        "import usdcc.app\n"
+        "assert usdcc.app.audio_volume() == 100 and not usdcc.app.is_audio_muted()\n"
+        "usdcc.app.set_audio_volume(30)\n"
+        "usdcc.app.set_audio_muted(True)\n"
+        "assert usdcc.app.audio_volume() == 30 and usdcc.app.is_audio_muted()\n"
+        "try:\n"
+        "    usdcc.app.set_audio_volume(101)\n"
+        "    raise AssertionError('101 taken')\n"
+        "except ValueError:\n"
+        "    pass\n"
+        "assert usdcc.app.audio_volume() == 30\n",
+        "volume.py");
+    CHECK(ok, "the script ran");
+}
+
 #if USDCC_FEATURE_PHYSICS_JOLT
 // usdcc.physics (docs/done/PHYSICS.md §5.4): solving without the timeline, the cache's range,
 // reports, Reset, the "physics_changed" event and the timeline's Simulate.

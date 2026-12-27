@@ -29,12 +29,22 @@ struct Sound;
 
 namespace usdcc::usd {
 
+inline constexpr int kFullAudioVolume = 100;
+// The user's, for every stage. Setting one is false when the settings refuse it: a volume that
+// isn't 0 to 100, or a setting that is locked.
+USDCC_USD_UI_API int audioVolume();
+USDCC_USD_UI_API bool setAudioVolume(int percent);
+USDCC_USD_UI_API bool isAudioMuted();
+USDCC_USD_UI_API bool setAudioMuted(bool muted);
+
 // Plays the sounds of the current stage with the timeline (docs/in-progress/AUDIO.md §5), in Real
-// Time: the frames then follow the sound. In Every Frame, muted, with Simulate on, or with no
-// sound on the stage, the transport goes by its own timer and no audio output is opened.
+// Time: the frames then follow the sound. In Every Frame, muted, or with no sound on the stage,
+// the transport goes by its own timer and no audio output is opened. With Simulate on, sound
+// plays inside the cached frames, and not while the transport waits for the solver.
 //
 // Files are decoded in the background, from when they can be heard. One that isn't ready yet is
-// silent and joins in; playing waits only for the output, at most 300 ms.
+// silent and joins in; playing waits only for the output, at most 300 ms. One that can't be
+// found or played is named in a toast, once for each stage.
 //
 // Defines Settings > Audio: Audio/volume and Audio/muted.
 class USDCC_USD_UI_API AudioPlayback : public QObject, private TransportClock {
@@ -49,10 +59,16 @@ public:
     AudioPlayback(PlaybackController* playback, MakeDevice makeDevice, QObject* parent = nullptr);
     ~AudioPlayback() override;
 
+    // Whether the current stage has a sound, one that can't be played too.
+    bool stageHasSound() const { return !m_sources.empty(); }
     // Whether playing the current stage is heard, or would be.
     bool canBeHeard() const;
     // Whether a file of the current stage is still being read.
     bool isLoading() const { return m_loading > 0; }
+
+Q_SIGNALS:
+    // stageHasSound(), the volume or the mute changed.
+    void changed();
 
 private:
     using Time = std::chrono::steady_clock::time_point;
@@ -66,6 +82,7 @@ private:
         std::shared_ptr<const audio::Sound> sound;
         bool asked = false;
         bool failed = false;
+        std::string problem;  // why it failed, in words for the user
     };
 
     void started(double time) override;
@@ -84,6 +101,12 @@ private:
     bool wantsSound() const;
     // Whether a track has a file that can be played, as far as is known.
     bool hasSound() const;
+    // Whether the frame after `shown` is one the simulation hasn't solved yet.
+    bool waitsForSolver(double shown) const;
+    // Names the stage's files that can't be played.
+    void tellOfFailures();
+    // Shows `message`, unless one about `file` was shown for this stage.
+    void tellOnce(const std::string& file, const std::string& message);
     // After anything that says what is heard: while playing, it is heard at once.
     void update();
 
@@ -107,11 +130,14 @@ private:
     std::set<PXR_NS::SdfPath> m_changed;  // prims to look for sounds below again
     QTimer m_changesTimer;
 
+    std::map<long, std::set<std::string>> m_told;  // tellOnce()'s, by Stage::cacheId()
+
     bool m_playing = false;       // the transport plays, in Real Time
     bool m_heard = false;         // and the device was given something to play
     double m_startTime = 0.0;     // the time code playing began at
     std::uint64_t m_run = 0;      // audio::Playing::run
     std::optional<Time> m_began;  // audio::Playing::began
+    bool m_gaveUp = false;        // the output failed since playing began
     bool m_reported = false;      // the device has said where it is in this run
     Time m_waitsUntil;            // for the device, holding the first frame
     // The last seconds elapsed() gave, and when: the transport's timer goes on from there.

@@ -4,11 +4,11 @@ Play the sound a stage has. OpenUSD describes it with `SpatialAudio` prims; usdc
 timeline: in time with the picture, from any frame, looped with the playback range, and later while
 scrubbing, from a place in the scene, and in a playblast.
 
-**Status:** planned 2026-12-27. Built: a stage's sounds play with the timeline in Real Time, with a volume
-and a mute in Settings > Audio (§2, §4, §5). There is no button yet (§3.1), and how far sound and picture are
-apart hasn't been measured on any system. "Checked" below means read that
-day in this repository at `c1cb49d0` or in OpenUSD 26.11's source. "Measured" means a small test
-program ran it that day, on one Mac (§4); Windows and Linux aren't tried. Everything else is an
+**Status:** planned 2026-12-27. Built: a stage's sounds play with the timeline in Real Time, with the
+speaker button, the messages and Python (§2, §3.1, §4, §5, §8.1). Nobody has checked sound against picture
+by eye and ear yet, on any system, so phase 1 isn't done (§8.2). Phases 2 to 5 aren't built. "Checked" below
+means read that day in this repository at `c1cb49d0` or in OpenUSD 26.11's source. "Measured" means a small
+test program ran it that day, on one Mac (§4); Windows and Linux aren't tried. Everything else is an
 assumption until it is. How it gets built, pull request by pull request, is in
 [AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md).
 
@@ -109,7 +109,9 @@ Checked:
 - **With Simulate on,** sound plays inside the cached frames only. Beyond them playback waits for the
   solver ([PHYSICS.md](../done/PHYSICS.md) §4.3), and the sound would stutter with it.
 - **A file that can't be played** is one line in the log and one toast per file, with the prim, the file
-  and what to do: "/World/Music: song.m4a can't be decoded on Linux. Convert it to MP3, WAV or FLAC."
+  and what to do: "/World/Music: song.m4a can't be played. M4A can't be decoded. Convert it to MP3, WAV or
+  FLAC." One that isn't there is named the same way. They come when the stage would be heard, so not in
+  Every Frame.
   The other sounds play.
 
 ### 3.2 Adding a sound (phase 2)

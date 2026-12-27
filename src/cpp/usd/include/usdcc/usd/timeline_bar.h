@@ -7,6 +7,7 @@
 
 #include <pxr/usd/sdf/path.h>
 
+#include <QPointer>
 #include <QWidget>
 
 #include <memory>
@@ -20,6 +21,7 @@ class QToolButton;
 
 namespace usdcc::usd {
 
+class AudioPlayback;
 class PlaybackController;
 class TimeRangeSlider;
 class TimeRuler;
@@ -32,7 +34,7 @@ class NumberField;
 // The timeline (docs/done/ANIMATION.md §4.3): one thin bar for the app, under the dock area,
 // on the current stage. The frame shown and the transport buttons, then the ruler with
 // the range slider under it, between the playback range's start and end, then the frame
-// rate, Loop, Simulate and a menu. The ruler shows the frames a simulation has cached
+// rate, Loop, the speaker, Simulate and a menu. The ruler shows the frames a simulation has cached
 // (docs/done/PHYSICS.md §5.1).
 //
 // The ruler and the slider show the same times, edge to edge (shownRange()), so the
@@ -58,6 +60,9 @@ public:
     properties::NumberField* endField() const { return m_end; }
     QToolButton* playButton() const { return m_play; }
     QToolButton* loopButton() const { return m_loop; }
+    // The speaker (docs/in-progress/AUDIO.md §3.1): on, muted, or struck through in Every Frame,
+    // which has no sound. Hidden for a stage without any, and until setAudioPlayback().
+    QToolButton* soundButton() const { return m_sound; }
     QToolButton* simulateButton() const { return m_simulate; }
     QLabel* rateLabel() const { return m_rate; }
     // The times the ruler and the slider both show.
@@ -66,6 +71,11 @@ public:
     // The menu behind the last button: Loop, Every Frame or Real Time, Simulate and Reset
     // Simulation, and the range.
     void populateMenu(QMenu* menu);
+
+    // What the speaker shows and switches.
+    void setAudioPlayback(AudioPlayback* sounds);
+    // The speaker's right-click menu: the volume and Audio Settings.
+    void populateSoundMenu(QMenu* menu);
 
     // Writes the playback range to the stage's root layer as its start and end time
     // codes, one undo step, and goes back to following the stage's range.
@@ -104,8 +114,11 @@ private:
     void refreshPlaying();
     void refreshOptions();
     void refreshSimulation();
+    void refreshSound();
+    void switchSound();
 
     PlaybackController* m_playback;
+    QPointer<AudioPlayback> m_sounds;
     std::shared_ptr<UndoManager> m_undoManager;
     StageRefPtr m_stage;
     usdcc::core::Signal<double>::Connection m_timeConnection;
@@ -123,6 +136,7 @@ private:
     TimeRangeSlider* m_slider;
     QToolButton* m_play;
     QToolButton* m_loop;
+    QToolButton* m_sound;
     QToolButton* m_simulate;
     QToolButton* m_autoKey;
     QLabel* m_rate;

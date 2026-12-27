@@ -866,6 +866,34 @@ def set_simulating(on: bool) -> None:
     _app().set_simulating(bool(on))
 
 
+def audio_volume() -> int:
+    """How loud the timeline plays a stage's sounds, in percent (Settings > Audio)."""
+    return _app().audio_volume()
+
+
+def set_audio_volume(percent: int) -> None:
+    """Sets how loud the timeline plays a stage's sounds: 0 to 100. The user's setting, for
+    every stage; how loud one sound is among the others is its prim's ``gain``. Raises
+    ValueError for another number, and RuntimeError while the setting is locked."""
+    if not 0 <= percent <= 100:
+        raise ValueError(f"a volume is 0 to 100, not {percent}")
+    if not _app().set_audio_volume(int(percent)):
+        raise RuntimeError("the volume is locked")
+
+
+def is_audio_muted() -> bool:
+    """Whether the timeline plays without a stage's sounds. It also does in Play Every
+    Frame, muted or not."""
+    return _app().is_audio_muted()
+
+
+def set_audio_muted(muted: bool) -> None:
+    """Mutes the timeline or has it heard again, as its speaker button does. Raises
+    RuntimeError while the setting is locked."""
+    if not _app().set_audio_muted(bool(muted)):
+        raise RuntimeError("the mute is locked")
+
+
 def reload_plugin(id: str) -> None:
     """Reloads a plugin, once what's running now has finished, so a plugin's own menu
     action can ask for it (docs/done/PLUGIN_DEV.md). The Plugins panel shows how it went."""

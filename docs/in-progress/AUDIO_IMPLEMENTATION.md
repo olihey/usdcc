@@ -4,11 +4,11 @@ How [AUDIO.md](AUDIO.md) gets built: what reading the code added to it, then pha
 requests with their files, rules and tests, then phases 3 to 5 in outline. The design isn't repeated
 here; "the design's §n" is a section of that page.
 
-**Status:** written 2026-12-27. PRs 1 to 4 are built (§3.1 to §3.4), the numbers of PRs 3 and 4 measured in
-the app (§2.1, §3.4). PRs 5 to 10 aren't. "Checked" means read that day in this
-repository at `7beb3d76` or in OpenUSD 26.11. "Measured" means a small program ran it that day on one
-Apple silicon Mac. "Computed" means arithmetic, not a run. Everything else is an assumption until it's
-tried.
+**Status:** written 2026-12-27. PRs 1 to 5 are built (§3.1 to §3.5), the numbers of PRs 3 and 4 measured in
+the app (§2.1, §3.4). Phase 1 still needs its check by eye and ear on three systems (§3.5). PRs 6 to 10 aren't
+built. "Checked" means read that day in this repository at `7beb3d76` or in OpenUSD 26.11. "Measured" means a
+small program ran it that day on one Apple silicon Mac. "Computed" means arithmetic, not a run. Everything
+else is an assumption until it's tried.
 
 ## 1. The order
 
@@ -398,21 +398,24 @@ Whether the 30 ms are what is really heard isn't known until then. Written down 
 
 ### 3.5 PR 5: the button and the rough edges
 
-**Changed:** `timeline_bar.h` and `.cpp`, `tools/gen_theme_icons.py` (three icons), `playback_controller.cpp`,
-`audio_playback.cpp`, [ANIMATION.md](../done/ANIMATION.md) §3 and §9, which list audio as not offered.
+Built. **Changed:** `timeline_bar.h` and `.cpp`, `tools/gen_theme_icons.py` (three icons), `audio_playback.h` and
+`.cpp`, `setup_window.cpp`, `app_module.cpp`, `usdcc/app.py`, [ANIMATION.md](../done/ANIMATION.md) §3 and §9.
 
-- **The button** of the design's §3.1, after Loop, hidden when the stage has no sound. Right click: volume and
-  Audio Settings.
+- **The button** of the design's §3.1, after Loop, hidden when the stage has no sound. Right click: the volume in
+  steps, and Audio Settings.
 - **An edit while playing** is a new set of tracks with the same timeline, so nothing starts again. A change of the
   range, of Loop or of the frame rate is a new timeline from the same start, as `frameAfter()` has it. Built with
   PR 4 (§3.4).
-- **Simulate,** which is silent since PR 4: while the next frame isn't cached, `elapsed()` gives nothing and the device plays silence.
-  Inside the cache it plays.
-- **Messages** (the design's §3.1), once per file and stage, again only when the file changes.
+- **Simulate:** while the next frame isn't cached, `elapsed()` gives nothing and the device plays silence. Inside
+  the cache it plays. The transport doesn't say when it reaches the end of the cache, or loops back into it, so
+  `elapsed()` looks.
+- **Messages** (the design's §3.1), once per file and stage. A file already found broken is named again for
+  another stage that has it, without being read again.
 - **Python:** the four functions of `usdcc.app` in the design's §8.1.
 
 **Tests:** the button's three looks and what a click does; a prim added, deactivated and given another file while
-the made-up device runs; Simulate past the cache.
+the made-up device runs; Simulate past the cache, and looping back into it. The made-up device is in
+`tests/made_up_device.h`.
 
 **Phase 1 is done when** the design's §8.2 says so, on all three systems, with the numbers of §3.4 written down.
 
