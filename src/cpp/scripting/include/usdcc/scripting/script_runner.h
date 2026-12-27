@@ -2,8 +2,11 @@
 
 #include "usdcc/scripting/python_runtime.h"
 
+#include <QString>
+
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <string>
 
 namespace usdcc::usd {
@@ -44,13 +47,18 @@ public:
              PythonRuntime::Namespace scope = PythonRuntime::Namespace::Fresh);
     bool runFile(const std::filesystem::path& file, PythonRuntime::Namespace scope = PythonRuntime::Namespace::Fresh);
 
+    // Runs `work` as one undo step on each stage it changes, named `step` as it is: what isn't
+    // a script but ends as one does. False from it, or an exception, which goes on to the
+    // caller, makes it "`step` (failed)". Returns what `work` does.
+    bool runAsOneStep(const QString& step, const std::function<bool()>& work);
+    // Whether an edit is open on any stage, such as a drag of the user's. What runs then would
+    // become part of it.
+    bool isMidEdit() const;
+
     // How many undo steps the last run recorded.
     int lastUndoSteps() const { return m_lastUndoSteps; }
 
 private:
-    template <typename Run>
-    bool runAsOneStep(const std::string& name, Run&& run);
-
     PythonRuntime& m_runtime;
     usdcc::usd::StageManager& m_stages;
     usdcc::usd::UndoManager& m_undo;

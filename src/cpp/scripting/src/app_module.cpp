@@ -452,7 +452,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
         .def(
             "count", [](UndoManager& self, long cacheId) { return self.stack(stageFor(cacheId))->count(); },
             py::arg("cache_id"), "How many steps the stage's history holds.")
-        // usdcc.usd.import_asset() (docs/in-progress/MESH_IMPORT.md §10): one undo step.
+        // usdcc.usd.import_asset() (docs/done/MESH_IMPORT.md §10): one undo step.
         .def(
             "import_asset",
             [](UndoManager& self, long cacheId, const std::string& source, const std::string& parent,

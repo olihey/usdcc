@@ -1,14 +1,21 @@
-"""usdcc's own tools for AI clients (docs/in-progress/MCP.md section 5.4), all of them reading
-only. usdcc.mcp adds them when the server starts. Each docstring is what a model reads with every
-conversation: short, and saying what the result is good for.
+"""usdcc's own tools for AI clients (docs/in-progress/MCP.md section 5.4): those that read, and
+those that edit, which only Full access offers. usdcc.mcp adds them when the server starts. Each
+docstring is what a model reads with every conversation: short, and saying what the result is good
+for.
 """
 
 from __future__ import annotations
 
+import ast
 import fnmatch
 import importlib.util
 import inspect
+import json
+import linecache
+import os
 import pkgutil
+import sys
+import traceback
 from typing import Annotated, Any, Literal
 
 from pxr import Sdf, Tf, Usd, UsdGeom
@@ -23,6 +30,13 @@ StageId = Annotated[int | None, "An open stage's id, from get_app_state; without
 _ARRAY_START = 8
 _TEXT_LENGTH = 500
 _API_LENGTH = 40_000
+
+# How much of what a script's last expression is there is, and how its code is named in tracebacks.
+_VALUE_ITEMS = 1000
+_VALUE_LENGTH = 20_000
+_CODE_NAME = "<run_python>"
+
+_kept = {}  # the variables of the calls to run_python that keep them
 
 
 def _stage(id):
@@ -160,22 +174,23 @@ def screenshot(
 # --- Values ------------------------------------------------------------------
 
 
-def _short(value):
-    """A USD value as JSON has it, with only the start of what is long."""
+def _short(value, items=_ARRAY_START, length=_TEXT_LENGTH):
+    """A USD value as JSON has it, with only the start of what is long: a list of more than
+    `items`, a text of more than `length`."""
     if value is None or isinstance(value, (bool, int, float)):
         return value
     if isinstance(value, str):
-        return value if len(value) <= _TEXT_LENGTH else value[:_TEXT_LENGTH] + "... (%d characters)" % len(value)
+        return value if len(value) <= length else value[:length] + "... (%d characters)" % len(value)
     if isinstance(value, Sdf.AssetPath):
         return {"path": value.path, "resolved": value.resolvedPath}
     if isinstance(value, Sdf.TimeCode):
         return value.GetValue()
     if isinstance(value, dict):
-        return {str(key): _short(each) for key, each in value.items()}
+        return {str(key): _short(each, items, length) for key, each in value.items()}
     if type(value).__module__.startswith("pxr.Vt") or isinstance(value, (list, tuple)):
-        if len(value) <= _ARRAY_START:
-            return [_short(each) for each in value]
-        return {"count": len(value), "first": [_short(value[i]) for i in range(_ARRAY_START)]}
+        if len(value) <= items:
+            return [_short(each, items, length) for each in value]
+        return {"count": len(value), "first": [_short(value[i], items, length) for i in range(items)]}
     if type(value).__name__.startswith("Quat"):
         return [value.GetReal(), *value.GetImaginary()]
     if type(value).__name__.startswith("Matrix"):
@@ -373,6 +388,53 @@ def get_layers(stage: StageId = None) -> Any:
     }
 
 
+def validate_stage(
+    prims: Annotated[list[str] | None, "Only these prims' paths and what is under them; without it, the whole stage"] = None,
+    profile: Annotated[str, "A profile of the Validation panel, such as \"General\"; without it, the chosen one"] = "",
+    severity: Annotated[Literal["error", "warning", "info"], "This severity and worse ones"] = "info",
+    rule: Annotated[str, "Only findings of rules with this in their name"] = "",
+    limit: Annotated[int, "At most this many findings"] = 50,
+    offset: Annotated[int, "Skip this many: `next_offset` of the call before"] = 0,
+    stage: StageId = None,
+) -> Any:
+    """Checks a stage with OpenUSD's validators and the user's own rules: how many findings each
+    rule has, and the findings, errors first, with the paths they are at. Use it to check your
+    own edits. It changes nothing."""
+    from usdcc import validation
+
+    opened = _stage(stage)
+    if profile and profile not in validation.profiles():
+        raise ToolError("there is no profile %s. There are: %s" % (profile, ", ".join(validation.profiles())))
+    for path in prims or []:
+        _prim(opened, path)
+    severities = ("error", "warning", "info")
+    counted = severities[: severities.index(severity) + 1]
+    found = validation.run(opened, prims, profile or None)
+    shown = [each for each in found if not each.ignored and each.severity in counted and rule.lower() in each.rule.lower()]
+    rules = {}
+    for each in shown:
+        rules[each.rule] = rules.get(each.rule, 0) + 1
+    limit = max(1, min(limit, 500))
+    offset = max(0, offset)
+    return {
+        "stage": usd.stage_id(opened),
+        "counts": {name: sum(each.severity == name for each in shown) for name in counted},
+        "ignored": sum(each.ignored for each in found),
+        "rules": rules,
+        "findings": [
+            {
+                "severity": each.severity,
+                "rule": each.rule,
+                "name": each.name,
+                "message": _short(each.message),
+                "at": [str(path) if not layer else "%s in %s" % (path, layer) for path, layer in each.sites[:10]],
+            }
+            for each in shown[offset : offset + limit]
+        ],
+        "next_offset": offset + limit if offset + limit < len(shown) else None,
+    }
+
+
 # --- usdcc's Python ----------------------------------------------------------
 
 
@@ -445,4 +507,115 @@ def python_api(
     return text
 
 
-TOOLS = (get_app_state, list_prims, get_prim, get_layers, get_log, screenshot, python_api)
+# --- Editing: Full access only -----------------------------------------------
+
+
+def forget_variables():
+    """Lets go of what the calls to run_python kept."""
+    _kept.clear()
+
+
+def run_python(
+    code: Annotated[str, "The script. What its last line is worth, when it is an expression, comes back"],
+    description: Annotated[str, "What it does, in a few words, for the user's Edit > Undo: \"Scale the cube\""] = "",
+    timeout_s: Annotated[int, "Stopped after this many seconds, up to 3600"] = 60,
+    keep_variables: Annotated[bool, "Start with the variables of earlier calls that kept theirs, and keep these"] = False,
+) -> Any:
+    """Runs Python in usdcc, on its main thread. `usdcc.usd.current_stage()` is the user's
+    stage, a pxr.Usd.Stage, and python_api describes the rest of `usdcc`. All it changes in the open
+    stages is one undo step; what it does to files is not. Returns what it printed and logged, the
+    value of the last expression, and the traceback if it raises: what it changed until then stays,
+    as a step to undo. The user waits meanwhile, so keep it short, and open no dialog."""
+    names = _kept if keep_variables else {}
+    names.setdefault("__name__", "__main__")
+    # So that a traceback has the lines of the code.
+    linecache.cache[_CODE_NAME] = (len(code), None, code.splitlines(keepends=True), _CODE_NAME)
+    value = None
+    try:
+        body = ast.parse(code, _CODE_NAME)
+        last = ast.Expression(body.body.pop().value) if body.body and isinstance(body.body[-1], ast.Expr) else None
+        exec(compile(body, _CODE_NAME, "exec", dont_inherit=True), names)  # noqa: S102 it is what this is for
+        if last is not None:
+            value = eval(compile(last, _CODE_NAME, "eval", dont_inherit=True), names)  # noqa: S307
+        value = _short(value, _VALUE_ITEMS, _VALUE_LENGTH)
+    except SystemExit:
+        value = None
+    except (Exception, KeyboardInterrupt) as error:
+        # From the first line of the code on; a SyntaxError has none.
+        trace = error.__traceback__
+        while trace is not None and trace.tb_frame.f_code.co_filename != _CODE_NAME:
+            trace = trace.tb_next
+        text = "".join(traceback.format_exception(type(error), error, trace))
+        if isinstance(error, KeyboardInterrupt):
+            # The server's doing, which counts `timeout_s`.
+            text += "usdcc stopped the script: its timeout_s of %d was over, or the client left.\n" % timeout_s
+        raise ToolError(text) from None
+    finally:
+        linecache.cache.pop(_CODE_NAME, None)
+        for stream in (sys.stdout, sys.stderr):
+            stream.flush()
+    if value is None:
+        return None
+    text = json.dumps(value, ensure_ascii=False)
+    return {"value": value if len(text) <= _VALUE_LENGTH else text[:_VALUE_LENGTH] + "... (%d characters)" % len(text)}
+
+
+def _stepped(stage, steps, can, text, step, what):
+    opened = _stage(stage)
+    done = []
+    while len(done) < max(1, min(steps, 100)) and can(opened):
+        done.append(text(opened))
+        step(opened)
+    if not done:
+        raise ToolError("there is nothing to %s in this stage" % what)
+    return {"stage": usd.stage_id(opened), "done": done, "undo": usd.undo_text(opened), "redo": usd.redo_text(opened)}
+
+
+def undo(steps: Annotated[int, "How many steps"] = 1, stage: StageId = None) -> Any:
+    """Edit > Undo in a stage. The user's own steps are in the same history, a selection is one
+    too, and yours start with "AI: ": see `undo` in get_app_state for what is next, and undo only
+    your own unless asked to."""
+    return _stepped(stage, steps, usd.can_undo, usd.undo_text, usd.undo, "undo")
+
+
+def redo(steps: Annotated[int, "How many steps"] = 1, stage: StageId = None) -> Any:
+    """Edit > Redo in a stage: brings back what was undone last."""
+    return _stepped(stage, steps, usd.can_redo, usd.redo_text, usd.redo, "redo")
+
+
+def import_asset(
+    path: Annotated[str, "The file, with its whole path: glTF, OBJ, PLY, STL, FBX, Alembic or USD"],
+    parent: Annotated[str | None, "The prim it goes under; without it, the selected prim, else the default prim"] = None,
+    mode: Annotated[
+        Literal["convert", "reference", "copy"] | None,
+        "convert: a .usdc beside the stage, referenced; reference: the file itself; copy: into the layer being edited",
+    ] = None,
+    materials: Annotated[Literal["both", "preview", "materialx"] | None, "Which materials to make"] = None,
+    payload: Annotated[bool, "A payload in place of a reference"] = False,
+    folder: Annotated[str | None, "Where converted files go; without it, imported/<name> beside the layer"] = None,
+    existing: Annotated[Literal["keep_both", "replace", "fail"], "When that is there already"] = "keep_both",
+    stage: StageId = None,
+) -> Any:
+    """Brings a model from a file into a stage, like File > Import..., with its materials, and
+    its units and up axis corrected. What isn't given is as the user set it in Settings > Import.
+    Returns the new prim, the files written and warnings. Undo takes the prim away, not the files."""
+    if not os.path.isabs(path) or not os.path.isfile(path):
+        raise ToolError("there is no file %s: give its whole path" % path)
+    opened = _stage(stage)
+    if parent is not None:
+        _prim(opened, parent)
+    try:
+        return usd.import_asset(path, parent, opened, mode=mode, materials=materials, payload=payload, folder=folder, existing=existing)
+    except ValueError as error:
+        raise ToolError(str(error)) from None
+
+
+TOOLS = (get_app_state, list_prims, get_prim, get_layers, get_log, screenshot, python_api, validate_stage)
+
+# Each with what names its undo step, from the call's arguments: None for a call that is no step.
+EDITING_TOOLS = (
+    (run_python, lambda arguments: arguments.get("description") or "Run Python"),
+    (undo, lambda arguments: None),
+    (redo, lambda arguments: None),
+    (import_asset, lambda arguments: "Import " + os.path.basename(arguments["path"])),
+)

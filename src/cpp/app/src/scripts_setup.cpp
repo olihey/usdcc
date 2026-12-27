@@ -12,6 +12,10 @@
 #include "usdcc/core/settings.h"
 #include "usdcc/scripting/script_editor_side_panel.h"
 #include "usdcc/scripting/startup_scripts.h"
+#if USDCC_FEATURE_MCP
+#include "usdcc/mcp/client_mark.h"
+#include "usdcc/ui/settings_dialog.h"
+#endif
 #include "usdcc/usd/outliner_view_panel.h"
 #include "usdcc/usd/usda_view.h"
 #include "usdcc/usd/validation_view_panel.h"
@@ -19,6 +23,7 @@
 #include <QDesktopServices>
 #include <QInputDialog>
 #include <QMessageBox>
+#include <QStatusBar>
 #include <QUrl>
 
 #include <filesystem>
@@ -44,7 +49,7 @@ void prepareScripts(AppContext& ctx) {
     // one undo step like Debug > Run Python File. Their output goes to the log.
     const QStringList scripts = commandLine.values(commandLine.script);
     const bool runStartup = !commandLine.isSet(commandLine.noStartupScripts);
-    // Validation rules in Python files (docs/in-progress/VALIDATION.md §5.2), before the scripts,
+    // Validation rules in Python files (docs/done/VALIDATION.md §5.2), before the scripts,
     // which may run them. --no-plugins leaves them out too: they're the user's code just the same.
     usdcc::scripting::ValidationRuleFiles& ruleFiles =
         make(ctx.ruleFiles, python, usdcc::scripting::ValidationRuleFiles::defaultFolders());
@@ -98,14 +103,18 @@ void prepareScripts(AppContext& ctx) {
     }
 #endif
 #if USDCC_FEATURE_MCP
-    // AI clients (docs/in-progress/MCP.md §7), before the scripts too. The command line can only
-    // ask for reading: anything else there leaves the server as the settings have it.
-    usdcc::mcp::McpService& mcp = make(ctx.mcp, python);
+    // AI clients (docs/in-progress/MCP.md §7), before the scripts too. What the command line
+    // can't mean leaves the server as the settings have it.
+    usdcc::mcp::McpService& mcp = make(ctx.mcp, python, scriptRunner);
     const usdcc::mcp::CommandLineAccess access = usdcc::mcp::accessFromText(commandLine.mcpAccess());
     if (access == usdcc::mcp::CommandLineAccess::Unknown) {
-        USDCC_LOG_ERROR("usdcc.mcp", "--mcp={} isn't there: AI clients can only read, with --mcp or --mcp=read", commandLine.mcpAccess().toStdString());
+        USDCC_LOG_ERROR("usdcc.mcp", "--mcp={} isn't there: it is --mcp or --mcp=read, or --mcp=full", commandLine.mcpAccess().toStdString());
     }
-    QObject::connect(&window, &usdcc::ui::MainWindow::layoutSettled, &window, [&mcp, access]() { mcp.start(access == usdcc::mcp::CommandLineAccess::Read); }, Qt::SingleShotConnection);
+    QObject::connect(&window, &usdcc::ui::MainWindow::layoutSettled, &window, [&mcp, access]() { mcp.start(access); }, Qt::SingleShotConnection);
+    auto* mark = new usdcc::mcp::ClientMark(mcp.server(), &window);
+    QObject::connect(mark, &QToolButton::clicked, &window, [&window]() { usdcc::ui::SettingsDialog::showDialog(&window)->showCategory(QStringLiteral("AI")); });
+    window.statusBar()->addPermanentWidget(mark);
+    mark->hide();  // which the status bar has shown
 #endif
     QObject::connect(&window, &usdcc::ui::MainWindow::layoutSettled, &window, [&python, &scriptRunner, &ruleFiles, loadRules, scripts, runStartup]() {
         if (loadRules) ruleFiles.sync();

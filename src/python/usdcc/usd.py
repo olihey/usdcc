@@ -164,7 +164,7 @@ def import_asset(
     existing: str = "keep_both",
 ) -> dict[str, Any]:
     """Brings a glTF, OBJ, PLY, STL or USD file into `stage` (default: the current
-    stage), like File > Import... (docs/in-progress/MESH_IMPORT.md section 10), as one undo step.
+    stage), like File > Import... (docs/done/MESH_IMPORT.md section 10), as one undo step.
 
     `parent` is where the new prim goes; by default the one selected prim, else the
     stage's default prim, else the root. `mode` is "convert" (write .usdc and its

@@ -188,7 +188,7 @@ private:
     std::vector<PrimvarRelation> m_relations;
 };
 
-// The rules for primvars in validation (docs/in-progress/VALIDATION.md): "usdccValidators:Primvars"
+// The rules for primvars in validation (docs/done/VALIDATION.md): "usdccValidators:Primvars"
 // and "usdccValidators:PrimvarGroups". Registers them once with OpenUSD's registry; rules() calls
 // it.
 namespace validation {

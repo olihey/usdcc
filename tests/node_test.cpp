@@ -971,7 +971,7 @@ USDCC_TEST(node_process_queue_relay) {
 }
 #endif
 
-// usdcc_node validate (docs/in-progress/VALIDATION.md §9): findings, exit codes, JSON, profiles and
+// usdcc_node validate (docs/done/VALIDATION.md §9): findings, exit codes, JSON, profiles and
 // rules.
 USDCC_TEST(node_validate) {
     QTemporaryDir dir;

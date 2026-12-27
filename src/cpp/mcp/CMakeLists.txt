@@ -1,11 +1,13 @@
 # usdcc.mcp — the MCP server AI clients see the app through (docs/in-progress/MCP.md): HTTP by
-# hand on Qt Network, JSON-RPC, the queue to the main thread, and Settings > AI. The tools are
-# Python, in src/python/usdcc/mcp.py.
+# hand on Qt Network, JSON-RPC, the queue to the main thread, Settings > AI, and the mark in the status bar. The
+# tools are Python, in src/python/usdcc/mcp.py.
 #
 # In the app like the scripting libraries, and with stubs where there is no Python.
 add_library(usdcc_mcp STATIC
+    include/usdcc/mcp/client_mark.h
     include/usdcc/mcp/mcp_server.h
     include/usdcc/mcp/mcp_service.h
+    src/client_mark.cpp
     src/http_server.cpp
     src/http_server.h
     src/mcp_server.cpp
@@ -16,7 +18,7 @@ add_library(usdcc_mcp STATIC
     src/python_tools.h
 )
 target_include_directories(usdcc_mcp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries(usdcc_mcp PUBLIC usdcc_core usdcc_scripting Qt6::Core PRIVATE Qt6::Gui Qt6::Network)
+target_link_libraries(usdcc_mcp PUBLIC usdcc_core usdcc_scripting Qt6::Core Qt6::Widgets PRIVATE usdcc_scripting_app Qt6::Network)
 if(USDCC_PYTHON_FOUND)
     find_package(pybind11 REQUIRED)
     target_include_directories(usdcc_mcp SYSTEM PRIVATE "${USDCC_PYTHON_INCLUDE_DIR}")
