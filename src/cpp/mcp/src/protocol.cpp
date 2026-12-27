@@ -27,7 +27,8 @@ QString instructions(bool full) {
         full ? QStringLiteral(
                    "run_python changes things: a stage is a pxr.Usd.Stage, from usdcc.usd.current_stage(). Each call is one undo step in the "
                    "user's Edit > Undo, so say in `description` what it does. Ask python_api before guessing a function of usdcc's, look with "
-                   "screenshot after a change, and save a file only when the user wants it. ")
+                   "screenshot after a change, and save a file only when the user wants it. For what has no function, list_actions and "
+                   "invoke_action use the main menu. ")
              : QStringLiteral(
                    "These tools only read: nothing here changes a stage. python_api describes usdcc's own Python functions, for scripts the "
                    "user runs in the app. ");

@@ -66,6 +66,7 @@ From a script, `usdcc.app.reload_plugin(id)` reloads once what's running has fin
 | Create entries, relationship rules | `remove_create_entry()`, `remove_relationship_targets()` |
 | View panel types | `unregister_view_panel()`. An open panel of a type that's gone says so, and comes back if the type does |
 | Side panels | `MainWindow::removeSidePanel()`. A new one with the same `id` goes back where it was |
+| Tools for AI clients | `usdcc.mcp.remove_tool()` |
 | `usdcc.settings.define()` | Nothing. A row for a removed setting stays until a restart |
 
 `plugin.settings` values are kept, and what an open panel held in memory isn't.

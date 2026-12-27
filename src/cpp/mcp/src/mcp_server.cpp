@@ -5,11 +5,14 @@
 #include "python_tools.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/scripting/app_module.h"
 #include "usdcc/scripting/python_runtime.h"
 #include "usdcc/scripting/run_capture.h"
 #include "usdcc/scripting/script_runner.h"
 #include "usdcc/scripting/user_dialog.h"
+#include "usdcc/usd/main_menu_actions.h"
 
+#include <QAction>
 #include <QCursor>
 #include <QElapsedTimer>
 #include <QGuiApplication>
@@ -18,6 +21,7 @@
 #include <QJsonObject>
 #include <QMetaObject>
 #include <QObject>
+#include <QPointer>
 #include <QThread>
 #include <QTimer>
 
@@ -26,6 +30,7 @@
 #include <cstddef>
 #include <deque>
 #include <exception>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -41,10 +46,14 @@ constexpr int kMaxCalls = 32;
 constexpr auto kTimeoutKey = "timeout_s";
 constexpr int kDefaultTimeoutS = 60;
 constexpr int kMaxTimeoutS = 3600;
+// In a tool's result: the main menu entry to trigger (usdcc.mcp._MenuAction).
+constexpr auto kMenuActionKey = "menuAction";
 // After a call's time is up: how long the main thread has to say that a dialog is what it waits
 // for, and then how long the call has to stop.
 constexpr int kDialogMs = 300;
 constexpr int kStopMs = 3000;
+// How often to look whether a menu entry has opened a dialog.
+constexpr int kLookMs = 100;
 // How much of what a call printed goes with its result: the end of it.
 constexpr std::size_t kMaxOutput = 40'000;
 
@@ -114,6 +123,20 @@ private:
     std::string m_text;
     bool m_shortened = false;
 };
+
+// A tool's result: `object`, as text.
+QJsonObject asText(const QJsonObject& object) {
+    const QString text = QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
+    return {{"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", text}}}}, {"isError", false}};
+}
+
+// `result` of a menu entry, with the dialog it has opened, if any.
+QJsonObject withDialog(QJsonObject result, const QString& dialog) {
+    if (dialog.isEmpty()) return result;
+    result["waits_for_the_user"] = dialog;
+    result["note"] = "Only the user can go on there. screenshot shows it, unless it is one of the system's own; get_log says how it ended.";
+    return result;
+}
 
 // The user sees that the app is at work.
 struct BusyCursor {
@@ -217,9 +240,11 @@ struct McpServer::Impl {
                 startTimeout(next, tool);
                 result = step.isEmpty() ? run(next, access == Access::Full) : runAsStep(next, step);
                 calling = false;
-                const QString said = step.section(QStringLiteral("AI: "), 1);
+                const QJsonObject entry = result.take(kMenuActionKey).toObject();
+                const QString said = (entry.isEmpty() ? step : entry.value("step").toString()).section(QStringLiteral("AI: "), 1);
                 last = {next.client, said.isEmpty() ? next.call.tool : said, {}};
                 last.since.start();
+                if (!entry.isEmpty()) result = trigger(next, entry.value("path").toString(), entry.value("step").toString());
             } else {
                 result = protocol::failure(refusal);
             }
@@ -252,19 +277,55 @@ struct McpServer::Impl {
         return result;
     }
 
-    // An editing call, as one undo step. Its result ends with a report: what it printed, and the
-    // undo steps there are now.
     QJsonObject runAsStep(const Waiting& next, const QString& step) {
+        const BusyCursor busy;
+        return asStep(next, step, [&]() { return run(next, true); });
+    }
+
+    // A main menu entry, triggered as a click does, which the tool invoke_action has asked for. No
+    // Python runs around it and no call is under way, so when it opens a dialog, the client is
+    // told at once, and its reading calls go on while the user answers.
+    QJsonObject trigger(const Waiting& next, const QString& path, const QString& step) {
+        const int from = opened;
+        QTimer look;
+        QObject::connect(&look, &QTimer::timeout, main.get(), [this, &look, &next, path, from]() {
+            const QString dialog = scripting::openDialogText();
+            if (dialog.isEmpty() || from != opened) return;
+            look.stop();
+            reply(next, asText(withDialog({{"path", path}}, dialog)));
+            owner.called();
+        });
+        look.start(kLookMs);
+        // Those that came behind it: the dialog's event loop runs them.
+        if (!calls.empty()) QMetaObject::invokeMethod(main.get(), [this]() { runNext(); }, Qt::QueuedConnection);
+        return asStep(next, step, [&path]() {
+            const scripting::AppContext* app = scripting::currentAppContext();
+            if (!app || !app->mainWindow) return protocol::failure(QStringLiteral("usdcc has no menu here"));
+            for (const usd::MainMenuEntry& entry : usd::mainMenuEntries(*app->mainWindow)) {
+                if (entry.path != path || !entry.action->isEnabled()) continue;
+                const QPointer<QAction> action = entry.action;
+                action->trigger();
+                QJsonObject done{{"path", path}};
+                if (action && action->isCheckable()) done["checked"] = action->isChecked();
+                // One that is open still, as it came up without waiting for its answer.
+                return asText(withDialog(done, scripting::openDialogText()));
+            }
+            return protocol::failure(QStringLiteral("The menu has no %1 any more").arg(path));
+        });
+    }
+
+    // Runs `work` as one undo step. Its result ends with a report: what it printed, and the undo
+    // steps there are now.
+    QJsonObject asStep(const Waiting& next, const QString& step, const std::function<QJsonObject()>& work) {
         logStart(next.call, next.client, step);
         Output output;
         QJsonObject result;
         bool ok = false;
         {
-            const BusyCursor busy;
             const scripting::RunCapture capture([&output](const core::LogRecord& record) { output.add(record); });
             try {
                 ok = runner.runAsOneStep(step, [&]() {
-                    result = run(next, true);
+                    result = work();
                     return !result.value("isError").toBool();
                 });
             } catch (const std::exception& problem) {

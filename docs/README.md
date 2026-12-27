@@ -170,7 +170,7 @@ Step by step, in [guides](guides/README.md):
 | [SCRIPTING.md](done/SCRIPTING.md) | The Script Editor, the `usdcc` Python package, startup scripts |
 | [EDITORS.md](EDITORS.md) | Writing, running and debugging scripts from VS Code: the guide |
 | [VSCODE.md](done/VSCODE.md) | How the VS Code link works |
-| [MCP.md](in-progress/MCP.md) | An MCP server in the app, so an AI client such as Claude Code can see the open stages and the viewport, and edit where the user allows it |
+| [MCP.md](in-progress/MCP.md) | An MCP server in the app, so an AI client such as Claude Code can see the open stages and the viewport, and edit and use the menu where the user allows it |
 | [PLUGINS.md](done/PLUGINS.md) | Writing a plugin |
 | [PLUGIN_DEV.md](done/PLUGIN_DEV.md) | Developing a Python plugin inside the app |
 | [PLUGIN_SDK.md](PLUGIN_SDK.md) | Writing a C++ plugin |
@@ -223,7 +223,7 @@ What isn't built yet of the pages in [in-progress](in-progress):
 | [COPY_AND_FLATTEN.md](in-progress/COPY_AND_FLATTEN.md) | Extract to File (phase 5), and what §9.4 lists |
 | [CROSS_STAGE.md](in-progress/CROSS_STAGE.md) | Scripting, and the workflows of §7 (phases 6 to 8) |
 | [HYDRA_VIEWPORT_TOOLBOX.md](in-progress/HYDRA_VIEWPORT_TOOLBOX.md) | HVT's outline in place of usdcc's own: it is behind a setting until it matches (phase 3) |
-| [MCP.md](in-progress/MCP.md) | The menu, and plugins' tools in the Plugins panel (phase 3); Claude Desktop (phase 4) |
+| [MCP.md](in-progress/MCP.md) | Claude Desktop, through a bridge that starts usdcc (phase 4) |
 | [PRISMRT.md](in-progress/PRISMRT.md) | PrismRT's cache folder in usdcc (phase 4) |
 | [REMOTE_ASSETS.md](in-progress/REMOTE_ASSETS.md) | The parts of phase 4 marked *not built* in §10 |
 | [RENDER_NODE.md](in-progress/RENDER_NODE.md) | Running as a service (phase 5) |

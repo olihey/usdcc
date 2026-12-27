@@ -5,10 +5,13 @@
 #include "usdcc/usd/undo_manager.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QKeySequence>
 #include <QMenu>
 #include <QMenuBar>
 #include <QStringList>
+
+#include <utility>
 
 namespace usdcc::usd {
 
@@ -71,6 +74,23 @@ QAction* entryIn(QMenu* menu, const QString& label) {
     }
     return nullptr;
 }
+
+void addEntries(const QList<QAction*>& actions, const QString& path, bool fill, std::vector<MainMenuEntry>& entries) {
+    for (QAction* action : actions) {
+        if (action->isSeparator() || !action->isVisible()) continue;
+        // After a tab, the text says a shortcut.
+        const QString name = withoutMnemonic(action->text()).section(QLatin1Char('\t'), 0, 0);
+        if (name.isEmpty()) continue;  // a heading, drawn by a widget
+        const QString text = path + name;
+        if (QMenu* menu = action->menu()) {
+            if (fill) Q_EMIT menu->aboutToShow();
+            addEntries(menu->actions(), text + QLatin1Char('/'), fill, entries);
+            if (fill) Q_EMIT menu->aboutToHide();
+        } else {
+            entries.push_back({text, action});
+        }
+    }
+}
 }  // namespace
 
 void runAsOneUndoStep(UndoManager* undo, StageManager* stages, const std::string& label,
@@ -118,6 +138,12 @@ bool removeMainMenuAction(usdcc::ui::MainWindow& window, const QString& path) {
         menu = parent;
     }
     return true;
+}
+
+std::vector<MainMenuEntry> mainMenuEntries(usdcc::ui::MainWindow& window) {
+    std::vector<MainMenuEntry> entries;
+    addEntries(window.mainMenuBar()->actions(), QString(), !QApplication::activePopupWidget(), entries);
+    return entries;
 }
 
 }  // namespace usdcc::usd
