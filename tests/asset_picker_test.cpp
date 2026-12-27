@@ -415,7 +415,7 @@ USDCC_TEST(asset_settings_allowed_buckets) {
 }
 
 // Several files at once (AssetPickerOptions::multiple), for File > Import
-// (docs/in-progress/MESH_IMPORT.md §9).
+// (docs/done/MESH_IMPORT.md §9).
 USDCC_TEST(asset_picker_several_files) {
     TestSettings settings;
     ScopedScale scale;

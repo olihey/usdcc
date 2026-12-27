@@ -82,7 +82,7 @@ and draws only `displayColor`. The split is the same everywhere: table, overlay,
 - **Viewport**: draws `displayColor` as Hydra does. No "color by", no element picking
   (`UsdImagingGLEngine`'s pick result has the prim and instance, **not the face or point**), no component
   selection. The overlay renderer draws world-space lines and triangles (gizmos, colliders).
-- **Validation** ([VALIDATION.md](../in-progress/VALIDATION.md)): usdcc's rules and OpenUSD's validators. OpenUSD 26.08
+- **Validation** ([VALIDATION.md](VALIDATION.md)): usdcc's rules and OpenUSD's validators. OpenUSD 26.08
   ships **no primvar validator**: `usdGeomValidators` has stage metadata, subsets and encapsulation only.
 - **Python**: nothing of usdcc's own; `pxr.UsdGeom.PrimvarsAPI` works as anywhere.
 

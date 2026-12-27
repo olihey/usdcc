@@ -333,7 +333,7 @@ usdcc_feature(ASSETSERVER LABEL "Asset server" DEFAULT ON
     DOC "Stages and assets from the libraries of a usdcc asset server (docs/in-progress/ASSET_SERVER.md)"
     PLUGINS org.usdcc.assetserver FOLDERS assetserver)
 usdcc_feature(FBX LABEL "FBX files" DEFAULT ON
-    DOC "Reading .fbx files with ufbx, for File > Import (docs/in-progress/MESH_IMPORT.md)"
+    DOC "Reading .fbx files with ufbx, for File > Import (docs/done/MESH_IMPORT.md)"
     PLUGINS org.usdcc.fbx FOLDERS fbx)
 usdcc_feature(PHYSICS_JOLT LABEL "Jolt Physics" DEFAULT ON
     DOC "Rigid body simulation with Jolt (docs/done/PHYSICS.md)"
@@ -415,7 +415,7 @@ endif()
 if(USDCC_BUILD_ASSETSERVER)
     add_subdirectory(src/plugins/assetserver)
 endif()
-# FBX files (docs/in-progress/MESH_IMPORT.md §8.1): a usdcc plugin with only a usd/ part, a file
+# FBX files (docs/done/MESH_IMPORT.md §8.1): a usdcc plugin with only a usd/ part, a file
 # format with ufbx compiled in.
 if(USDCC_BUILD_FBX)
     add_subdirectory(src/plugins/fbx)

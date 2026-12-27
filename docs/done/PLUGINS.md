@@ -82,7 +82,7 @@ A plugin in your own folder wins over a shipped one with the same id; the other 
 | App events | `usdcc.app.connect(event, callback)`: `selection_changed`, `current_stage_changed`, `stage_opened`, `stage_closed`, `stage_edited`, `viewport_camera_changed` |
 | The viewport's camera | `usdcc.app.active_viewport_camera()`: camera-to-world, field of view, aspect ratio, clipping |
 | Create menu entries | `usdcc.usd.set_create_entry(...)` |
-| Validation rules | `usdcc.validation.rule(...)`, `stage_rule`, `layer_rule` ([VALIDATION.md](../in-progress/VALIDATION.md) §5) |
+| Validation rules | `usdcc.validation.rule(...)`, `stage_rule`, `layer_rule` ([VALIDATION.md](VALIDATION.md) §5) |
 | Relationship target rules | `usdcc.usd.set_relationship_targets(...)` |
 | Primvars that belong together | `usdcc.primvars.register_relation(...)` ([PRIMVAR_VIEWER.md](PRIMVAR_VIEWER.md) §13) |
 | Views of primvars | `usdcc.primvars.register_view(id, label, cls, applies=None)` with a `usdcc.ui.PrimvarView` subclass: a tab of the Primvars panel and a panel type of its own ([PRIMVAR_VIEWER.md](PRIMVAR_VIEWER.md) §15); [src/plugins/primvar_histogram_example](../../src/plugins/primvar_histogram_example) is an example |

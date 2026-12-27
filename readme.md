@@ -46,7 +46,7 @@ release changed.
   the same tools you use everywhere else.
 - **[USDA view](docs/in-progress/USDA_VIEW.md):** any layer, or the flattened stage, as text you can
   read and edit, with asset paths as links.
-- **[Validation](docs/in-progress/VALIDATION.md):** check a stage with OpenUSD's validators and with
+- **[Validation](docs/done/VALIDATION.md):** check a stage with OpenUSD's validators and with
   rules you write in Python, go to what's wrong, and fix what can be fixed.
 - **Undo for every edit**, from the UI or from a script.
 
@@ -109,7 +109,7 @@ release changed.
 
 ### Import
 
-- **[File > Import](docs/in-progress/MESH_IMPORT.md)** converts or references glTF, GLB, OBJ, PLY, STL,
+- **[File > Import](docs/done/MESH_IMPORT.md)** converts or references glTF, GLB, OBJ, PLY, STL,
   FBX and Alembic files, with their materials and textures.
 
 ### Assets on servers

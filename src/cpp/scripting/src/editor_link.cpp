@@ -9,6 +9,7 @@
 #include "usdcc/scripting/python_runtime.h"
 #include "usdcc/scripting/run_capture.h"
 #include "usdcc/scripting/script_runner.h"
+#include "usdcc/scripting/user_dialog.h"
 #include "usdcc/usd/stage.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/stage_names.h"
@@ -27,7 +28,6 @@
 #include <QMetaObject>
 #include <QPointer>
 #include <QThread>
-#include <QWidget>
 
 #include <optional>
 #include <algorithm>
@@ -151,11 +151,7 @@ struct Refusal {
     QString message;
 };
 Refusal whyNotNow() {
-    if (QWidget* modal = QApplication::activeModalWidget()) {
-        const QString title = modal->windowTitle();
-        return {"dialog", title.isEmpty() ? QStringLiteral("usdcc is showing a dialog.") : QStringLiteral("usdcc is showing a dialog: %1").arg(title)};
-    }
-    if (QApplication::activePopupWidget()) return {"dialog", QStringLiteral("A menu is open in usdcc.")};
+    if (const QString text = openDialogText(); !text.isEmpty()) return {"dialog", text};
     return {};
 }
 }  // namespace

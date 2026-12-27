@@ -220,7 +220,7 @@ options can follow the file while it is being chosen.
   from it afterwards. The picker knows nothing of stages or imports.
 - **Which options** is the caller's: File > Open Stage has how a stage opens
   ([WORKSPACES.md](../done/WORKSPACES.md) §8), File > Import how a file comes in
-  ([MESH_IMPORT.md](MESH_IMPORT.md) §9). What they hold then follows the files: Import's Emission
+  ([MESH_IMPORT.md](../done/MESH_IMPORT.md) §9). What they hold then follows the files: Import's Emission
   shows for glTF, GLB and OBJ, a USD file has only Reference, and Open Stage's asset servers are
   the chosen file's folder's. A `.glb` chosen in Open Stage is still opened as a stage, so it gets
   the stage's options, not Import's.
@@ -342,7 +342,7 @@ renamed, moved and removed, recent folders, a `file:///` start, a missing file n
 and relative paths on disk and on a server.
 
 **Where it's used,** in place of the system dialog: File > Open Stage (with its options since
-2026-12-07, §3.3 and §9.2), File > Import ([MESH_IMPORT.md](MESH_IMPORT.md) §9),
+2026-12-07, §3.3 and §9.2), File > Import ([MESH_IMPORT.md](../done/MESH_IMPORT.md) §9),
 Preview > Show USDA and Show Prims, the Layer Editor's Add Existing Layer, the asset field's "…"
 (the Attribute Editor, the Material Editor's node inputs and Add Input, a composition arc's file),
 and Add Reference and Add Payload. A sublayer or reference on a server is written relative to its
@@ -446,7 +446,7 @@ Built 2026-12-07 (§3.3).
   section is a `CategorySection`, as the Attribute Editor's are.
 - **`OpenStageOptionsPanel`** replaces the Open Stage with Options dialog and its menu item
   ([WORKSPACES.md](../done/WORKSPACES.md) §8); **`ImportOptionsPanel`** replaces File > Import's dialog
-  ([MESH_IMPORT.md](MESH_IMPORT.md) §9).
+  ([MESH_IMPORT.md](../done/MESH_IMPORT.md) §9).
 - **Tests:** `asset_picker_options_section` ([asset_picker_test.cpp](../../tests/asset_picker_test.cpp)),
   `import_options_follow_the_files` and `import_options_need_a_folder`
   ([import_options_panel_test.cpp](../../tests/import_options_panel_test.cpp)), and

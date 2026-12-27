@@ -44,7 +44,7 @@ Step by step, in [guides](guides/README.md):
 | [VARIANT_EDITOR.md](done/VARIANT_EDITOR.md) | Variant sets and variants, and editing into a variant |
 | [USDA_VIEW.md](in-progress/USDA_VIEW.md) | A layer or the flattened stage as USDA text, to read and to edit |
 | [SHOW_PRIMS.md](done/SHOW_PRIMS.md) | A look into a file's prims without opening it as a stage |
-| [VALIDATION.md](in-progress/VALIDATION.md) | Checking a stage with OpenUSD's validators and rules written in Python |
+| [VALIDATION.md](done/VALIDATION.md) | Checking a stage with OpenUSD's validators and rules written in Python |
 | [COPY_AND_FLATTEN.md](in-progress/COPY_AND_FLATTEN.md) | Copy, Cut, Paste and Duplicate of prims; Make Local, Flatten Variant Set and File > Export Flattened, which keeps variant sets switchable; Extract to File is planned |
 | [CROSS_STAGE.md](in-progress/CROSS_STAGE.md) | Prims between two open stages: the clipboard, with a Cut pasted elsewhere a move; dragging into another Outliner, viewport or the Attribute Editor as a copy, a reference or a move; Paste Special. Scripting and the workflows are planned |
 | [STAGE_DIFF.md](in-progress/STAGE_DIFF.md) | What differs between two stages or two layers: the Stage Diff panel, `usdcc_node diff` and Python |
@@ -118,7 +118,7 @@ Step by step, in [guides](guides/README.md):
 
 | Page | What it covers |
 |---|---|
-| [MESH_IMPORT.md](in-progress/MESH_IMPORT.md) | File > Import for glTF, OBJ, PLY, STL, FBX and Alembic |
+| [MESH_IMPORT.md](done/MESH_IMPORT.md) | File > Import for glTF, OBJ, PLY, STL, FBX and Alembic |
 | [FILE_DROP.md](done/FILE_DROP.md) | Dropping files onto a viewport, the Outliner, the Attribute Editor or the Layer Editor: a reference, an import, an arc, a path, a sublayer; the ⌥ drop menu |
 | [BLENDER_MESH_TOOLS.md](done/BLENDER_MESH_TOOLS.md) | The Mesh menu, in builds from source |
 
@@ -170,7 +170,7 @@ Step by step, in [guides](guides/README.md):
 | [SCRIPTING.md](done/SCRIPTING.md) | The Script Editor, the `usdcc` Python package, startup scripts |
 | [EDITORS.md](EDITORS.md) | Writing, running and debugging scripts from VS Code: the guide |
 | [VSCODE.md](done/VSCODE.md) | How the VS Code link works |
-| [MCP.md](in-progress/MCP.md) | An MCP server in the app, so an AI client such as Claude Code can see the open stages and the viewport |
+| [MCP.md](in-progress/MCP.md) | An MCP server in the app, so an AI client such as Claude Code can see the open stages and the viewport, and edit where the user allows it |
 | [PLUGINS.md](done/PLUGINS.md) | Writing a plugin |
 | [PLUGIN_DEV.md](done/PLUGIN_DEV.md) | Developing a Python plugin inside the app |
 | [PLUGIN_SDK.md](PLUGIN_SDK.md) | Writing a C++ plugin |
@@ -223,8 +223,7 @@ What isn't built yet of the pages in [in-progress](in-progress):
 | [COPY_AND_FLATTEN.md](in-progress/COPY_AND_FLATTEN.md) | Extract to File (phase 5), and what §9.4 lists |
 | [CROSS_STAGE.md](in-progress/CROSS_STAGE.md) | Scripting, and the workflows of §7 (phases 6 to 8) |
 | [HYDRA_VIEWPORT_TOOLBOX.md](in-progress/HYDRA_VIEWPORT_TOOLBOX.md) | HVT's outline in place of usdcc's own: it is behind a setting until it matches (phase 3) |
-| [MCP.md](in-progress/MCP.md) | Everything that edits: `run_python`, undo, Full access (phase 2); the menu (phase 3); Claude Desktop (phase 4) |
-| [MESH_IMPORT.md](in-progress/MESH_IMPORT.md) | The MCP tool: [MCP.md](in-progress/MCP.md)'s server is there, and tools that do more than read are its phase 2 |
+| [MCP.md](in-progress/MCP.md) | The menu, and plugins' tools in the Plugins panel (phase 3); Claude Desktop (phase 4) |
 | [PRISMRT.md](in-progress/PRISMRT.md) | PrismRT's cache folder in usdcc (phase 4) |
 | [REMOTE_ASSETS.md](in-progress/REMOTE_ASSETS.md) | The parts of phase 4 marked *not built* in §10 |
 | [RENDER_NODE.md](in-progress/RENDER_NODE.md) | Running as a service (phase 5) |
@@ -232,10 +231,9 @@ What isn't built yet of the pages in [in-progress](in-progress):
 | [RTX_LIGHT_INTENSITY.md](in-progress/RTX_LIGHT_INTENSITY.md) | Scaling lights by type (phase 2) and the GPU check (phase 4) |
 | [STABILITY.md](in-progress/STABILITY.md) | Crash reports from the field, coverage, structure (phases 2, 4 and 5) |
 | [STAGE_DIFF.md](in-progress/STAGE_DIFF.md) | The MCP tool: [MCP.md](in-progress/MCP.md)'s server is there, so it can be added |
-| [STAGE_PACKAGE.md](in-progress/STAGE_PACKAGE.md) | The MCP tool: [MCP.md](in-progress/MCP.md)'s server is there, and tools that do more than read are its phase 2 |
+| [STAGE_PACKAGE.md](in-progress/STAGE_PACKAGE.md) | The MCP tool: [MCP.md](in-progress/MCP.md)'s server has tools that write now, so it can be added |
 | [USDA_VIEW.md](in-progress/USDA_VIEW.md) | Checks while typing (§11.6, phase 4) |
 | [USD_PLUGINS.md](in-progress/USD_PLUGINS.md) | Publishing Gatling, Aurora, and MoonRay on a GPU (phases 3, 6 and 11) |
-| [VALIDATION.md](in-progress/VALIDATION.md) | The MCP tool: [MCP.md](in-progress/MCP.md)'s server is there, so it can be added |
 
 ## Planned
 

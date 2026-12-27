@@ -28,6 +28,7 @@ add_library(usdcc_scripting_app STATIC
     include/usdcc/scripting/run_capture.h
     include/usdcc/scripting/script_runner.h
     include/usdcc/scripting/startup_scripts.h
+    include/usdcc/scripting/user_dialog.h
     include/usdcc/scripting/validation_rule_files.h
     src/app_module.cpp
     src/debugger.cpp
@@ -40,6 +41,7 @@ add_library(usdcc_scripting_app STATIC
     src/run_capture.cpp
     src/script_runner.cpp
     src/startup_scripts.cpp
+    src/user_dialog.cpp
     src/validation_rule_files.cpp
 )
 target_include_directories(usdcc_scripting_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")

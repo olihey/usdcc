@@ -15,8 +15,10 @@ It runs on the main thread, one call at a time, and returns something JSON can h
 an ``Image``, or a list with ``Image``s in it. What it raises is what the client gets to read:
 the traceback, or for a ``ToolError`` only its message.
 
-Clients can only read: a tool that isn't ``read_only`` is neither listed nor run. Clients
-connect only once the user has turned them on, in Settings > AI or with ``--mcp``.
+A tool that isn't ``read_only`` is one undo step on each stage it changes, named "AI: " and
+what it does: its ``description`` parameter if it has one, else its name. It is offered only
+where the user gives clients Full access; otherwise it is neither listed nor run. Clients connect
+only once the user has turned them on, in Settings > AI or with ``--mcp``.
 """
 
 from __future__ import annotations
@@ -54,17 +56,26 @@ class Image:
 
 
 class _Tool:
-    def __init__(self, function, read_only):
+    def __init__(self, function, read_only, step=None, open_world=False):
         self.function = function
         self.read_only = read_only
+        self.step = step or self._step  # gets the arguments; its undo step's name, or None for no step
+        self.open_world = open_world  # it can reach what isn't in the app
         self.name = function.__name__
         self.parameters = _parameters(function)
+
+    def _step(self, arguments):
+        says = arguments.get("description") if "description" in self.parameters else None
+        return says if isinstance(says, str) and says.strip() else self.title()
+
+    def title(self):
+        return self.name.replace("_", " ").capitalize()
 
     def described(self):
         """The tool as MCP's tools/list has it."""
         return {
             "name": self.name,
-            "title": self.name.replace("_", " ").capitalize(),
+            "title": self.title(),
             "description": inspect.getdoc(self.function) or "",
             "inputSchema": {
                 "type": "object",
@@ -72,7 +83,7 @@ class _Tool:
                 "required": [name for name, parameter in self.parameters.items() if parameter.required],
                 "additionalProperties": False,
             },
-            "annotations": {"readOnlyHint": self.read_only, "destructiveHint": not self.read_only, "openWorldHint": False},
+            "annotations": {"readOnlyHint": self.read_only, "destructiveHint": not self.read_only, "openWorldHint": self.open_world},
         }
 
 
@@ -135,6 +146,9 @@ def tool(function: Callable[..., Any] | None = None, *, read_only: bool = False)
     strings, or one of them ``| None``. ``Annotated[int, "..."]`` describes it. ``read_only``
     says that it changes nothing: no stage, no file, nothing in the app.
 
+    One with an int parameter ``timeout_s`` is stopped after that many seconds: a
+    KeyboardInterrupt is raised in it, between two Python instructions. Give it a default.
+
     A name that's there already is replaced, except usdcc's own tools. A plugin's tools go
     when it reloads.
     """
@@ -158,7 +172,7 @@ def tool(function: Callable[..., Any] | None = None, *, read_only: bool = False)
 
 def tools() -> list[str]:
     """The names of the tools there are, usdcc's own first once clients can connect. Those that
-    aren't read-only are listed here too, though no client gets them."""
+    aren't read-only are listed here too, whether or not clients get them."""
     return list(_tools)
 
 
@@ -183,6 +197,10 @@ def _listen(listener):
     global _listener
     _listener = listener
     if listener is None:
+        if _built_in:
+            from usdcc import _mcp_tools
+
+            _mcp_tools.forget_variables()
         return
     _add_built_in()
     _tell()
@@ -196,6 +214,8 @@ def _add_built_in():
     added = {}
     for function in _mcp_tools.TOOLS:
         added[function.__name__] = _Tool(function, True)
+    for function, step in _mcp_tools.EDITING_TOOLS:
+        added[function.__name__] = _Tool(function, False, step, function is _mcp_tools.run_python)
     others = {name: each for name, each in _tools.items() if name not in added}
     _tools.clear()
     _tools.update(added)
@@ -262,13 +282,32 @@ def _content(value):
     return [{"type": "text", "text": json.dumps(_plain(value), ensure_ascii=False)}]
 
 
-def _call(name, arguments):
-    """Runs a tool with `arguments`, JSON text: the result of MCP's tools/call, as JSON text."""
+def _offered(name, full):
+    tool = _tools.get(name)
+    if tool is None or not (tool.read_only or full):
+        raise ToolError("there is no tool %s" % name)
+    return tool
+
+
+def _step(name, arguments, full):
+    """The name of the undo step that a call with `arguments`, JSON text, is; None when it is
+    none: a tool that only reads, or undoes."""
     try:
-        tool = _tools.get(name)
-        if tool is None or not tool.read_only:
-            raise ToolError("there is no tool %s" % name)
-        result = {"content": _content(tool.function(**_checked(tool, json.loads(arguments)))), "isError": False}
+        tool = _offered(name, full)
+        step = None if tool.read_only else tool.step(json.loads(arguments))
+    except Exception:  # noqa: BLE001 the call itself says what is wrong
+        return None
+    return "AI: " + " ".join(step.split())[:80] if step else None
+
+
+def _call(name, arguments, full):
+    """Runs a tool with `arguments`, JSON text: the result of MCP's tools/call, as JSON text.
+    ``full``: also one that isn't read-only."""
+    try:
+        tool = _offered(name, full)
+        value = tool.function(**_checked(tool, json.loads(arguments)))
+        # An editing call has a report of its own, so nothing says nothing.
+        result = {"content": [] if value is None and not tool.read_only else _content(value), "isError": False}
     except ToolError as error:
         result = {"content": [{"type": "text", "text": str(error)}], "isError": True}
     except (Exception, SystemExit, KeyboardInterrupt) as error:

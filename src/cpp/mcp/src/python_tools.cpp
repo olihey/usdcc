@@ -29,6 +29,7 @@ struct PythonTools::Impl {
 
 namespace {
 py::module_ toolsModule() { return py::module_::import("usdcc.mcp"); }
+std::string textOf(const QJsonObject& arguments) { return QJsonDocument(arguments).toJson(QJsonDocument::Compact).toStdString(); }
 }  // namespace
 
 PythonTools::PythonTools(scripting::PythonRuntime& python) : m_python(python), m_impl(std::make_unique<Impl>()) {}
@@ -66,13 +67,21 @@ void PythonTools::stop() {
     }
 }
 
-QJsonObject PythonTools::call(const QString& name, const QJsonObject& arguments) {
-    // So the app counts as running Python, and the call can be stopped as a script can.
-    const scripting::PythonRuntime::Stoppable stoppable(m_python);
+QString PythonTools::step(const QString& name, const QJsonObject& arguments, bool full) {
     const py::gil_scoped_acquire gil;
     try {
-        const std::string given = QJsonDocument(arguments).toJson(QJsonDocument::Compact).toStdString();
-        const auto text = toolsModule().attr("_call")(name.toStdString(), given).cast<std::string>();
+        const py::object step = toolsModule().attr("_step")(name.toStdString(), textOf(arguments), full);
+        return step.is_none() ? QString() : QString::fromStdString(step.cast<std::string>());
+    } catch (const std::exception& problem) {
+        USDCC_LOG_WARNING("usdcc.mcp", "{} has no name for its undo step: {}", name.toStdString(), problem.what());
+        return QStringLiteral("AI: %1").arg(name);
+    }
+}
+
+QJsonObject PythonTools::call(const QString& name, const QJsonObject& arguments, bool full) {
+    const py::gil_scoped_acquire gil;
+    try {
+        const auto text = toolsModule().attr("_call")(name.toStdString(), textOf(arguments), full).cast<std::string>();
         const QJsonDocument result = QJsonDocument::fromJson(QByteArray::fromStdString(text));
         if (result.isObject()) return result.object();
         return protocol::failure(QStringLiteral("%1 returned something that isn't JSON").arg(name));
@@ -91,7 +100,8 @@ bool PythonTools::start(std::function<void(const QJsonArray&)>, QString* error) 
     return false;
 }
 void PythonTools::stop() {}
-QJsonObject PythonTools::call(const QString&, const QJsonObject&) { return {}; }
+QString PythonTools::step(const QString&, const QJsonObject&, bool) { return {}; }
+QJsonObject PythonTools::call(const QString&, const QJsonObject&, bool) { return {}; }
 #endif
 
 }  // namespace usdcc::mcp
