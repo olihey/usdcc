@@ -6,7 +6,8 @@
 // header and everything that includes it stay free of HVT, which usdcc_usd_ui links
 // privately.
 //
-// Made, used and freed with the viewport's GL context current. One per viewport; a new stage
+// Made, used and freed with the viewport's GL context current. One per viewport, and one for
+// each layer over it (viewport_layers.h); a new stage
 // keeps it (the scene is made anew for the stage at the next frame) and its render delegate.
 //
 // Phase 5: viewports on Storm that draw the same stage with the same scene options
@@ -46,7 +47,7 @@ public:
     // What a click hit: the prim (its stage path) and the point on it, in world space.
     struct Hit {
         PXR_NS::SdfPath prim;
-        PXR_NS::GfVec3d point;
+        PXR_NS::GfVec3d point{0.0};
     };
 
     virtual ~ViewportHydra() = default;
@@ -150,8 +151,35 @@ public:
 
 // A new one with the renderer `pluginId`, else Hydra's default if that isn't available (the
 // caller checks rendererId()). Needs the viewport's GL context current, and its contexts share
-// with the other viewports' (one Hgi draws for all of them).
-std::unique_ptr<ViewportHydra> makeViewportHydra(const PXR_NS::TfToken& pluginId);
+// with the other viewports' (one Hgi draws for all of them). `holder` is what the message of a
+// refused claim calls it (exclusive_renderers.h).
+std::unique_ptr<ViewportHydra> makeViewportHydra(const PXR_NS::TfToken& pluginId,
+                                                 const std::string& holder = "another viewport");
+
+// How a renderer that works between frames was halted while nobody sees it, to resume it the
+// same way: paused, or stopped where it can't pause. None: it runs, or has nothing to halt
+// (Storm).
+enum class RendererHalt {
+    None,
+    Paused,
+    Stopped
+};
+RendererHalt haltRenderer(ViewportHydra& hydra);
+// Whether it goes on.
+bool resumeRenderer(ViewportHydra& hydra, RendererHalt halt);
+
+// Hidden Line's first pass (usdview's Hidden Surface Wireframe): the surfaces of what
+// `params` draws, for their depth only, into the framebuffer bound now. The caller then binds
+// it again, clears its color, and renders the edges, which Hydra's composite depth-tests against
+// that depth: those behind a surface are left out. Without effects or an outline, which the
+// caller sets for the edges; the camera is `view` and `projection` afterwards.
+void renderHiddenLineSurfaces(ViewportHydra& hydra, const PXR_NS::UsdPrim& root,
+                              const PXR_NS::UsdImagingGLRenderParams& params, const PXR_NS::GfMatrix4d& view,
+                              const PXR_NS::GfMatrix4d& projection);
+
+// Whether a color AOV of `format` holds display colors, as an 8-bit one does: a view transform
+// would apply to them twice (docs/done/COLOR_MANAGEMENT.md §4).
+bool isDisplayReferred(PXR_NS::HdFormat format);
 
 // The render delegates there are, and a name to show for one.
 PXR_NS::TfTokenVector viewportRendererPlugins();

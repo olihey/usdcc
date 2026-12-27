@@ -18,7 +18,7 @@
 //    population: one context made current on several windows, one Hgi, one render index,
 //    one frame pass per window.
 // 8. A large stage, timed through an HVT frame pass and through UsdImagingGLEngine.
-// 9. A renderer as a layer over Storm (docs/planned/VIEWPORT_LAYERS.md, phase 0): a framebuffer
+// 9. A renderer as a layer over Storm (docs/in-progress/VIEWPORT_LAYERS.md, phase 0): a framebuffer
 //    of its own, cleared to transparent, blended over Storm's. Says whether its background is
 //    transparent, without lights and with a dome light, and whether its depth is right.
 //

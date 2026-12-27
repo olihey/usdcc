@@ -6,7 +6,7 @@
 namespace usdcc::usd {
 
 struct GlArena::Impl {
-    PXR_NS::HgiGL* gl;
+    PXR_NS::HgiGL* gl = nullptr;
     PXR_NS::HgiGLContextArenaHandle arena;
 };
 
