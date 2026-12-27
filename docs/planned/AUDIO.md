@@ -7,7 +7,8 @@ scrubbing, from a place in the scene, and in a playblast.
 **Status:** planned 2026-12-27. Nothing is built. "Checked" below means read that day in this
 repository at `c1cb49d0` or in OpenUSD 26.11's source. "Measured" means a small test program ran it
 that day, on one Mac (§4); Windows and Linux aren't tried. Everything else is an assumption until it
-is.
+is. How it gets built, pull request by pull request, is in
+[AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md).
 
 ## 1. Decisions
 
@@ -59,6 +60,9 @@ What follows from the schema, or has to be decided because it is silent:
 - **`endTime` before `startTime`:** the schema expects the sound "from endTime to startTime". Read here
   as the two swapped, not as playing backwards.
 - **A mode that needs the stage's range, on a stage without one:** the playback range's ends.
+- **The stage's `endTimeCode` as an end includes that frame:** the sound goes on until `endTimeCode + 1`, as the
+  picture does (§5.1). Otherwise a loop would be silent for the last frame of every round. An `endTime`
+  on the prim is taken as written.
 - **The default is `spatial`.** A prim made without a thought, a soundtrack included, is spatial. So
   usdcc writes `nonSpatial` where it can tell (§3.2).
 - **Which prims sound:** those that are active, loaded and defined, inside instances too. Visibility
@@ -93,7 +97,8 @@ Checked:
 
   Every Frame is the default mode, so this is what someone sees first. A stage that seems to have no
   sound for no reason would be the first bug report.
-- **Volume and Mute** are the user's, in `usdcc.ini`, not the stage's. How loud a sound is in the stage
+- **Volume and Mute** are the user's, in `usdcc.ini`, not the stage's. Volume is in Settings > Audio and in
+  the speaker button's right-click menu. How loud a sound is in the stage
   is `gain`.
 - **Loop** jumps back without a gap, at the exact sample at which the picture does.
 - **Stopping, scrubbing and changing the current stage** stop the sound at once, with a fade of a few
@@ -114,7 +119,7 @@ Checked:
 | The timeline's ruler | A prim under the default prim, `nonSpatial`, `startTime` at the frame under the cursor |
 | An Outliner row, or between rows | The same as a child of that prim or at that place, at the frame shown |
 | A viewport | `spatial`, at the point under the cursor, at the frame shown |
-| The `filePath` field of a `SpatialAudio` prim | Sets the path, as for any asset field |
+| The `filePath` field of a `SpatialAudio` prim | Sets the path, as for any asset field. Works today (checked) |
 
 The prim is named after the file and the path is relative where it can be. One undo step. No range is
 changed: a song longer than the shot stays longer.
@@ -217,16 +222,21 @@ SpatialAudio prims ──> tracks ──> mix(tracks, from, count) ──> the d
 sound plays:
 
 ```
-elapsed = samples given to the device / 48000 + time since it last asked - delay
+elapsed = first sample of the last block / 48000 + time since that block was asked for - delay
 ```
 
 - **The time since it last asked** (at most one period) smooths the 10 ms steps, which would show as
   uneven frames at 60 a second.
 - **The delay** is the device's buffer plus the setting (§3.4). What is really heard, and when, isn't
   measured yet: it takes a microphone, or a tester with good ears.
+- **Play waits for the device,** 300 ms at most: opening it takes 20 to 110 ms (measured), and the start of
+  the sound would be missing. The start frame is on screen meanwhile. After that the timer runs, and the
+  sound joins in at the right place.
+- **Frames change when they are due.** Today's timer ticks beside the frames' edges, so a frame is up to one
+  frame late ([AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md) §2.1). With sound that would show.
 - **A slow scene** skips frames, as Real Time does now. The sound runs on.
 - **A stage without sound, a muted one, no device, or one pulled out while playing:** the
-  `QElapsedTimer`, from the same point, so the picture never waits for a device.
+  `QElapsedTimer`, from the same point.
 
 Muting switches the clock rather than playing silence, so a machine that has trouble with its audio
 can always be made to play as it does today.
@@ -243,7 +253,7 @@ can always be made to play as it does today.
   thread replaces whole; the old one is freed on the UI thread.
 - **`Stage::changed` says when to look again.** Only prims under the changed paths are read, a moment after
   edits stop, as the timeline does for its key marks. Finding the prims the first time walks the stage
-  once; how long that takes on a big one is to be measured.
+  once: 5 ms for 300,000 plain prims (measured).
 - **The device opens with the first sound that plays,** and closes a few seconds after the last. usdcc
   without sound never opens one.
 
@@ -287,7 +297,7 @@ Video is worth having without sound too, so this phase can become a plan of its 
 
 | Piece | Where | What it is |
 |---|---|---|
-| Decoding, `mix()`, the device | New `src/cpp/audio`, `usdcc_audio` | No USD, no Qt. miniaudio is compiled in one file there and seen nowhere else |
+| Decoding, `mix()`, the device | New `src/cpp/audio`, `usdcc_audio` | A static library, private to `usdcc_usd_ui`. No USD, no Qt. miniaudio is compiled in one file there and seen nowhere else |
 | M4A | There too, `_mac.cpp` and `_win.cpp` | Phase 2, behind the same decoder interface |
 | Prims to tracks | `audio_tracks.h` in `usdcc_usd` | Qt-free. §2's rules, tested without a sound |
 | Playing with the transport | `AudioPlayback` in `usdcc_usd_ui` | Owns the device and the snapshot; listens to the stage |
@@ -300,10 +310,12 @@ Video is worth having without sound too, so this phase can become a plan of its 
 
 ### 8.2 Phases
 
+[AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md) has phases 1 and 2 as pull requests.
+
 | Phase | What | Done when |
 |---|---|---|
-| **1. Hear it** | WAV, MP3 and FLAC; every `playbackMode`; the clock; Loop; the speaker button and volume; messages for files that don't play. `spatial` as mono | A stage with a song plays in time from any frame and round the loop, on all three systems. A stage without one behaves as before |
-| **2. Work with it** | Dropping files, the waveform, sound while scrubbing, M4A, the output device and the delay, Python | A sound is dropped onto the ruler, seen, scrubbed and lined up with a movement without typing a number |
+| **1. Hear it** | WAV, MP3 and FLAC; every `playbackMode`; the clock; Loop; the speaker button and volume; messages for files that don't play; Python. `spatial` as mono | A stage with a song plays in time from any frame and round the loop, on all three systems. A stage without one behaves as before |
+| **2. Work with it** | Dropping files, the waveform, sound while scrubbing, M4A, the output device and the delay | A sound is dropped onto the ruler, seen, scrubbed and lined up with a movement without typing a number |
 | **3. Playblast** | The `.wav` beside the images | Its length and its sounds fit the frames to the sample |
 | **4. In space** | §6 | A sound on a moving prim passes from left to right in a still camera |
 | **5. Video** | §7.2, or a plan of its own | A playblast is one file that plays with its sound elsewhere |

@@ -1,0 +1,398 @@
+# Audio: implementation plan
+
+How [AUDIO.md](AUDIO.md) gets built: what reading the code added to it, then phases 1 and 2 as pull
+requests with their files, rules and tests, then phases 3 to 5 in outline. The design isn't repeated
+here; "the design's §n" is a section of that page.
+
+**Status:** written 2026-12-27. Nothing is built. "Checked" means read that day in this repository at
+`7beb3d76` or in OpenUSD 26.11. "Measured" means a small program ran it that day on one Apple silicon
+Mac. "Computed" means arithmetic, not a run. Everything else is an assumption until it's tried.
+
+## 1. The order
+
+| PR | What | Needs | Size | After it |
+|---|---|---|---|---|
+| **1** | `usdcc_audio`: decoding and `mix()` | | M | Tests only |
+| **2** | `audioTracks()`: prims to tracks, and Python | | M | A script lists what sounds and when |
+| **3** | The transport shows frames when they are due, and can take its clock from elsewhere | | S | Real Time is steadier, with or without sound |
+| **4** | The device and `AudioPlayback` | 1, 2, 3 | L | **A stage's sounds play** |
+| **5** | The speaker button, edits while playing, Simulate, messages | 4 | M | **Phase 1 is done** |
+| **6** | Dropping sound files | 2 | M | |
+| **7** | The waveform | 4 | M | |
+| **8** | Sound while scrubbing | 4 | S | |
+| **9** | M4A on macOS and Windows | 1 | M | |
+| **10** | Output device and delay | 4 | S | **Phase 2 is done** |
+
+- **1, 2 and 3 don't touch each other's files,** apart from a line each in `tests/CMakeLists.txt`, so they
+  can be written at the same time. 6 to 10 don't need each other, but share files: 6 and 7 the timeline
+  bar, 7 and 8 its menu, 8 and 10 `AudioPlayback`. 9 is apart from all of them.
+- **Each has an issue and a branch of its own** ([CLAUDE.md](../../CLAUDE.md)), the label `enhancement`, and
+  leaves `master` usable: until PR 5 there is no button, but Settings > Audio can mute.
+- **The first one merged moves this page and AUDIO.md** to `in-progress`, with their rows in
+  [README.md](../README.md).
+
+## 2. What reading the code added
+
+The design is right in the main. These points change it or fill a gap. Where AUDIO.md said otherwise, it
+has been corrected.
+
+### 2.1 Today's timer shows frames up to a frame late
+
+`play()` starts a repeating timer of `lround(1000 / rate)` ms, and each tick shows the frame the clock says
+(checked, [playback_controller.cpp](../../src/cpp/usd/src/playback_controller.cpp)). The ticks don't fall on
+the frames' edges, and the whole milliseconds don't fit the rate:
+
+| Rate | Timer | A frame is late by, on average | At most | Skipped in a minute |
+|---|---|---|---|---|
+| 24 | 42 ms | 20 ms | 41 ms | 12 of 1440 |
+| 30 | 33 ms | 17 ms | 33 ms | 0 of 1800 |
+| 60 | 17 ms | 8 ms | 17 ms | 71 of 3600 |
+
+Computed, for a timer that is exactly on time and a scene that takes no time to draw. Nobody sees that
+without sound. With it, the picture would wander against the sound by up to a frame, whatever the
+clock. So in Real Time each tick asks for the next one at the next frame's edge (PR 3).
+
+### 2.2 Play waits for the device
+
+Measured, the system's default output, from asking for it to its first callback: **111 ms** the first time
+in a process, **18 to 40 ms** after that. Bluetooth isn't measured and is likely slower.
+
+If the picture didn't wait, the first 111 ms of sound would be missing: the click on frame 1 that
+someone uses to check that it is in time. So **time starts when the device first asks for sound, or
+after 300 ms, whichever is sooner.** The start frame is on screen already, so the wait looks like
+nothing. If the device comes later, the sound joins in at the right place.
+
+The opening is on a thread of the device's own: 100 ms is too long for the UI thread.
+
+### 2.3 A sound that loops to the stage's end includes the last frame
+
+The design's §5.1 says that frames 1 to 100 last 100 frames, so playback runs until 101. A loop that stops
+at `endTimeCode` 100, read literally, is silent for the last frame: a 42 ms hole in an ambience, every
+round. So where the end is **the stage's**, it is `endTimeCode + 1`. An `endTime` written on the prim is
+taken as written.
+
+### 2.4 One static library, linked by one other
+
+`usdcc_audio` is static and private to `usdcc_usd_ui`, as `hvt` is (checked). So there's no new DLL for
+`tools/deploy.py`, no export macro and nothing new in the plugin SDK. The tests link it as they do
+`usdcc_physics_jolt_backend`.
+
+It follows that `usdcc_usd` doesn't know it: `audioTracks()` gives paths and times, and `AudioPlayback` puts
+the decoded sounds to them. `usdcc_node` gets no audio code.
+
+### 2.5 Finding the sounds is cheap
+
+- **A walk over 300,000 plain prims,** asking each for its type: 5 ms (measured, OpenUSD 26.11). It can run
+  on the UI thread when a stage opens.
+- **Inside instances:** a plain walk doesn't go there. A sound with three instances of its parent is found
+  once in a plain walk, 4 times with instance proxies, once in the prototypes (measured). So the
+  prototypes are walked first, and instance proxies only when one of them has a sound.
+- **Layer offsets work as the design says:** `startTime` 10 and `endTime` 20 under an offset of 100 and a
+  scale of 2 read 120 and 140; 10 in a 24 fps layer reads 20 in a 48 fps stage (measured). The keys of
+  `gain` move the same way. So `Get<SdfTimeCode>()` is all that is needed.
+
+### 2.6 Smaller ones
+
+- **The `filePath` field takes a dropped file already:** an asset field takes any one file (checked,
+  [property_editors.cpp](../../src/cpp/usd/src/properties/property_editors.cpp)). PR 6 only tests it.
+- **Reading `filePath` resolves it,** which for a server's path waits for the server. The UI thread reads it
+  under `assets::NoWait` and again after `AssetAnswers::changed`, as the Attribute Editor does (checked).
+- **`TimelineBar` has no volume control in the design.** Volume is in Settings > Audio, and in the menu of a
+  right click on the speaker button.
+- **Several loud sounds** are added and clamped. So one sound at gain 1 and full volume comes out exactly as
+  it is in the file, which the tests use.
+
+## 3. Phase 1: hear it
+
+### 3.1 PR 1: decoding and mixing
+
+**New:** `src/cpp/audio` (`include/usdcc/audio/sound.h`, `mix.h`; `src/decode.cpp`, `mix.cpp`,
+`miniaudio_impl.cpp`), `test_data/audio`, `tests/audio_mix_test.cpp`, `tests/audio_decode_test.cpp`.
+**Changed:** `vcpkg.json`, `CMakeLists.txt`, `tests/CMakeLists.txt`, [RELEASE.md](../RELEASE.md) §6.
+
+```cpp
+namespace usdcc::audio {
+
+inline constexpr int kSampleRate = 48000;
+
+struct Sound {                          // a whole file, 48 kHz stereo
+    std::vector<std::int16_t> samples;  // left, right, left, ...
+    std::int64_t frames() const;
+};
+// `problem` says why when there is none. `extension` is a hint, as in "mp3".
+std::shared_ptr<const Sound> decode(std::span<const std::byte> file, std::string_view extension, std::string& problem);
+
+struct Track {
+    std::shared_ptr<const Sound> sound;
+    double start = 0.0;                 // time codes
+    double end = kNoEnd;                // the file's end, unless it loops
+    bool loops = false;
+    double mediaOffset = 0.0;           // seconds
+    bool mono = false;                  // auralMode "spatial", until phase 4
+    std::vector<float> gain{1.0f};      // one, or one per whole frame from `gainStart` on
+    double gainStart = 0.0;
+};
+
+// What frameAfter() takes, as plain numbers.
+struct Timeline {
+    double startTime = 0.0;
+    double timeCodesPerSecond = 24.0;
+    double firstFrame = 0.0, lastFrame = 0.0;
+    bool loops = true;
+};
+// The time code `sample` samples after playback started; none once it is over.
+std::optional<double> timeAt(const Timeline& timeline, std::int64_t sample);
+
+// Adds nothing up over calls: the same `from` always gives the same samples.
+void mix(std::span<const Track> tracks, const Timeline& timeline, std::int64_t from, std::span<float> stereo);
+
+}
+```
+
+**Rules for `mix()`:**
+
+- **Counted in whole samples, not in seconds.** Round `k` of the loop starts at sample
+  `round(k * frames * 48000 / rate)`, taken from `k` each time, so 29.97 frames a second don't drift. A track's
+  start is rounded once per round; from there the file goes on sample by sample.
+- **A call may lie across the end of a round,** or several. It is mixed in pieces.
+- **`mediaOffset`** below 0 is 0. At or past the file's end, a looping track begins with its second run and
+  any other is silent.
+- **Gain** is linear between frames, held at both ends, and never below 0.
+- **`mono`** is the mean of left and right, on both.
+
+**The library:** `miniaudio` in `vcpkg.json`. The baseline has 0.11.25 (checked). `miniaudio_impl.cpp` is the
+only file that includes it, compiled as C++ because the project enables no C, with
+`USDCC_NO_WARNINGS` as ufbx has. Defines: `MA_NO_ENCODING`, `MA_NO_GENERATION`, `MA_NO_ENGINE`,
+`MA_NO_NODE_GRAPH`, `MA_NO_RESOURCE_MANAGER`, and `MA_NO_RUNTIME_LINKING` on macOS. `tools/deploy.py` takes
+the licence along by itself (checked); RELEASE.md §6 gets the name.
+
+**Tests,** a program of their own, `usdcc_audio_tests`, with neither USD nor Qt, so that ThreadSanitizer can
+run it from PR 4 on:
+
+- A burst at a known sample, for once, once to an end, looping, looping to an end; with `mediaOffset`; from
+  a time in the middle; before the start.
+- Three rounds at 24, 23.976, 29.97 and 60: the burst is where `k` says, to the sample. A mix in one call
+  equals the same in calls of 1, 480 and 4801 samples.
+- `floor(timeAt())` equals `frameAfter()` over a few thousand times, looping and not. In `usdcc_tests`,
+  which has both.
+- WAV written by the test; MP3 and FLAC as small files of a burst in `test_data/audio`, with a README that says
+  how they were made. A damaged file, an empty one and a text file give a `problem`.
+- A 44.1 kHz file: the burst within 1 sample of where it belongs. *To check:* what miniaudio's converter
+  adds; if it is more, it is taken off in `decode()`.
+
+### 3.2 PR 2: prims to tracks
+
+**New:** `audio_tracks.h` and `.cpp` in `usdcc_usd`, `tests/audio_tracks_test.cpp`. **Changed:** `bind_usd.cpp`,
+`src/python/usdcc/usd.py`, `src/python/stubs/_usdcc_app.pyi` (by `tools/app_stub.py`).
+
+```cpp
+struct AudioTrack {
+    PXR_NS::SdfPath prim;
+    std::string authoredPath;
+    std::string file;            // resolved; empty when it doesn't
+    double start = 0.0;          // time codes, in order
+    std::optional<double> end;   // none: the end of the file
+    bool loops = false;
+    double mediaOffset = 0.0;
+    bool spatial = true;
+    std::vector<double> gain;    // one, or one per whole frame of `range`
+};
+// The prims that sound: active, loaded and defined, in instances too.
+std::vector<PXR_NS::SdfPath> audioPrims(const PXR_NS::UsdStagePtr& stage, const PXR_NS::SdfPath& under = {});
+std::optional<AudioTrack> audioTrack(const PXR_NS::UsdPrim& prim, const TimeRange& range);
+```
+
+| `playbackMode` | `start` | `end` | `loops` |
+|---|---|---|---|
+| `onceFromStart` | `startTime` | none | no |
+| `onceFromStartToEnd` | The smaller of the two | The larger | no |
+| `loopFromStart` | `startTime` | Stage's end + 1 | yes |
+| `loopFromStartToEnd` | The smaller | The larger | yes |
+| `loopFromStage` | Stage's start | Stage's end + 1 | yes |
+
+- **"Stage's"** is `stageTimeRange()` if both ends are authored, else `range`, the playback range.
+- **`gain`** is one number unless it might vary over time. Then it is read at every whole frame of `range`,
+  which covers time samples, splines and Held Between Keys alike.
+- **An empty `filePath`** is no track and no message: Create has just made the prim.
+
+**Python:** `usdcc.usd.audio_tracks(stage)`, a list of dicts, moved here from phase 2 since it is what makes this
+PR testable from the Script Editor.
+
+**Tests:** each mode; the ends the wrong way round; a stage with and without a range; a sublayer with an
+offset, with a scale and with another frame rate; animated gain; an inactive prim, an unloaded payload, an
+invisible prim (it sounds, the design's §9); one sound in three instances.
+
+### 3.3 PR 3: the transport's clock
+
+**Changed:** `playback_controller.h` and `.cpp`, `playback.h` and `.cpp`, `tests/stage_time_test.cpp`,
+`tests/timeline_test.cpp`, [ANIMATION.md](../done/ANIMATION.md) §4.7.
+
+- **Ticks at the frames' edges, in Real Time** (§2.1): the timer fires once, and each tick sets it again for
+  `secondsToNextFrame()`, a new function in `playback.h`, rounded up to a millisecond. Every Frame stays as it
+  is.
+- **One place that starts the clock.** `m_clock.start()` is called in `play()`, `setMode()` and `advance()`
+  with Simulate on (checked). They become `restartClock()`.
+- **A clock from outside:**
+
+```cpp
+// What tells the transport the time in place of its own timer, while sound plays.
+class TransportClock {
+public:
+    virtual ~TransportClock() = default;
+    // Playback runs from the stage's time now: at play(), and when it starts counting anew.
+    virtual void started() = 0;
+    virtual void stopped() = 0;
+    // Seconds since started(). Nothing: go by the timer.
+    virtual std::optional<double> elapsed() = 0;
+};
+void PlaybackController::setClock(TransportClock* clock);
+```
+
+- **Changing from one to the other never goes back.** The transport keeps the last time it used. When the
+  sound's clock ends, the timer goes on from there.
+
+**Tests:** `secondsToNextFrame()` at each rate, on an edge and just before it; a made-up clock that runs, jumps,
+stops, and comes back behind: the frames follow, and never go back within a round.
+
+### 3.4 PR 4: the device
+
+**New:** `usdcc/audio/device.h` and `device.cpp` in `usdcc_audio`; `audio_playback.h` and `.cpp` in `usdcc_usd_ui`;
+`tests/audio_device_test.cpp`, `tests/audio_playback_test.cpp`. **Changed:** `setup_window.cpp`, which makes an
+`AudioPlayback` beside the `PlaybackController`; `src/cpp/usd/CMakeLists.txt`.
+
+**`Device`,** an interface with one real implementation and one for tests:
+
+- **Opened, started, stopped and closed on one thread of its own.** miniaudio blocks in all four.
+- **The callback allocates nothing, locks nothing, and frees nothing.** What to play reaches it as one pointer in
+  an atomic: tracks, timeline, volume. It takes the new one and puts the old one into a second atomic, which
+  the UI thread empties and frees. While that one is still full, it keeps what it has and takes the
+  new one next time.
+- **It writes down where it is:** the first sample of the block it was just asked for, and the steady clock's
+  time. The two belong together, so a counter around them tells the reader when to read again.
+- **Fades of 5 ms** at a stop and a mute, and a ramp over one block when the volume changes.
+
+**`AudioPlayback`,** which is the `TransportClock`:
+
+- **The time** is `(first sample of the last block) / 48000 + (now - when it was asked for) - delay`. The delay is
+  the device's buffer (period × periods, from miniaudio). Before the first block: nothing, and after 300 ms
+  the timer (§2.2).
+- **Which sounds:** `audioPrims()` when the current stage changes, then only what lies under the paths that
+  `Stage::changed` names, 100 ms after the last edit, as the timeline does for keys.
+- **Decoding** with `core::runOnWorker()`, `ownThread` on, since a server can take its time. It opens the file
+  with `ArGetResolver().OpenAsset()`, under the stage's resolver context, bound on that thread. Kept by
+  resolved path, freed when no stage's track uses it. Over 30 minutes: refused.
+- **It decodes when sound can play:** Real Time, not muted, and the stage is the current one. In Every Frame, the
+  default, a stage with sound costs the walk and nothing else.
+- **The device opens** at the first play with sound, and closes 5 seconds after the last.
+- **When it can't open, or stops by itself** (unplugged): one line in the log, and the timer goes on.
+- **Settings > Audio:** `Audio/volume`, 0 to 100, and `Audio/muted`, both defined here.
+
+**Tests:** `Device` on miniaudio's null backend, which has a real thread and no hardware: a thousand changes of
+what plays, under ThreadSanitizer once by hand (CI has no such job, [STABILITY.md](../in-progress/STABILITY.md)).
+`AudioPlayback` with the made-up device: the frame follows it; the device comes late; it never comes; it stops;
+Every Frame, muted and a stage without sound never open it. `usdcc_app_smoke` must not open one either.
+
+**By hand, on macOS, Windows and Linux:** a stage with a flash and a click on frame 1 and on frame 48, looping
+over 1 to 96. Filmed with a phone at 240 frames a second, the offset can be read off. Written down here
+for each system.
+
+### 3.5 PR 5: the button and the rough edges
+
+**Changed:** `timeline_bar.h` and `.cpp`, `tools/gen_theme_icons.py` (three icons), `playback_controller.cpp`,
+`audio_playback.cpp`, [ANIMATION.md](../done/ANIMATION.md) §3 and §9, which list audio as not offered.
+
+- **The button** of the design's §3.1, after Loop, hidden when the stage has no sound. Right click: volume and
+  Audio Settings.
+- **An edit while playing** is a new set of tracks with the same timeline, so nothing starts again. A change of the
+  range, of Loop or of the frame rate is a new timeline from the same start, as `frameAfter()` has it.
+- **Simulate:** while the next frame isn't cached, `elapsed()` gives nothing and the device plays silence.
+  Inside the cache it plays.
+- **Messages** (the design's §3.1), once per file and stage, again only when the file changes.
+- **Python:** the four functions of `usdcc.app` in the design's §8.1.
+
+**Tests:** the button's three looks and what a click does; a prim added, deactivated and given another file while
+the made-up device runs; Simulate past the cache.
+
+**Phase 1 is done when** the design's §8.2 says so, on all three systems, with the numbers of §3.4 written down.
+
+## 4. Phase 2: work with it
+
+### 4.1 PR 6: dropping sound files
+
+**Changed:** `file_drop.h` and `.cpp`, `timeline_bar.cpp`, `tests/file_drop_test.cpp`,
+`tests/viewport_file_drop_test.cpp`, [FILE_DROP.md](../done/FILE_DROP.md) §2 and §8.1.
+
+- **`File::Kind::Sound`,** for `wav`, `mp3`, `flac` and `m4a`. The compiler finds the `switch`es; the comparisons with
+  `Refused` and `Convert` have to be read one by one.
+- **`Target` gets an optional time and "at a point or not".** The Outliner and the ruler make `nonSpatial`, a viewport
+  `spatial` with `moveTo()`, which takes any `Xformable`.
+- **The ruler** takes files through `acceptFiles()`. Its `dropped` has no position, so it gets one, or the ruler takes
+  the cursor's.
+- **The drop menu** (Alt) offers for a sound only "Add as child"; a sound isn't an arc.
+- **Mixed drops** work: a model and its sound are one undo step.
+
+### 4.2 PR 7: the waveform
+
+**New:** `usdcc/audio/peaks.h` and `.cpp`. **Changed:** `time_ruler.h` and `.cpp`, `timeline_bar.cpp`,
+`dope_sheet_view_panel.cpp`, `curve_editor_view_panel.cpp`.
+
+- **Peaks per sound,** the lowest and highest of every 256 samples, made with the decoding on the worker: 1.5 KB
+  a second. The ruler draws one column per pixel from them.
+- **`TimeRuler` still knows no stage:** it gets a list of columns for the range it shows, and says when it needs
+  another. Drawn first, under the ticks.
+- **It needs the file decoded, in Every Frame too.** Showing it is what starts that, so Show Waveform is on, but
+  acts only once the timeline is visible.
+- **At 24 pixels** the numbers, keys and cache band are in the way. Look at it before building the menu entry.
+
+### 4.3 PR 8: scrubbing
+
+- `PlaybackController::setTime()` and the steps tell `AudioPlayback`, which plays `max(one frame, 50 ms)` from that
+  time, faded at both ends. A new frame during it fades over. The same frame again is silent.
+- Works in Every Frame too, since scrubbing has no speed. Off in the timeline's menu, `Audio/scrub`.
+- Only through the transport: a script's `set_current_time()` and a followed peer stay silent.
+
+### 4.4 PR 9: M4A
+
+- `decode_mac.cpp` with `ExtAudioFile` over `AudioFileOpenWithCallbacks`, which reads from memory, and
+  `decode_win.cpp` with Media Foundation over an `IMFByteStream`. Both behind `decode()`.
+- **Test the padding first:** the encoder's silence in front is taken off by macOS (measured, the design's §4). Media
+  Foundation isn't tried. A burst in an `.m4a` in `test_data/audio` decides it.
+- Linux gives the `problem` the design words.
+
+### 4.5 PR 10: output device and delay
+
+- **Settings > Audio > Output device,** the system's by default. A choice's options are fixed when it is defined, so
+  it is defined again when the page opens. Kept by name; one that is missing falls back to the system's.
+- **Delay,** -500 to 500 ms, added in the formula of §3.4.
+
+## 5. Phases 3 to 5, in outline
+
+Each is planned in detail when it's next.
+
+| Phase | What there is to build on | What to find out first |
+|---|---|---|
+| **3. Playblast** (one PR) | `mix()` with a timeline that doesn't loop; `playblast()` and its dialog in `viewport_view_panel.cpp`; `Viewport.playblast()` | Nothing. A cancelled playblast writes the sound of the frames it wrote |
+| **4. In space** (one or two PRs) | `mono` becomes a left and a right gain per block | Whether left and right are enough, or headphones need more. Which viewport is the listener when none is active |
+| **5. Video** (a plan of its own) | Phase 3's samples | Whether `AVAssetWriter` and Media Foundation's sink writer do what the design's §7.2 says: a spike, before the plan |
+
+## 6. Risks
+
+| Risk | What shows it | Then |
+|---|---|---|
+| The delay the device reports isn't the real one | The filmed flash and click (§3.4) | The setting of PR 10 moves into phase 1, with a default per system |
+| Drawing and the display add their own delay: the picture is late, not the sound | The same film | A fixed part in the delay, measured |
+| A PipeWire or a WASL machine with an odd or absent device | Playing by hand on Linux; the made-up device that never comes | The timer, which is today's behaviour |
+| Clicks when an edit changes a sound that is playing | Ears, in PR 5 | A short fade between the old tracks and the new |
+| miniaudio's converter moves 44.1 kHz files | PR 1's test | Taken off in `decode()`, or the converter's settings |
+
+## 7. To confirm
+
+Each has a recommendation, and this page assumes it.
+
+| # | Question | Recommended |
+|---|---|---|
+| 1 | Play waits up to 300 ms for the device (§2.2)? | Yes. Otherwise the first tenth of a second is missing from the first play |
+| 2 | A loop to the stage's end includes the last frame (§2.3)? | Yes. Read literally, every round has a hole |
+| 3 | PR 3 changes Real Time for stages without sound too (§2.1). As a pull request of its own? | Yes, and first: it is small, and it is an improvement by itself |
+| 4 | The five questions of the design's §9 | As recommended there |
+| 5 | Issues: one per pull request, or one for all? | One for the feature with this table as a list, and one for each pull request when it starts |
