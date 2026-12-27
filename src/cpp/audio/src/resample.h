@@ -10,7 +10,7 @@ namespace usdcc::audio {
 //
 // Not miniaudio's converter, which is made for a stream: it delays a 44.1 kHz file by 1.25
 // samples and a 22.05 kHz one by 3.65, and takes a third off 15 kHz
-// (docs/planned/AUDIO_IMPLEMENTATION.md §3.1). With the whole file at hand neither is needed.
+// (docs/in-progress/AUDIO_IMPLEMENTATION.md §3.1). With the whole file at hand neither is needed.
 std::vector<std::int16_t> resampled(std::vector<std::int16_t> stereo, std::int64_t rate);
 
 }  // namespace usdcc::audio

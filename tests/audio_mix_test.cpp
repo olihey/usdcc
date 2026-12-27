@@ -1,4 +1,4 @@
-// What sounds at a time (docs/planned/AUDIO_IMPLEMENTATION.md §3.1), on sounds made here whose
+// What sounds at a time (docs/in-progress/AUDIO_IMPLEMENTATION.md §3.1), on sounds made here whose
 // every sample says where in the file it is. No device and no files.
 #include "test_harness.h"
 

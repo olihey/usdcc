@@ -1,6 +1,6 @@
 #pragma once
 
-// Sound files, decoded whole into memory (docs/planned/AUDIO.md §4, §5.3).
+// Sound files, decoded whole into memory (docs/in-progress/AUDIO.md §4, §5.3).
 
 #include <cstddef>
 #include <cstdint>

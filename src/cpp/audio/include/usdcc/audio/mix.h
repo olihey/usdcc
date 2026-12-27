@@ -1,6 +1,6 @@
 #pragma once
 
-// What sounds at a time (docs/planned/AUDIO.md §5.1), as plain arithmetic: from a list of
+// What sounds at a time (docs/in-progress/AUDIO.md §5.1), as plain arithmetic: from a list of
 // tracks and a place in the playback to samples, with no device and no clock. Playback itself
 // is `frameAfter()`'s (usdcc/usd/playback.h): whole frames, the last one included.
 

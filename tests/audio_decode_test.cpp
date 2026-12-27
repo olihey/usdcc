@@ -1,6 +1,6 @@
-// Sound files into memory (docs/planned/AUDIO_IMPLEMENTATION.md §3.1): a short tone has to come out
-// where it was put in, from every format and rate. WAVs are made here, the others are in
-// test_data/audio.
+// Sound files into memory (docs/in-progress/AUDIO_IMPLEMENTATION.md §3.1): a short tone has to
+// come out where it was put in, from every format and rate. WAVs are made here, the others are
+// in test_data/audio.
 #include "test_harness.h"
 
 #include "usdcc/audio/sound.h"

@@ -1,4 +1,4 @@
-# usdcc.audio: a stage's sounds (docs/planned/AUDIO_IMPLEMENTATION.md): decoding files into
+# usdcc.audio: a stage's sounds (docs/in-progress/AUDIO_IMPLEMENTATION.md): decoding files into
 # memory, and mixing them for any time. No USD and no Qt.
 #
 # STATIC, for usdcc_usd_ui and the tests alone: nothing to deploy, and no part of the plugin SDK.
