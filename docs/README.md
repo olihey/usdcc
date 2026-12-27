@@ -251,6 +251,7 @@ next to Houdini, Maya and Blender, in the order to add it.
 | [DIRECTORY.md](planned/DIRECTORY.md) | The asset server's users as the studio's list of who may submit to a queue, join a hub room or use the relay |
 | [STAGE_WEB_VIEWER.md](planned/STAGE_WEB_VIEWER.md) | A web link that shows a stage in 3D |
 | [AUDIO.md](planned/AUDIO.md) | Playing a stage's `SpatialAudio` prims with the timeline, a waveform, and sound in playblasts |
+| [AUDIO_IMPLEMENTATION.md](planned/AUDIO_IMPLEMENTATION.md) | How that is built: phases 1 and 2 as pull requests |
 | [VIEWPORT_PRESETS.md](planned/VIEWPORT_PRESETS.md) | Named setups for a viewport: yours, usdcc's and the studio's; waits for viewport layers |
 | [REMOTE_SUPPORT.md](planned/REMOTE_SUPPORT.md) | Letting a colleague see and work in your usdcc |
 | [PLUGIN_REGISTRY.md](planned/PLUGIN_REGISTRY.md) | Installing plugins from a registry; parked |
