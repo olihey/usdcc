@@ -6,12 +6,13 @@ scrubbing, from a place in the scene, and in a playblast.
 
 **Status:** planned 2026-12-27. Built: a stage's sounds play with the timeline in Real Time, with the
 speaker button, the messages and Python (§2, §3.1, §4, §5, §8.1). Nobody has checked sound against picture
-by eye and ear yet, on any system, so phase 1 isn't done (§8.2). Of phase 2, sound files can be dropped
-(§3.2), the rulers show a waveform and scrubbing is heard (§3.3), and M4A files play on macOS and Windows
-(§4.1). The rest of it and phases 3 to 5 aren't built. "Checked" below means read that day in this
-repository at `c1cb49d0` or in OpenUSD 26.11's source. "Measured" means a small test program ran it that
-day, on one Mac (§4); Windows and Linux aren't tried. Everything else is an assumption until it is. How it
-gets built, pull request by pull request, is in [AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md).
+by eye and ear yet, on any system, so phase 1 isn't done (§8.2). Phase 2 is built too: sound files can be
+dropped (§3.2), the rulers show a waveform and scrubbing is heard (§3.3), M4A files play on macOS and
+Windows (§4.1), and the output and its delay can be set (§3.4). Phases 3 to 5 aren't built. "Checked" below
+means read that day in this repository at `c1cb49d0` or in OpenUSD 26.11's source. "Measured" means a small
+test program ran it that day, on one Mac (§4); Windows and Linux aren't tried. Everything else is an
+assumption until it is. How it gets built, pull request by pull request, is in
+[AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md).
 
 ## 1. Decisions
 
@@ -141,7 +142,7 @@ changed: a song longer than the shot stays longer.
 
 Settings > Audio: **Volume**, **Mute**, **Show Waveform**, **Sound While Scrubbing**, **Output device**
 (the system's by default), and **Delay** in milliseconds, for headphones and speakers that play later
-than they say. Bluetooth does.
+than they say. Bluetooth does. While the chosen output isn't connected, the system's is used.
 
 ## 4. The library
 

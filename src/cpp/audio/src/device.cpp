@@ -9,8 +9,11 @@
 #include <atomic>
 #include <condition_variable>
 #include <mutex>
+#include <span>
+#include <string>
 #include <thread>
 #include <utility>
+#include <vector>
 
 namespace usdcc::audio {
 namespace {
@@ -24,6 +27,23 @@ constexpr std::array kSystemBackends = {ma_backend_wasapi, ma_backend_dsound, ma
                                         ma_backend_pulseaudio, ma_backend_alsa, ma_backend_jack, ma_backend_sndio,
                                         ma_backend_audio4, ma_backend_oss};
 constexpr std::array kNoBackends = {ma_backend_null};
+
+ma_result openContext(Output output, ma_context& context) {
+    ma_context_config config = ma_context_config_init();
+    config.pulse.pApplicationName = "usdcc";
+    config.jack.pClientName = "usdcc";
+    const ma_backend* backends = output == Output::System ? kSystemBackends.data() : kNoBackends.data();
+    const std::size_t count = output == Output::System ? kSystemBackends.size() : kNoBackends.size();
+    return ma_context_init(backends, static_cast<ma_uint32>(count), &config, &context);
+}
+
+// The outputs of `context`, which keeps them.
+std::span<const ma_device_info> outputsOf(ma_context& context) {
+    ma_device_info* outputs = nullptr;
+    ma_uint32 count = 0;
+    if (ma_context_get_devices(&context, &outputs, &count, nullptr, nullptr) != MA_SUCCESS) return {};
+    return {outputs, count};
+}
 
 // miniaudio blocks in opening, starting, stopping and closing, for 100 ms or more: they are done on
 // a thread of the device's own, which goes to whatever was last asked for.
@@ -42,6 +62,20 @@ public:
         }
         m_asked.notify_one();
         m_thread.join();
+    }
+
+    void setOutput(const std::string& name) override {
+        {
+            const std::lock_guard lock(m_mutex);
+            if (name == m_name) return;
+            m_name = name;
+            if (!m_wantsOpen) return;
+            m_state = State::Opening;
+            m_problem.clear();
+            // The thread may be opening the one before.
+            m_changed = true;
+        }
+        m_asked.notify_one();
     }
 
     void open() override {
@@ -87,35 +121,37 @@ private:
         bool isOpen = false;
         std::unique_lock lock(m_mutex);
         for (;;) {
-            // Opening while it is open: it stopped by itself, and is asked for again.
+            // Opening while it is open: it stopped by itself, and is asked for again, or another
+            // output is.
             m_asked.wait(lock, [&] { return m_quits || m_state == State::Opening || (isOpen && !m_wantsOpen); });
             if (isOpen) {
                 lock.unlock();
                 stop();
                 lock.lock();
                 isOpen = false;
+                // Another output goes on with it: the one before may have taken what was meant for
+                // this one.
+                if (!m_wantsOpen) m_renderer.clear();
                 continue;
             }
             if (m_quits) return;
             m_stopped = false;
+            m_changed = false;
+            const std::string name = m_name;
             lock.unlock();
-            std::string problem = start();
+            std::string problem = start(name);
             lock.lock();
             isOpen = problem.empty();
+            if (m_changed) continue;                  // to another output
             if (m_state != State::Opening) continue;  // closed again meanwhile
             m_state = isOpen ? State::Open : State::Failed;
             m_problem = std::move(problem);
         }
     }
 
-    // Opens the output and starts it. Gives what went wrong.
-    std::string start() {
-        ma_context_config contextConfig = ma_context_config_init();
-        contextConfig.pulse.pApplicationName = "usdcc";
-        contextConfig.jack.pClientName = "usdcc";
-        const ma_backend* backends = m_output == Output::System ? kSystemBackends.data() : kNoBackends.data();
-        const std::size_t count = m_output == Output::System ? kSystemBackends.size() : kNoBackends.size();
-        ma_result result = ma_context_init(backends, static_cast<ma_uint32>(count), &contextConfig, &m_context);
+    // Opens the output of that name, or the system's, and starts it. Gives what went wrong.
+    std::string start(const std::string& name) {
+        ma_result result = openContext(m_output, m_context);
         if (result != MA_SUCCESS) return failed("There is no audio output", result);
 
         ma_device_config config = ma_device_config_init(ma_device_type_playback);
@@ -129,6 +165,13 @@ private:
         config.dataCallback = &MiniaudioDevice::onData;
         config.notificationCallback = &MiniaudioDevice::onNotification;
         config.pUserData = this;
+        if (!name.empty()) {
+            for (const ma_device_info& output : outputsOf(m_context)) {
+                if (name != output.name) continue;
+                config.playback.pDeviceID = &output.id;
+                break;
+            }
+        }
         result = ma_device_init(&m_context, &config, &m_device);
         if (result != MA_SUCCESS) {
             ma_context_uninit(&m_context);
@@ -149,7 +192,6 @@ private:
         m_closing = true;
         ma_device_uninit(&m_device);
         ma_context_uninit(&m_context);
-        m_renderer.clear();
     }
 
     static std::string failed(const char* what, ma_result result) {
@@ -174,6 +216,8 @@ private:
     std::condition_variable m_asked;
     bool m_wantsOpen = false;
     bool m_quits = false;
+    bool m_changed = false;  // m_name, since the thread last read it
+    std::string m_name;      // the output asked for
     State m_state = State::Closed;
     std::string m_problem;
 
@@ -190,5 +234,17 @@ private:
 }  // namespace
 
 std::unique_ptr<Device> makeDevice(Output output) { return std::make_unique<MiniaudioDevice>(output); }
+
+std::vector<std::string> outputNames(Output output) {
+    ma_context context{};
+    if (openContext(output, context) != MA_SUCCESS) return {};
+    std::vector<std::string> names;
+    for (const ma_device_info& found : outputsOf(context)) {
+        const std::string name = found.name;
+        if (!name.empty() && std::find(names.begin(), names.end(), name) == names.end()) names.push_back(name);
+    }
+    ma_context_uninit(&context);
+    return names;
+}
 
 }  // namespace usdcc::audio

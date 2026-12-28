@@ -19,6 +19,7 @@ struct Speaker {
     int opened = 0;
     int closed = 0;
     usdcc::audio::Device::State state = usdcc::audio::Device::State::Closed;
+    std::string output;  // the name it was given last
     std::unique_ptr<const usdcc::audio::Playing> playing;
     // Seconds heard of the run it plays; nothing while it hasn't begun.
     std::optional<double> heard;
@@ -34,6 +35,7 @@ struct Speaker {
 
 struct MadeUpDevice : usdcc::audio::Device {
     explicit MadeUpDevice(Speaker& shown) : speaker(shown) { ++speaker.made; }
+    void setOutput(const std::string& name) override { speaker.output = name; }
     void open() override {
         if (speaker.state == State::Open || speaker.state == State::Opening) return;
         ++speaker.opened;

@@ -23,6 +23,7 @@
 #include <QElapsedTimer>
 #include <QEnterEvent>
 #include <QFileInfo>
+#include <QPointer>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QToolButton>
@@ -182,20 +183,22 @@ USDCC_TEST(toast_timing) {
     CHECK(toasts.toast(sticky) != nullptr, "the sticky one stays");
 
     // Hovering stops the countdown; leaving starts it again from where it was.
-    const int hovered = toasts.show(request(ToastKind::Warning, "Hovered", {}, 300));
+    // Long enough that it isn't gone yet when a busy machine gets to it.
+    const int hovered = toasts.show(request(ToastKind::Warning, "Hovered", {}, 1500));
     wait(50);
-    ToastWidget* toast = toasts.toast(hovered);
+    const QPointer<ToastWidget> toast = toasts.toast(hovered);
     if (!toast) return;
     QEnterEvent enter(QPointF(5, 5), QPointF(5, 5), QPointF(5, 5));
     QApplication::sendEvent(toast, &enter);
     CHECK(toast->isPaused(), "the pointer over it pauses it");
     const int left = toast->remainingMs();
-    wait(450);
-    CHECK(toasts.toast(hovered) && toast->remainingMs() == left, "nothing runs out while paused (%d ms left)", left);
+    wait(1600);
+    CHECK(toast && toast->remainingMs() == left, "nothing runs out while paused (%d ms left)", left);
+    if (!toast) return;
     QEvent leave(QEvent::Leave);
     QApplication::sendEvent(toast, &leave);
     CHECK(!toast->isPaused(), "leaving resumes it");
-    CHECK(waitFor([&]() { return !toasts.toast(hovered); }), "and then it goes");
+    CHECK(waitFor([&]() { return !toasts.toast(hovered); }, 5000), "and then it goes");
 
     // The default durations come from the settings.
     auto& settings = Settings::instance();

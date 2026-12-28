@@ -13,6 +13,7 @@
 #include "usdcc/ui/settings.h"
 #include "usdcc/ui/settings_dialog.h"
 #include "usdcc/ui/theme.h"
+#include "usdcc/usd/audio_playback.h"
 #include "usdcc/usd/mdl_settings.h"
 #include "usdcc/usd/recent_files.h"
 #include "usdcc/usd/renderer_settings.h"
@@ -81,6 +82,8 @@ void loadPlugins(AppContext& ctx) {
     // delegate as a renderer (Arnold's too, set up above). Plugins add theirs when they start.
     registerRenderers();
     ctx.hooks.install(&ui::SettingsDialog::setBeforeShow, []() {
+        // Settings > Audio > Output device: what is plugged in now.
+        usd::findAudioOutputs();
         QApplication::setOverrideCursor(Qt::WaitCursor);
         usd::defineRendererSettings();
         QApplication::restoreOverrideCursor();

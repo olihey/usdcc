@@ -502,6 +502,53 @@ USDCC_TEST(audio_playback_scrubs) {
     CHECK(f.speaker.tracks() == 0, "changing the stage ends it");
 }
 
+// Settings > Audio > Output device and Delay (docs/in-progress/AUDIO.md §3.4).
+USDCC_TEST(audio_playback_output_and_delay) {
+    Fixture f;
+    auto& settings = usdcc::core::Settings::instance();
+    const auto offered = [&]() { return settings.definition("Audio/output")->choices; };
+    offerAudioOutputs({"Speakers", "Headphones", "Speakers"});
+    CHECK(offered() == std::vector<std::string>({"System default", "Speakers", "Headphones"}), "the system's, and those that are there");
+    CHECK(audioOutput().empty() && audioDelay() == 0, "the system's at first, with no delay");
+    CHECK(settings.setValue("Audio/output", std::string("Headphones")) && audioOutput() == "Headphones", "one is chosen");
+    int defined = 0;
+    const auto counts = settings.defined.connect([&](const std::string& key) { defined += key == "Audio/output"; });
+    offerAudioOutputs({"Speakers", "Headphones"});
+    CHECK(defined == 0, "the same ones again: nothing to show anew");
+    offerAudioOutputs({"Speakers"});
+    CHECK(audioOutput() == "Headphones" && offered().back() == "Headphones", "unplugged, it is still the one chosen");
+
+    CHECK(f.loaded(), "read");
+    f.playback.play();
+    CHECK(f.speaker.output == "Headphones", "the output is asked for by name");
+    f.speaker.state = audio::Device::State::Open;
+    f.speaker.hears(middle(20));
+    CHECK(f.shows(21.0), "it plays (%g)", f.stage->time());
+    const std::uint64_t run = f.speaker.playing->run;
+    settings.reset("Audio/output");
+    CHECK(f.speaker.output.empty() && f.speaker.playing->run != run && f.speaker.playing->began, "changed while it plays: it joins in on the other");
+
+    // A quarter of a second is six frames.
+    f.speaker.hears(middle(100));
+    CHECK(f.shows(101.0), "without a delay (%g)", f.stage->time());
+    CHECK(settings.setValue("Audio/delay", 250), "a delay");
+    f.speaker.hears(middle(200));
+    CHECK(f.shows(195.0), "heard later: the frame is an earlier one (%g)", f.stage->time());
+    settings.setValue("Audio/delay", -250);
+    f.speaker.hears(middle(300));
+    CHECK(f.shows(307.0), "heard sooner: a later one (%g)", f.stage->time());
+    CHECK(!settings.setValue("Audio/delay", 501), "half a second at most");
+
+    // Coming in late, the sound is as much ahead of the frames.
+    settings.setValue("Audio/delay", 500);
+    f.speaker.hears(middle(400));
+    CHECK(f.shows(389.0), "at half a second (%g)", f.stage->time());
+    setAudioMuted(true);
+    setAudioMuted(false);
+    const double at = std::chrono::duration<double>(std::chrono::steady_clock::now() - *f.speaker.playing->began).count() * 24.0;
+    CHECK(std::abs(1.0 + at - 12.0 - f.stage->time()) < 3.0, "ahead by the delay (%g, frame %g)", 1.0 + at, f.stage->time());
+}
+
 // The rulers of the Dope Sheet and the Curve Editor, which move the time of their own stage.
 USDCC_TEST(audio_playback_panel_scrubs) {
     const QTemporaryDir folder;
