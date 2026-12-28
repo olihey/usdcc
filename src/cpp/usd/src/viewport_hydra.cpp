@@ -3,6 +3,7 @@
 #include "aov_picture_task.h"
 #include "camera_lens_overlay.h"
 #include "fixed_data_sources.h"
+#include "mirror_lines_task.h"
 
 #include "usdcc/core/log.h"
 #include "usdcc/usd/exclusive_renderers.h"
@@ -12,6 +13,7 @@
 #include "viewport_gl_arena.h"
 
 #include <hvt/engine/framePass.h>
+#include <hvt/engine/lightingSettingsProvider.h>
 #include <hvt/engine/renderBufferManager.h>
 #include <hvt/engine/renderIndexProxy.h>
 #include <hvt/engine/taskCreationHelpers.h>
@@ -93,6 +95,29 @@ public:
 const PXR_NS::TfToken kColorCorrectionTask("colorCorrectionTask");
 const PXR_NS::TfToken kAovInputTask("aovInputTask");
 const PXR_NS::TfToken kAovPictureTask("usdccAovPictureTask");
+const PXR_NS::TfToken kMirrorLinesTask("usdccMirrorLinesTask");
+
+// The colors a renderer of lines has beside `color` if it tells lines in mirrors from the others,
+// as usdcc Line does: those alone, and all others.
+const PXR_NS::TfToken kReflectedLines("line:reflection");
+const PXR_NS::TfToken kDirectLines("line:direct");
+
+// How a renderer hands over the light that came by a mirror. An expression for light paths means
+// something else in each: what is a mirror to the lines is glossy to usdcc Render, for one.
+struct ReflectedLight {
+    PXR_NS::TfToken renderer;
+    PXR_NS::TfToken aov;
+    // The setting that says this AOV can wait while something moves, so that the renderer keeps its
+    // quick frames. It has no alpha in those.
+    PXR_NS::TfToken canWait;
+};
+const std::vector<ReflectedLight>& reflectedLights() {
+    static const std::vector<ReflectedLight> lights{
+        {PXR_NS::TfToken("HdUcrRendererPlugin"), PXR_NS::TfToken("lpe:C<R[SG]>.*[LO]"),
+         PXR_NS::TfToken("ucr:interactiveLightPaths")},
+    };
+    return lights;
+}
 
 // Ambient occlusion's look: how dark, how far it looks for occluders (a share of the frame's
 // width) and with how many samples (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 2).
@@ -615,6 +640,18 @@ public:
     }
     void setAov(const PXR_NS::TfToken& aov) override { m_aov = aov; }
 
+    bool tellsMirrorLines() const override { return hasAov(kReflectedLines) && hasAov(kDirectLines); }
+    void setMirrorLinesApart(bool apart) override {
+        m_mirrorsApart = apart;
+        if (!apart) m_mirrorLines.reset();
+    }
+    std::shared_ptr<const MirrorLines> mirrorLines() const override { return m_mirrorLines; }
+    bool takesMirrorLines() const override {
+        const ReflectedLight* const light = reflectedLight();
+        return light && hasAov(light->aov);
+    }
+    void setMirrorLines(std::vector<MirrorLinesLayer> layers) override { m_linesToTake = std::move(layers); }
+
     void setRenderBufferSize(const PXR_NS::GfVec2i& size) override { m_bufferSize = size; }
     void setRenderViewport(const PXR_NS::GfVec4d& viewport) override { m_viewport = viewport; }
     void setCameraState(const PXR_NS::GfMatrix4d& view, const PXR_NS::GfMatrix4d& projection) override {
@@ -669,8 +706,10 @@ public:
                                                                      PXR_NS::VtValue(static_cast<uint32_t>(framebuffer)));
         const PXR_NS::HdTaskSharedPtrVector tasks = m_framePass->GetRenderTasks();
         if (!showsColor()) dropNeyeInput();
+        if (drawsMirrorsApart()) showDirectLines();
         applyLens();
         m_framePass->Render(tasks);
+        if (drawsMirrorsApart()) readMirrorLines();
     }
 
     void setSelectionColor(const PXR_NS::GfVec4f& color) override { m_selectionColor = color; }
@@ -713,6 +752,21 @@ private:
 
     bool showsColor() const { return m_aov == PXR_NS::HdAovTokens->color; }
 
+    bool hasAov(const PXR_NS::TfToken& aov) const {
+        const PXR_NS::HdRenderDelegate* d = delegate();
+        return d && d->GetDefaultAovDescriptor(aov).format != PXR_NS::HdFormatInvalid;
+    }
+    // This renderer's, or null.
+    const ReflectedLight* reflectedLight() const {
+        const PXR_NS::TfToken renderer = rendererId();
+        for (const ReflectedLight& light : reflectedLights()) {
+            if (light.renderer == renderer) return &light;
+        }
+        return nullptr;
+    }
+    bool drawsMirrorsApart() const { return m_mirrorsApart && showsColor() && tellsMirrorLines(); }
+    bool takesLinesNow() const { return !m_linesToTake.empty() && showsColor() && takesMirrorLines(); }
+
     // The frame pass and what is in it go before the render index they draw from.
     void releasePass() {
         if (m_lensOverlay) {
@@ -732,6 +786,7 @@ private:
         m_aoTask = PXR_NS::SdfPath();
         m_fxaaTask = PXR_NS::SdfPath();
         m_aovTask = PXR_NS::SdfPath();
+        m_mirrorTask = PXR_NS::SdfPath();
         if (m_scene && !m_passUid.IsEmpty()) m_scene->removePass(m_passUid);
         m_passUid = PXR_NS::SdfPath();
     }
@@ -779,6 +834,11 @@ private:
         options.colorBy = m_colorBy;
         options.settings = m_settings;
         if (m_scene->isStorm()) options.settings.erase(PXR_NS::HdRenderSettingsTokens->domeLightCameraVisibility);
+        // With lines in mirrors or without: a change would start the picture again. Not where that
+        // light itself is what is shown.
+        if (const ReflectedLight* const light = reflectedLight()) {
+            options.settings[light->canWait] = PXR_NS::VtValue(showsColor());
+        }
         return options;
     }
 
@@ -959,6 +1019,21 @@ private:
         if (beforeAo.IsEmpty()) beforeAo = present;
         if (beforeAo.IsEmpty()) return;  // no present task: nothing to put them before
 
+        // Before both, on the renderer's own color.
+        auto commitMirrorLines = [this, passPtr](hvt::TaskManager::GetTaskValueFn const&,
+                                                 hvt::TaskManager::SetTaskValueFn const& setValue) {
+            const auto pathOf = [passPtr](const PXR_NS::TfToken& aov) {
+                const PXR_NS::HdRenderBuffer* buffer = passPtr->GetRenderBuffer(aov);
+                return buffer ? buffer->GetId() : PXR_NS::SdfPath();
+            };
+            MirrorLinesTaskParams params;
+            if (takesLinesNow()) params = {pathOf(PXR_NS::HdAovTokens->color), pathOf(reflectedLight()->aov), m_linesToTake};
+            setValue(PXR_NS::HdTokens->params, PXR_NS::VtValue(params));
+        };
+        m_mirrorTask = manager->AddTask<MirrorLinesTask>(kMirrorLinesTask, MirrorLinesTaskParams(), commitMirrorLines,
+                                                         beforeAo, hvt::TaskManager::InsertionOrder::insertBefore);
+        manager->EnableTask(m_mirrorTask, false);  // until applyAov()
+
         auto commitAo = [passPtr](hvt::TaskManager::GetTaskValueFn const& getValue,
                                   hvt::TaskManager::SetTaskValueFn const& setValue) {
             hvt::SSAOTaskParams params = getValue(PXR_NS::HdTokens->params).Get<hvt::SSAOTaskParams>();
@@ -1024,11 +1099,50 @@ private:
         // leaves garbage for ids.
         pass.enableMultisampling = showsColor();
         if (!m_aovTask.IsEmpty()) m_framePass->GetTaskManager()->EnableTask(m_aovTask, !showsColor());
-        if (showsColor()) return;
+        if (!m_mirrorTask.IsEmpty()) m_framePass->GetTaskManager()->EnableTask(m_mirrorTask, takesLinesNow());
+        PXR_NS::TfTokenVector more;
+        if (!showsColor()) more.push_back(m_aov);
+        if (takesLinesNow()) more.push_back(reflectedLight()->aov);
+        if (drawsMirrorsApart()) more.insert(more.end(), {kReflectedLines, kDirectLines});
         PXR_NS::TfTokenVector outputs = m_framePass->GetDefaultAOVs();
-        if (std::find(outputs.begin(), outputs.end(), m_aov) != outputs.end()) return;
-        outputs.push_back(m_aov);
+        std::erase_if(more, [&](const PXR_NS::TfToken& aov) {
+            return std::find(outputs.begin(), outputs.end(), aov) != outputs.end();
+        });
+        if (more.empty()) return;
+        outputs.insert(outputs.end(), more.begin(), more.end());
         pass.renderOutputs = std::move(outputs);
+    }
+
+    // The lines that aren't in mirrors in the color's place: they go through the view transform and
+    // into the framebuffer as it does. After GetRenderTasks(), which sets the task's params each
+    // frame.
+    void showDirectLines() {
+        PXR_NS::HdRenderBuffer* const direct = m_framePass->GetRenderBuffer(kDirectLines);
+        const hvt::TaskManagerPtr& manager = m_framePass->GetTaskManager();
+        const PXR_NS::SdfPath task = manager->GetTaskPath(kAovInputTask);
+        if (!direct || task.IsEmpty()) return;
+        const PXR_NS::VtValue value = manager->GetTaskValue(task, PXR_NS::HdTokens->params);
+        if (!value.IsHolding<hvt::AovInputTaskParams>()) return;
+        hvt::AovInputTaskParams params = value.UncheckedGet<hvt::AovInputTaskParams>();
+        params.aovBuffer = direct;
+        params.aovBufferPath = direct->GetId();
+        manager->SetTaskValue(task, PXR_NS::HdTokens->params, PXR_NS::VtValue(params));
+    }
+
+    void readMirrorLines() {
+        // usdcc Line counts the mirrors that show lines. Without any, the renderer underneath
+        // needn't work out their light.
+        const PXR_NS::VtDictionary stats = renderStats();
+        const auto mirrors = stats.find("mirrors");
+        PXR_NS::HdRenderBuffer* const buffer = m_framePass->GetRenderBuffer(kReflectedLines);
+        if (!buffer || (mirrors != stats.end() && mirrors->second == PXR_NS::VtValue(0))) {
+            m_mirrorLines.reset();
+            return;
+        }
+        buffer->Resolve();
+        MirrorLines lines = mirrorLinesOf(buffer->GetFormat(), buffer->Map(), buffer->GetWidth(), buffer->GetHeight());
+        buffer->Unmap();
+        if (!m_mirrorLines || *m_mirrorLines != lines) m_mirrorLines = std::make_shared<const MirrorLines>(std::move(lines));
     }
 
     // HVT uploads the `Neye` buffer, when it's rendered, for the ambient occlusion, which is off
@@ -1123,6 +1237,13 @@ private:
         pass.viewInfo.lights = m_lights;
         pass.viewInfo.material = m_material;
         pass.viewInfo.ambient = m_ambient;
+        // HVT takes the material and the ambient over only along with lights. Without any, Storm
+        // would shade a stage's own lights with those of the last frame that had some.
+        if (const auto lighting = m_framePass->GetLightingAccessor().lock()) {
+            const PXR_NS::GlfSimpleLightingContextRefPtr& context = lighting->GetLightingContext();
+            context->SetMaterial(m_material);
+            context->SetSceneAmbient(m_ambient);
+        }
 
         // What and how it draws, as the engine would make it of the same params. Those have no
         // camera and no framing: the frame pass puts its own in when it draws, and they stay
@@ -1192,6 +1313,10 @@ private:
     PXR_NS::SdfPath m_aoTask;    // in m_framePass; empty without one
     PXR_NS::SdfPath m_fxaaTask;
     PXR_NS::SdfPath m_aovTask;
+    PXR_NS::SdfPath m_mirrorTask;
+    bool m_mirrorsApart = false;                         // setMirrorLinesApart()
+    std::shared_ptr<const MirrorLines> m_mirrorLines;    // of the last frame
+    std::vector<MirrorLinesLayer> m_linesToTake;         // setMirrorLines()
     bool m_aoEnabled = false;    // what the tasks are set to
     bool m_fxaaEnabled = false;
     // HVT's outline (phase 3): in m_framePass on Storm; destroyed before it.

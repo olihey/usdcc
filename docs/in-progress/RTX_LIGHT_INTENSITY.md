@@ -242,9 +242,10 @@ changing the multiplier reloads open panels. Distant and normalized sphere light
    now presents `HdrColor` through the same OCIO view as the viewport, so matched radiance
    looks the same; *RTX Tonemap* keeps ovrtx's `LdrColor`. §2.4's Storm row is the viewport
    before color management (now the Raw view).
-2. **The viewport's camera light and 0.15 ambient** are always on, so Storm in usdcc shows
+2. **The viewport's camera light and 0.15 ambient** are on by default, so Storm in usdcc shows
    more light than the scene's lights alone. Should the viewport drop them when the stage
-   has lights, as usdview does?
+   has lights, as usdview does? Switching Camera Light off drops both
+   ([VIEWPORT_DISPLAY.md](../done/VIEWPORT_DISPLAY.md) §3.1).
 3. **Scene camera exposure.** When RTX follows a camera prim with authored `exposure:*`,
    should its `ComputeLinearExposureScale()` (EV folded into responsivity) multiply in, even
    though the viewport ignores it?

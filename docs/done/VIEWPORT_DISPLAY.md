@@ -81,7 +81,11 @@ blank `UsdImagingGLRenderParams`, and Fit to View's bounds hard-coded default + 
      (seen in the app: only the stage's red key light lit the wires).
    - The **Material Editor's preview** keeps its own lighting (no default lights, its HDRIs,
      its stage's lights).
-   - The 0.15 ambient stays.
+   - The 0.15 ambient goes with the default lights: with the camera light or the dome on it fills
+     the shadows; with both off it is usdview's 0.01, so the stage's lights are seen as they are.
+     HVT passes an ambient on only along with lights, so `viewport_hydra.cpp` hands it over itself:
+     without that Storm kept 0.15 after the lights were switched off, and a new viewport had 0.01.
+     `tests/viewport_lights_off_check.py` compares the two on screen.
    - **Light Gizmos** is not a light of the frame: it draws the stage's lights as wireframes
      built from their attributes, which a click can select ([VIEWPORT_LIGHTS.md](VIEWPORT_LIGHTS.md)).
      Off, Selected Only or On, the default, whatever Scene Lights is.

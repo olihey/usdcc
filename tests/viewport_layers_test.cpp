@@ -4,6 +4,7 @@
 #include "test_harness.h"
 #include "test_settings.h"
 
+#include "../src/cpp/usd/src/mirror_lines.h"
 #include "../src/cpp/usd/src/viewport_hydra.h"
 #include "../src/cpp/usd/src/viewport_layers.h"
 #include "usdcc/tools/tool_set.h"
@@ -11,6 +12,7 @@
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/viewport_view_panel.h"
 
+#include <pxr/base/gf/half.h>
 #include <pxr/imaging/hd/tokens.h>
 #include <pxr/imaging/hdx/tokens.h>
 #include <pxr/usd/usd/stage.h>
@@ -31,6 +33,7 @@
 #include <QPushButton>
 #include <QSpinBox>
 
+#include <cmath>
 #include <map>
 #include <memory>
 #include <optional>
@@ -70,6 +73,9 @@ struct Record {
     bool pickThrows = false;
     std::vector<PXR_NS::UsdImagingGLRenderParams> picked;
     PXR_NS::VtDictionary stats;
+    bool tellsMirrorLines = false;
+    bool mirrorLinesApart = false;
+    std::shared_ptr<const usdcc::usd::MirrorLines> mirrorLines;
 };
 using Records = std::map<PXR_NS::TfToken, Record>;
 
@@ -102,6 +108,13 @@ public:
     PXR_NS::HdFormat colorBufferFormat() const override { return m_record.format; }
     std::vector<PXR_NS::TfToken> aovs() const override { return {PXR_NS::HdAovTokens->color}; }
     void setAov(const PXR_NS::TfToken&) override {}
+    bool tellsMirrorLines() const override { return m_record.tellsMirrorLines; }
+    void setMirrorLinesApart(bool apart) override { m_record.mirrorLinesApart = apart; }
+    std::shared_ptr<const usdcc::usd::MirrorLines> mirrorLines() const override {
+        return m_record.mirrorLinesApart ? m_record.mirrorLines : nullptr;
+    }
+    bool takesMirrorLines() const override { return false; }
+    void setMirrorLines(std::vector<usdcc::usd::MirrorLinesLayer>) override {}
     void setRenderBufferSize(const PXR_NS::GfVec2i& size) override { m_record.size = size; }
     void setRenderViewport(const PXR_NS::GfVec4d&) override {}
     void setCameraState(const PXR_NS::GfMatrix4d&, const PXR_NS::GfMatrix4d&) override {}
@@ -435,6 +448,107 @@ USDCC_TEST(viewport_layers_display_colors) {
               records[kEmbree].rendered.back().colorCorrectionMode == PXR_NS::HdxColorCorrectionTokens->disabled &&
               renderers.isConverged(),
           "8-bit colors get no view transform");
+}
+
+USDCC_TEST(viewport_layers_with_lines_in_mirrors) {
+    TestSettings testSettings;
+    const auto stage = PXR_NS::UsdStage::CreateInMemory();
+    Records records;
+    ViewportLayers renderers(standIns(records));
+    ViewportLayers::Frame frame = frameOf(stage);
+    std::vector<ViewportLayer> layers{layerOf("1", kEmbree), layerOf("2", kStorm)};
+    layers[0].opacity = 0.5;
+    Record& embree = records[kEmbree];
+    Record& storm = records[kStorm];
+    embree.tellsMirrorLines = true;
+    embree.mirrorLines = std::make_shared<const usdcc::usd::MirrorLines>();
+
+    CHECK(renderers.drawMirrorLines(layers, frame).empty() && embree.made == 0, "nothing for a renderer that takes none");
+    renderers.draw(layers, frame);
+    CHECK(!embree.mirrorLinesApart && embree.rendered.size() == 1, "and the layer has all lines in its picture");
+
+    frame.mirrorLinesTaken = true;
+    std::vector<usdcc::usd::MirrorLinesLayer> lines = renderers.drawMirrorLines(layers, frame);
+    CHECK(lines.size() == 1 && lines[0].lines == embree.mirrorLines && lines[0].opacity == 0.5f, "its lines, at its opacity");
+    CHECK(embree.mirrorLinesApart && !storm.mirrorLinesApart, "which aren't in its picture any more");
+    CHECK(embree.rendered.size() == 2 && storm.rendered.size() == 1, "only that layer is drawn ahead");
+    embree.converged = false;
+    CHECK(renderers.draw(layers, frame).empty() && embree.rendered.size() == 2, "and not a second time in the frame");
+    renderers.drawMirrorLines(layers, frame);
+    renderers.draw(layers, frame);
+    CHECK(embree.rendered.size() == 3, "but once in the next, as it refines");
+    embree.converged = true;
+    renderers.drawMirrorLines(layers, frame);
+    renderers.draw(layers, frame);
+    const std::size_t drawn = embree.rendered.size();
+    CHECK(renderers.drawMirrorLines(layers, frame) == lines && renderers.draw(layers, frame).empty() &&
+              embree.rendered.size() == drawn,
+          "a finished picture still has the same ones");
+    embree.mirrorLines.reset();
+    CHECK(renderers.drawMirrorLines(layers, frame).empty(), "none in a scene without mirrors");
+    layers[0].enabled = false;
+    CHECK(renderers.drawMirrorLines(layers, frame).empty() && embree.freed == 1, "or of a layer that is off");
+
+    // Failing ahead is as failing in draw(): a fresh start with the next frame, then given up.
+    layers[0].enabled = true;
+    embree.throwsLeft = 2;
+    CHECK(renderers.drawMirrorLines(layers, frame).empty() && renderers.draw(layers, frame).empty() && !renderers.isConverged(),
+          "failed once: another frame is wanted");
+    CHECK(embree.throwsLeft == 1, "and it isn't tried twice in one");
+    CHECK(renderers.drawMirrorLines(layers, frame).empty(), "failed again");
+    const std::vector<ViewportLayers::Failure> failures = renderers.draw(layers, frame);
+    CHECK(failures.size() == 1 && failures[0].id == "1", "which draw() names, once");
+}
+
+USDCC_TEST(viewport_mirror_lines_in_a_picture) {
+    using PXR_NS::GfHalf;
+    using usdcc::usd::MirrorLines;
+    using usdcc::usd::MirrorLinesLayer;
+    const auto half = PXR_NS::HdFormatFloat16Vec4;
+    const auto whole = PXR_NS::HdFormatFloat32Vec4;
+    const auto close = [](float a, float b) { return std::abs(a - b) < 1e-3f; };
+
+    // The coverage: alpha, whatever else there is.
+    const std::vector<float> lines{9, 9, 9, 1, 0, 0, 0, 0.5f, 0, 0, 0, 0, 0, 0, 0, std::nanf("")};
+    const auto cover = std::make_shared<const MirrorLines>(usdcc::usd::mirrorLinesOf(whole, lines.data(), 4, 1));
+    CHECK(cover->coverage == (std::vector<float>{1, 0.5f, 0, 0}) && cover->width == 4 && cover->height == 1, "from the alpha");
+    const std::vector<float> none(16, 0.0f);
+    CHECK(usdcc::usd::mirrorLinesOf(whole, none.data(), 4, 1).coverage.empty(), "none, without a line");
+    CHECK(usdcc::usd::mirrorLinesOf(PXR_NS::HdFormatUNorm8Vec4, lines.data(), 4, 1).coverage.empty(), "or of another format");
+
+    // A glowing mirror: 3 of its 4 units are its own.
+    const auto picture = [] {
+        std::vector<GfHalf> pixels;
+        for (int i = 0; i < 4; ++i) pixels.insert(pixels.end(), {GfHalf(4.0f), GfHalf(0.5f), GfHalf(0.0f), GfHalf(1.0f)});
+        return pixels;
+    };
+    std::vector<float> reflected;
+    for (int i = 0; i < 4; ++i) reflected.insert(reflected.end(), {1.0f, 2.0f, 1.0f, 1.0f});
+    std::vector<GfHalf> color = picture();
+    CHECK(usdcc::usd::takeMirrorLines(half, color.data(), whole, reflected.data(), 4, 1, {{cover, 1.0f}}), "both formats known");
+    CHECK(close(color[0], 3.0f) && close(color[4], 3.5f) && close(color[8], 4.0f), "a line takes the reflected light only");
+    CHECK(close(color[1], 0.0f) && close(color[5], 0.25f), "but no more than there is, where noise says so");
+    CHECK(close(color[2], 0.0f) && close(color[3], 1.0f), "nor of what isn't there, or the alpha");
+
+    color = picture();
+    usdcc::usd::takeMirrorLines(half, color.data(), whole, reflected.data(), 4, 1, {{cover, 0.5f}, {cover, 0.5f}});
+    CHECK(close(color[0], 3.25f), "two layers at half their opacity cover three quarters: %g", static_cast<double>(color[0]));
+
+    // While the renderer doesn't know the reflected light: no alpha either.
+    color = picture();
+    usdcc::usd::takeMirrorLines(half, color.data(), whole, none.data(), 4, 1, {{cover, 1.0f}});
+    CHECK(close(color[0], 2.0f) && close(color[4], 3.0f) && close(color[8], 4.0f), "half of everything");
+
+    // Lines of another size: between the nearest pixels.
+    const auto small = std::make_shared<const MirrorLines>(MirrorLines{2, 1, {1.0f, 0.0f}});
+    color = picture();
+    usdcc::usd::takeMirrorLines(half, color.data(), whole, reflected.data(), 4, 1, {{small, 1.0f}});
+    CHECK(close(color[0], 3.0f) && close(color[4], 3.25f) && close(color[8], 3.75f) && close(color[12], 4.0f), "scaled up");
+
+    std::vector<GfHalf> kept = picture();
+    CHECK(!usdcc::usd::takeMirrorLines(PXR_NS::HdFormatUNorm8Vec4, kept.data(), whole, reflected.data(), 2, 1, {{cover, 1.0f}}) &&
+              kept == picture(),
+          "display colors are left alone");
 }
 
 USDCC_TEST(viewport_layers_in_the_window_and_sessions) {

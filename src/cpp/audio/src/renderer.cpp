@@ -33,26 +33,10 @@ Renderer::~Renderer() {
 }
 
 void Renderer::play(std::unique_ptr<const Playing> playing) {
-    auto next = std::make_unique<Handed>();
-    next->playing = std::move(playing);
-    delete m_next.exchange(next.release(), std::memory_order_acq_rel);
+    auto handed = std::make_unique<Handed>();
+    handed->playing = std::move(playing);
+    delete m_next.exchange(handed.release(), std::memory_order_acq_rel);
     freeDone();
-}
-
-void Renderer::freeDone() {
-    const Handed* done = m_done.exchange(nullptr, std::memory_order_acq_rel);
-    while (done) {
-        const Handed* before = done->before;
-        delete done;
-        done = before;
-    }
-}
-
-void Renderer::giveBack(Handed* handed) {
-    // Tried again only when freeDone() came between.
-    handed->before = m_done.load(std::memory_order_relaxed);
-    while (!m_done.compare_exchange_weak(handed->before, handed, std::memory_order_release, std::memory_order_relaxed)) {
-    }
 }
 
 void Renderer::clear() {
@@ -62,16 +46,28 @@ void Renderer::clear() {
     freeDone();
 }
 
+void Renderer::giveBack(Handed* handed) {
+    // Tried again only when freeDone() emptied the list in between.
+    handed->before = m_done.load(std::memory_order_relaxed);
+    while (!m_done.compare_exchange_weak(handed->before, handed, std::memory_order_release, std::memory_order_relaxed)) {
+    }
+}
+
+void Renderer::freeDone() {
+    const Handed* done = m_done.exchange(nullptr, std::memory_order_acquire);
+    while (done) delete std::exchange(done, done->before);
+}
+
 void Renderer::render(std::span<float> stereo, SteadyTime now, double delay) {
     Handed* before = nullptr;
     std::int64_t beforeSample = 0;
     bool fadesIn = false;
-    if (Handed* taken = m_next.exchange(nullptr, std::memory_order_acq_rel)) {
-        const Playing& next = *taken->playing;
+    if (Handed* handed = m_next.exchange(nullptr, std::memory_order_acq_rel)) {
+        const Playing& next = *handed->playing;
         before = m_playing;
         beforeSample = m_sample;
         const bool goesOn = before && before->playing->run == next.run;
-        m_playing = taken;
+        m_playing = handed;
         if (!goesOn) {
             m_sample = 0;
             if (next.began) {

@@ -178,7 +178,7 @@ USDCC_TEST(audio_renderer_frees) {
     sound.reset();
     CHECK(watched.expired(), "and all of them in the end");
 
-    // Let go of while nothing runs, but for what is still waiting.
+    // Cleared while the callback's last one waits to be freed.
     sound = steadySound();
     calls.ask();
     calls.renderer.play(playing(4, sound));
@@ -192,35 +192,28 @@ USDCC_TEST(audio_renderer_frees) {
     CHECK(isNear(calls.left(0), 0.5f), "what was given but not taken stays");
 }
 
-// Two handed over close together, so that the second one often comes while the callback takes the
-// first. Nothing follows it that would help it along.
-USDCC_TEST(audio_renderer_takes_the_last_one) {
-    Renderer renderer;
-    std::atomic<bool> ends{false};
-    std::thread callback([&] {
-        std::vector<float> block(std::size_t{480} * 2);
-        while (!ends) renderer.render(block, std::chrono::steady_clock::now(), 0.0);
-    });
+// play() while the callback mixes what it took before: one block long enough for that.
+USDCC_TEST(audio_renderer_changes_while_mixing) {
+    Calls calls;
     const auto sound = steadySound();
-    std::uint64_t run = 0;
-    bool taken = true;
-    for (int i = 0; i < 2000 && taken; ++i) {
-        renderer.play(playing(++run, sound));
-        const auto until = std::chrono::steady_clock::now() + std::chrono::nanoseconds(i % 100 * 100);
-        while (std::chrono::steady_clock::now() < until) {
-        }
-        renderer.play(playing(++run, sound));
-        const auto limit = std::chrono::steady_clock::now() + 5s;
-        const auto isPlayed = [&] {
-            const std::optional<Position> at = renderer.position();
-            return at && at->run == run;
-        };
-        while (!isPlayed() && std::chrono::steady_clock::now() < limit) std::this_thread::yield();
-        taken = isPlayed();
-    }
-    ends = true;
+    calls.renderer.play(playing(1, sound));
+    calls.ask();
+    auto slow = playing(2, sound);
+    slow->tracks.resize(200, slow->tracks.front());
+    calls.renderer.play(std::move(slow));
+    std::vector<float> block(std::size_t{kSampleRate} * 10 * 2);
+    std::atomic<bool> asks = false;
+    std::thread callback([&] {
+        asks = true;
+        calls.renderer.render(block, calls.now, 0.0);
+    });
+    while (!asks) std::this_thread::yield();
+    std::this_thread::sleep_for(5ms);
+    calls.renderer.play(playing(3, sound));
     callback.join();
-    CHECK(taken, "each last one is played (%d)", static_cast<int>(run));
+    calls.ask();
+    const std::uint64_t run = calls.renderer.position()->run;
+    CHECK(run == 3, "the next block has it (%llu)", static_cast<unsigned long long>(run));
 }
 
 USDCC_TEST(audio_device_runs) {
