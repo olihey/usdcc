@@ -214,6 +214,14 @@ usdcc::core::Signal<>::Connection showWaveformOn(TimeRuler* ruler, std::function
     return waveformChanged().connect([ruler]() { ruler->refreshWaveform(); });
 }
 
+void scrubTo(const StageRefPtr& stage, double time) {
+    if (!stage) return;
+    const double before = stage->time();
+    stage->setTime(time);
+    AudioPlayback* playback = shownPlayback();
+    if (playback && playback->stage() == stage && std::floor(time) != std::floor(before)) playback->playFrame(time);
+}
+
 AudioPlayback::AudioPlayback(PlaybackController* playback, QObject* parent)
     : AudioPlayback(playback, [] { return audio::makeDevice(); }, parent) {}
 
@@ -521,7 +529,7 @@ std::optional<double> AudioPlayback::elapsed() {
 // --- Scrubbing ------------------------------------------------------------------------
 
 void AudioPlayback::playFrame(double time) {
-    if (!m_stage || m_playing || isAudioMuted() || !soundsWhileScrubbing()) return;
+    if (!m_stage || !m_playback || m_playback->isPlaying() || isAudioMuted() || !soundsWhileScrubbing()) return;
     if (m_changesTimer.isActive()) readChanges();
     // A file that isn't read yet is heard from a later frame on.
     if (m_tracksStale) readTracks();

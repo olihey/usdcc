@@ -135,8 +135,8 @@ changed: a song longer than the shot stays longer.
 - The ruler is 24 pixels high (checked), which is enough to see a beat but little to work with. The
   same waveform goes into the ruler of the Dope Sheet and the Curve Editor, which use the same widget.
 - **Scrubbing sounds:** each new frame plays its own length of sound, at least 50 ms, faded at both
-  ends. Next Frame and Previous Frame do the same. **Sound While Scrubbing** in the timeline's menu
-  switches it off, as in Settings > Audio.
+  ends. Next Frame and Previous Frame do the same, and the rulers of the Dope Sheet and the Curve
+  Editor. **Sound While Scrubbing** in the timeline's menu switches it off, as in Settings > Audio.
 
 ### 3.4 Settings
 
