@@ -1586,6 +1586,23 @@ def _macos_optional_pack(pack, manifest, usd_install, app, target, identity):
     print(f"  {pack}: {target} ({size / 2**20:,.0f} MB), usdcc with the pack")
 
 
+def published_packs(usd_install):
+    """The packs in the OpenUSD install that a release has as downloads, by name: each one's manifest."""
+    return _download_packs(_usd_packs(usd_install), app_only=True)
+
+
+def macos_built_pack(pack, source, manifest, target, app):
+    """Writes `target`, the folder usdcc installs for a pack, straight from the files under
+    `source` that `manifest` lists: for a deploy that stays on the machine that made it
+    (tools/build_deploy.py), without --optional-packs' copy of `app` and its checks. Signed ad hoc."""
+    from _macho import ENTITLEMENTS, macho_files, sign
+    _pack_folder(pack, source, [*manifest["files"], f"{USD_PACKS_DIR}/{pack}.json"], target, manifest.get("version", ""), windows=False)
+    files = macho_files(target)
+    _macos_own_names(files, Path(app) / "Contents/Resources/lib")
+    for file in files:
+        sign(file, "-", ENTITLEMENTS if os.access(file, os.X_OK) and file.parent.name == "bin" else None)
+
+
 def deploy_macos(args):
     """tools/deploy.py on macOS: the layout in the docstring at the top."""
     from _macho import needed, sign, sign_app

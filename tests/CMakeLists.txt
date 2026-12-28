@@ -593,6 +593,10 @@ if(USDCC_PYTHON_EXECUTABLE)
     add_test(NAME usdcc_deploy_linux_libraries COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/deploy_linux_libraries_test.py")
     # What a macOS deploy asks otool, once per state of a file.
     add_test(NAME usdcc_macho_answers COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/macho_answers_test.py")
+    if(APPLE)
+        # The clones tools/build_deploy.py may switch to other branches, and when.
+        add_test(NAME usdcc_build_deploy COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/build_deploy_test.py")
+    endif()
 endif()
 
 # The app itself, started and told to quit (docs/in-progress/STABILITY.md §4): what no test program

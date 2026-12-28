@@ -245,6 +245,24 @@ python tools/deploy.py D:\dist\usdcc --clean # delete the folder first, whatever
 Build first. An earlier deploy in the folder is replaced; any other non-empty folder is
 refused, unless `--clean` says to delete it first.
 
+### usdcc, usdcc-render and usdcc-line-render together (macOS)
+
+[tools/build_deploy.py](../tools/build_deploy.py) updates the three repositories, builds what
+changed and deploys a usdcc with every pack, so changes in all of them can be tried without a
+release. It works in a folder of its own, with its own clones, as it switches their branches; in
+any other clone it refuses to run.
+
+```
+python3 tools/build_deploy.py --init ~/usdcc_deploy     # once
+cd ~/usdcc_deploy
+./build_deploy.py --run                                 # the latest main of each, then start it
+./build_deploy.py --branch usdcc-render=feat/x          # a pushed branch of one of them
+./build_deploy.py --no-update                           # what is checked out there
+```
+
+The first run builds vcpkg's packages too, which takes half an hour. The deploy is
+`deploy/usdcc.app`, with settings of its own: an installed usdcc isn't touched.
+
 ## 12. Repository layout
 
 ```
