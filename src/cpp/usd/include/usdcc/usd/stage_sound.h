@@ -57,9 +57,10 @@ public:
     // frames `begin` and `end`, heard by `atBegin` and, at the end, by `atEnd`.
     std::vector<std::int16_t> between(double begin, const Listener& atBegin, double end, const Listener& atEnd, std::int64_t first, std::int64_t samples) const;
 
+    // All of it to a WAV file as long as `frames` frames, as writeStageSound() has it.
+    bool write(const QString& file, int frames, const std::vector<Listener>& listeners) const;
+
 private:
-    friend bool writeStageSound(const Stage& stage, double first, int frames, const QString& file, QString* error,
-                                const std::vector<std::optional<PXR_NS::GfMatrix4d>>& listeners);
     struct Data;
     std::unique_ptr<Data> m_data;
 };

@@ -199,27 +199,30 @@ std::vector<std::int16_t> StageSound::between(double begin, const Listener& atBe
     return levels;
 }
 
-bool writeStageSound(const Stage& stage, double first, int frames, const QString& file, QString* error,
-                     const std::vector<std::optional<PXR_NS::GfMatrix4d>>& listeners) {
-    const TimeRange range{first, first + std::max(0, frames - 1)};
-    const StageSound sound(stage, range);
+bool StageSound::write(const QString& file, int frames, const std::vector<Listener>& listeners) const {
+    const audio::Timeline& timeline = m_data->timeline;
     std::vector<std::vector<audio::Place>> places;
     for (std::size_t frame = 0; frame < listeners.size(); ++frame) {
-        places.push_back(sound.m_data->placesAt(first + static_cast<double>(frame), listeners[frame]));
+        places.push_back(m_data->placesAt(timeline.startTime + static_cast<double>(frame), listeners[frame]));
     }
-    const std::int64_t samples = std::llround(frames * audio::kSampleRate / sound.m_data->timeline.timeCodesPerSecond);
-    const std::optional<bool> written = waitForWorker("Writing the sound", [&data = *sound.m_data, &places, samples, file] {
+    const std::int64_t samples = std::llround(frames * audio::kSampleRate / timeline.timeCodesPerSecond);
+    const std::optional<bool> written = waitForWorker("Writing the sound", [&data = *m_data, &places, samples, file] {
         QDir().mkpath(QFileInfo(file).absolutePath());
         // One that is there stays until the new one is whole.
         QSaveFile saved(file);
         if (!saved.open(QIODevice::WriteOnly)) return false;
-        const auto write = [&saved](std::span<const std::byte> bytes) {
+        const auto save = [&saved](std::span<const std::byte> bytes) {
             const auto size = static_cast<qint64>(bytes.size());
             return saved.write(reinterpret_cast<const char*>(bytes.data()), size) == size;
         };
-        return audio::writeWav(data.read.mixed, data.timeline, samples, write, places) && saved.commit();
+        return audio::writeWav(data.read.mixed, data.timeline, samples, save, places) && saved.commit();
     });
-    if (written.value_or(false)) return true;
+    return written.value_or(false);
+}
+
+bool writeStageSound(const Stage& stage, double first, int frames, const QString& file, QString* error,
+                     const std::vector<std::optional<PXR_NS::GfMatrix4d>>& listeners) {
+    if (StageSound(stage, {first, first + std::max(0, frames - 1)}).write(file, frames, listeners)) return true;
     if (error) *error = QObject::tr("couldn't write %1").arg(QDir::toNativeSeparators(file));
     return false;
 }
