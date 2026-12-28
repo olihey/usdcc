@@ -344,7 +344,10 @@ USDCC_TEST(side_panel_slid_out_drag_by_the_title) {
     send(QEvent::MouseButtonRelease, window.mapToGlobal(QPoint(window.width() + 60, 100)));
     settle(window);
     CHECK(previews() == 0, "the drop closes the preview");
-    CHECK(panel->isFloating() && !panel->isAutoHide(), "dropped outside the window, the panel floats");
+    // Not isFloating(): on Linux, off X11, ADS hides floating windows as the main one loses the
+    // focus, which closes the panels in them, and a closed one isn't floating.
+    CHECK(panel->isInFloatingContainer(), "dropped outside the window, the panel floats: closed %d collapsed %d",
+          panel->isClosed(), panel->isCollapsed());
 }
 
 // Dropped on a panel, a slid-out one docks there: ADS's own drop, with its drop areas.
