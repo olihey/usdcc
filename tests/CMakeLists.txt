@@ -204,6 +204,8 @@ add_executable(usdcc_ui_tests
     asset_path_test.cpp
     asset_picker_test.cpp
     asset_browser_view_test.cpp
+    private_stage_test.cpp
+    thumbnail_render_test.cpp
     thumbnails_test.cpp
     import_options_panel_test.cpp
     assets_test_server.h
@@ -593,6 +595,25 @@ if(USDCC_PYTHON_EXECUTABLE)
     add_test(NAME usdcc_deploy_linux_libraries COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/deploy_linux_libraries_test.py")
     # What a macOS deploy asks otool, once per state of a file.
     add_test(NAME usdcc_macho_answers COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/macho_answers_test.py")
+endif()
+
+# Thumbnails drawn by Storm with OpenGL on a thread of its own (docs/in-progress/ASSET_BROWSER.md
+# §4.2), which Qt's offscreen platform has none for: on the platform USDCC_SMOKE_RENDER names (xcb
+# under Xvfb on Linux CI), else skipped. On Windows on its own platform, where a machine without a
+# GPU says so and passes. On macOS Storm draws with Metal, offscreen too.
+if(WIN32)
+    add_test(NAME usdcc_thumbnail_render COMMAND usdcc_ui_tests thumbnail_)
+elseif(NOT APPLE)
+    add_test(NAME usdcc_thumbnail_render
+        COMMAND sh -c "test -n \"$USDCC_SMOKE_RENDER\" || exit 77; QT_QPA_PLATFORM=$USDCC_SMOKE_RENDER exec \"$0\" thumbnail_"
+                "$<TARGET_FILE:usdcc_ui_tests>")
+endif()
+if(NOT APPLE)
+    get_test_property(usdcc_ui_tests_1 ENVIRONMENT_MODIFICATION _usdcc_thumbnail_render_environment)
+    set_tests_properties(usdcc_thumbnail_render PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+    if(_usdcc_thumbnail_render_environment)
+        set_tests_properties(usdcc_thumbnail_render PROPERTIES ENVIRONMENT_MODIFICATION "${_usdcc_thumbnail_render_environment}")
+    endif()
 endif()
 
 # The app itself, started and told to quit (docs/in-progress/STABILITY.md §4): what no test program

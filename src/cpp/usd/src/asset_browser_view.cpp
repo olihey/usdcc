@@ -115,6 +115,7 @@ public:
             target.moveCenter(picture.center());
             option.icon.paint(painter, target);
         }
+        if (!file.path.isEmpty() && m_owner->thumbnails().isMaking(file)) paintMaking(painter, picture);
 
         const QRect name(option.rect.x() + padding, picture.bottom() + padding, option.rect.width() - 2 * padding,
                          nameHeight(option.font));
@@ -125,6 +126,19 @@ public:
         painter->drawText(name, Qt::AlignHCenter | Qt::AlignTop | Qt::TextWrapAnywhere,
                           option.fontMetrics.elidedText(entry->name, Qt::ElideMiddle, room));
         painter->restore();
+    }
+
+    // Three dots in the corner: its thumbnail is being made, which can take seconds.
+    static void paintMaking(QPainter* painter, const QRect& picture) {
+        const int dot = pixels(4);
+        QRect badge(0, 0, 7 * dot, 3 * dot);
+        badge.moveBottomRight(picture.bottomRight());
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(theme::color(theme::Token::Accent));
+        painter->drawRoundedRect(badge, badge.height() / 2.0, badge.height() / 2.0);
+        painter->setBrush(theme::color(theme::Token::OnAccent));
+        for (const int at : {1, 3, 5}) painter->drawEllipse(badge.x() + at * dot, badge.y() + dot, dot, dot);
     }
 
     // What the other columns say in the details.
@@ -369,6 +383,29 @@ ThumbnailRequest AssetBrowserView::thumbnailRequest(const QModelIndex& row) cons
     const AssetEntry* entry = m_model->entry(row);
     if (!entry || entry->kind != AssetEntry::Kind::File) return {};
     return {entry->path, entry->size, entry->modified, m_model->names()};
+}
+
+std::vector<ThumbnailRequest> AssetBrowserView::thumbnailsToMake(const QModelIndex& row) const {
+    std::vector<ThumbnailRequest> files;
+    const bool selected = row.isValid() && selectionModel()->isSelected(row);
+    for (int each = 0; each < m_model->rowCount(); ++each) {
+        const QModelIndex index = m_model->index(each, AssetEntryModel::NameColumn);
+        if (selected ? !selectionModel()->isSelected(index) : each != row.row()) continue;
+        ThumbnailRequest file = thumbnailRequest(index);
+        if (ThumbnailService::canMake(file.path)) files.push_back(std::move(file));
+    }
+    return files;
+}
+
+void AssetBrowserView::makeThumbnails(std::vector<ThumbnailRequest> files) { m_thumbnails->make(std::move(files), true, m_context); }
+
+void AssetBrowserView::makeMissingThumbnails() {
+    std::vector<ThumbnailRequest> files;
+    for (int row = 0; row < m_model->rowCount(); ++row) {
+        ThumbnailRequest file = thumbnailRequest(m_model->index(row, AssetEntryModel::NameColumn));
+        if (ThumbnailService::canMake(file.path) && m_thumbnails->image(file, 0).isNull()) files.push_back(std::move(file));
+    }
+    m_thumbnails->make(std::move(files), false, m_context);
 }
 
 void AssetBrowserView::askForThumbnails() {

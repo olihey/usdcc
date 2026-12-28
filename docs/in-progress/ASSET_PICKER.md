@@ -104,7 +104,8 @@ Who registers one:
   reads (`approved → 7, review → 9`), in the order of the server's list; after Modified, and
   there when a file of the folder has one ([REVISION_LABELS.md](../done/REVISION_LABELS.md) §4.3).
 - **Icons:** the button at the end of the path bar shows the folder as thumbnails with a size
-  slider, and back ([ASSET_BROWSER.md](ASSET_BROWSER.md) §16).
+  slider, and back. **Render Thumbnail** in a file's menu makes one of a model or a material
+  ([ASSET_BROWSER.md](ASSET_BROWSER.md) §16).
 - **Filters** by extension, as today's dialogs have.
 - **A label filter** beside it, where the folder's server has a list of labels: **Any Label**,
   which the dialog opens with (or `AssetPickerOptions::label`), then the list. With a label
