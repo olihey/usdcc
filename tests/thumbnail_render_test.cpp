@@ -93,7 +93,7 @@ QString smallHdri() {
     QByteArray sky = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 32 +X 64\n";
     for (int y = 0; y < 32; ++y) {
         // The last byte is the exponent: 2 at the top, then 0.5.
-        const char pixel[] = {char(128), char(128), char(128), char(y < 12 ? 130 : 128)};
+        const char pixel[] = {'\x80', '\x80', '\x80', y < 12 ? '\x82' : '\x80'};
         for (int x = 0; x < 64; ++x) sky.append(pixel, 4);
     }
     writeText(file, sky);
