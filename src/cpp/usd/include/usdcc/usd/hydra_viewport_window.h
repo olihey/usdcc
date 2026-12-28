@@ -843,11 +843,12 @@ private:
     std::vector<ViewportLayer> m_layers;
     // Whether the next frame has any of them.
     bool layersShown() const;
-    // Draws them onto m_framebuffer, `size` large, rendered at `renderSize` with the frame's
-    // lights.
-    void drawLayers(const usdcc::tools::ToolContext& ctx, const std::vector<PXR_NS::GlfSimpleLight>& lights,
-                    const PXR_NS::GlfSimpleMaterial& material, const PXR_NS::GfVec4f& ambient, const QSize& renderSize,
-                    const QSize& size);
+    // Says how the frame's layers are drawn: onto m_framebuffer, `size` large, rendered at
+    // `renderSize` with the frame's lights. Then drawLayers(), after the engine has drawn, does it.
+    void prepareLayers(const usdcc::tools::ToolContext& ctx, const std::vector<PXR_NS::GlfSimpleLight>& lights,
+                       const PXR_NS::GlfSimpleMaterial& material, const PXR_NS::GfVec4f& ambient, const QSize& renderSize,
+                       const QSize& size);
+    void drawLayers();
     // Draws the grid, the gizmos and the HUD's image; made and freed with the engine.
     std::unique_ptr<ViewportOverlayRenderer> m_overlayRenderer;
     // While a line style is in use (drawSelectionOverlay()); freed with the engine.

@@ -155,6 +155,7 @@ struct ViewportLayers::Engine {
     bool displayReferred = false;  // its color is 8-bit: no view transform
     bool redrawDue = false;        // the last frame found that out, after drawing with the other
     bool drawn = false;            // in the last frame
+    bool ahead = false;            // drawMirrorLines() has dealt with it for the next draw()
     int failures = 0;              // in a row: reset by a frame that draws
 };
 
@@ -306,6 +307,7 @@ void ViewportLayers::render(Engine& engine, const ViewportLayer& layer, const Fr
     wanted.size = size;
     wanted.renderPass = HydraViewportWindow::renderPassIn(frame.stage, layer.renderPass);
     wanted.shading = shading;
+    wanted.mirrorLinesApart = frame.mirrorLinesTaken && hydra.tellsMirrorLines();
     if (!engine.redrawDue && engine.picture.stands(wanted, hydra)) return;
     engine.picture.drop();  // whatever happens to it below
 
@@ -320,6 +322,7 @@ void ViewportLayers::render(Engine& engine, const ViewportLayer& layer, const Fr
     hydra.setCameraLens(frame.lens);
     hydra.setLightingState(frame.lights, frame.material, frame.ambient);
     hydra.setRenderPass(wanted.renderPass);
+    hydra.setMirrorLinesApart(wanted.mirrorLinesApart);
 
     if (QOpenGLContext::currentContext()) {
         if (!engine.framebuffer || engine.framebuffer->size() != size) {
@@ -443,8 +446,55 @@ void ViewportLayers::keepOnly(const std::vector<ViewportLayer>& layers) {
     }
 }
 
+bool ViewportLayers::tryRender(const ViewportLayer& layer, const Frame& frame, std::vector<Failure>& failures) {
+    std::string problem;
+    Engine* const engine = engineFor(layer, &problem);
+    if (!engine) {
+        failures.push_back({layer.id, problem});
+        return false;
+    }
+    try {
+        render(*engine, layer, frame);
+        engine->failures = 0;
+        return true;
+    } catch (const std::exception& error) {
+        // As the viewport's own engine: a stale material cache is gone with a fresh start.
+        // One that fails right after it too is given up.
+        engine->hydra.reset();
+        engine->picture.drop();
+        if (++engine->failures == 1) {
+            USDCC_LOG_WARNING("usdcc.viewport", "Hydra failed while drawing the layer {}: {}. Starting it afresh.",
+                              viewportRendererDisplayName(layer.renderer), error.what());
+        } else {
+            failures.push_back({layer.id, error.what()});
+        }
+        return false;
+    }
+}
+
+std::vector<MirrorLinesLayer> ViewportLayers::drawMirrorLines(const std::vector<ViewportLayer>& layers, const Frame& frame) {
+    m_failuresAhead.clear();
+    for (const std::unique_ptr<Engine>& engine : m_engines) engine->ahead = false;
+    std::vector<MirrorLinesLayer> lines;
+    if (!frame.mirrorLinesTaken || !frame.stage || frame.size.isEmpty()) return lines;
+    keepOnly(layers);
+    for (const ViewportLayer& layer : layers) {
+        if (!layer.enabled) continue;
+        std::string problem;
+        Engine* const engine = engineFor(layer, &problem);
+        // draw() finds the same about one that can't be made.
+        if (!engine || !engine->hydra->tellsMirrorLines()) continue;
+        engine->ahead = true;
+        if (!tryRender(layer, frame, m_failuresAhead)) continue;
+        if (std::shared_ptr<const MirrorLines> found = engine->hydra->mirrorLines()) {
+            lines.push_back({std::move(found), static_cast<float>(std::clamp(layer.opacity, 0.0, 1.0))});
+        }
+    }
+    return lines;
+}
+
 std::vector<ViewportLayers::Failure> ViewportLayers::draw(const std::vector<ViewportLayer>& layers, const Frame& frame) {
-    std::vector<Failure> failures;
+    std::vector<Failure> failures = std::exchange(m_failuresAhead, {});
     // Before any is made: one of those that go may have the renderer another one needs, of which
     // there can be only one (exclusive_renderers.h).
     keepOnly(layers);
@@ -455,29 +505,15 @@ std::vector<ViewportLayers::Failure> ViewportLayers::draw(const std::vector<View
 
     for (const ViewportLayer& layer : layers) {
         if (!layer.enabled) continue;
+        const auto found = std::find_if(m_engines.begin(), m_engines.end(),
+                                        [&](const std::unique_ptr<Engine>& engine) { return engine->id == layer.id; });
+        const bool ahead = found != m_engines.end() && std::exchange((*found)->ahead, false);
+        // One that failed ahead has no engine, and gets one with the next frame.
+        if (ahead ? !(*found)->hydra : !tryRender(layer, frame, failures)) continue;
         std::string problem;
         Engine* const engine = engineFor(layer, &problem);
-        if (!engine) {
-            failures.push_back({layer.id, problem});
-            continue;
-        }
-        try {
-            render(*engine, layer, frame);
-            engine->failures = 0;
-            engine->drawn = true;
-            blend(*engine, layer, frame);
-        } catch (const std::exception& error) {
-            // As the viewport's own engine: a stale material cache is gone with a fresh start.
-            // One that fails right after it too is given up.
-            engine->hydra.reset();
-            engine->picture.drop();
-            if (++engine->failures == 1) {
-                USDCC_LOG_WARNING("usdcc.viewport", "Hydra failed while drawing the layer {}: {}. Starting it afresh.",
-                                  viewportRendererDisplayName(layer.renderer), error.what());
-            } else {
-                failures.push_back({layer.id, error.what()});
-            }
-        }
+        engine->drawn = true;
+        blend(*engine, layer, frame);
     }
     if (QOpenGLContext* context = QOpenGLContext::currentContext()) {
         context->functions()->glBindFramebuffer(GL_FRAMEBUFFER, frame.target);

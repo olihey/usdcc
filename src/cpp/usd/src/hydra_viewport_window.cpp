@@ -85,6 +85,7 @@
 #include <atomic>
 #include <cmath>
 #include <vector>
+#include <utility>
 
 #ifdef Q_OS_MACOS
 #include <objc/message.h>
@@ -239,6 +240,8 @@ struct HydraViewportWindow::Caches : public PXR_NS::TfWeakBase {
     // With layers, what m_scaledFramebuffer has of the engine's picture. Dropped when the
     // engine is given something that isn't in PictureOf.
     KeptPicture picture;
+    // While a frame with layers is drawn.
+    std::optional<ViewportLayers::Frame> layers;
 };
 
 class HydraViewportWindow::FrameScope {
@@ -723,15 +726,10 @@ bool HydraViewportWindow::layersShown() const {
            std::any_of(m_layers.begin(), m_layers.end(), [](const ViewportLayer& layer) { return layer.enabled; });
 }
 
-void HydraViewportWindow::drawLayers(const usdcc::tools::ToolContext& ctx, const PXR_NS::GlfSimpleLightVector& lights,
-                                     const PXR_NS::GlfSimpleMaterial& material, const PXR_NS::GfVec4f& ambient,
-                                     const QSize& renderSize, const QSize& size) {
-    m_layerRenderers->keepOnly(m_layers);
-    // Those not drawn have nothing to work for, and a frame that draws them runs them again.
-    const bool shown = m_stage && layersShown();
-    m_layerRenderers->setRunning(shown);
-    if (!shown) return;
-    ViewportLayers::Frame frame;
+void HydraViewportWindow::prepareLayers(const usdcc::tools::ToolContext& ctx, const PXR_NS::GlfSimpleLightVector& lights,
+                                        const PXR_NS::GlfSimpleMaterial& material, const PXR_NS::GfVec4f& ambient,
+                                        const QSize& renderSize, const QSize& size) {
+    ViewportLayers::Frame& frame = m_caches->layers.emplace();
     frame.stage = m_stage;
     frame.stageSerial = stageSerial();
     frame.params = renderParams(ShadingMode::SmoothShaded);
@@ -747,7 +745,13 @@ void HydraViewportWindow::drawLayers(const usdcc::tools::ToolContext& ctx, const
     frame.size = renderSize;
     frame.target = m_framebuffer->handle();
     frame.targetSize = size;
-    const std::vector<ViewportLayers::Failure> failures = m_layerRenderers->draw(m_layers, frame);
+    frame.mirrorLinesTaken = m_engine->takesMirrorLines();
+}
+
+void HydraViewportWindow::drawLayers() {
+    const std::optional<ViewportLayers::Frame> frame = std::exchange(m_caches->layers, std::nullopt);
+    if (!frame) return;
+    const std::vector<ViewportLayers::Failure> failures = m_layerRenderers->draw(m_layers, *frame);
     if (failures.empty()) return;
     for (const ViewportLayers::Failure& failure : failures) {
         for (ViewportLayer& layer : m_layers) {
@@ -2542,6 +2546,10 @@ void HydraViewportWindow::renderNow() {
     }
     outline.enabled = m_outlineInFrame && (!m_selectedPaths.empty() || !outline.hover.IsEmpty());
 
+    // Those not drawn have nothing to work for, and a frame that draws them runs them again.
+    m_layerRenderers->keepOnly(m_layers);
+    m_layerRenderers->setRunning(keepsPicture);
+
     PictureOf wanted;
     if (keepsPicture) {
         m_layerRenderers->sceneChanges(params);
@@ -2559,7 +2567,12 @@ void HydraViewportWindow::renderNow() {
         wanted.effects = effects;
         if (params.highlight) wanted.highlighted = m_caches->engineCover;
         wanted.background = m_display.background;
+        // Before the picture they are taken out of (docs/in-progress/VIEWPORT_LAYERS.md §3.1).
+        prepareLayers(toolCtx, lights, material, sceneAmbient, QSize(hw, hh), QSize(w, h));
+        wanted.mirrorLines = m_layerRenderers->drawMirrorLines(m_layers, *m_caches->layers);
+        hydraTarget->bind();
     }
+    m_engine->setMirrorLines(wanted.mirrorLines);
     const bool pictureStands = keepsPicture && m_caches->picture.stands(wanted, *m_engine);
     if (!pictureStands) {
         m_caches->picture.drop();  // whatever happens to it below
@@ -2588,6 +2601,7 @@ void HydraViewportWindow::renderNow() {
             m_engineFailures = 0;
             checkColorBuffer();
         } catch (const std::exception& error) {
+            m_caches->layers.reset();
             QOpenGLFramebufferObject::bindDefault();
             recoverFromEngineError("drawing", error);  // the last frame stays on screen
             return;
@@ -2603,7 +2617,7 @@ void HydraViewportWindow::renderNow() {
         if (auto* gl = m_context->functions()) gl->glViewport(0, 0, w, h);
     }
 
-    drawLayers(toolCtx, lights, material, sceneAmbient, QSize(hw, hh), QSize(w, h));
+    drawLayers();
 
     if (!m_previewMode) {
         drawGrid(toolCtx.viewMatrix, toolCtx.projMatrix);
