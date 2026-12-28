@@ -176,20 +176,31 @@ std::string resolutionName(const Resolution& resolution) {
     return std::to_string(resolution.width) + "x" + std::to_string(resolution.height);
 }
 
-std::optional<Resolution> renderSettingsResolution(const PXR_NS::UsdStagePtr& stage) {
-    if (!stage) return std::nullopt;
+namespace {
+// The stage's render settings: the prim its renderSettingsPrimPath names, else the first one.
+PXR_NS::UsdRenderSettings stageRenderSettings(const PXR_NS::UsdStagePtr& stage) {
+    if (!stage) return PXR_NS::UsdRenderSettings();
     PXR_NS::UsdRenderSettings settings = PXR_NS::UsdRenderSettings::GetStageRenderSettings(stage);
-    if (!settings) {
-        for (const PXR_NS::UsdPrim& prim : stage->Traverse()) {
-            if (prim.IsA<PXR_NS::UsdRenderSettings>()) {
-                settings = PXR_NS::UsdRenderSettings(prim);
-                break;
-            }
-        }
+    if (settings) return settings;
+    for (const PXR_NS::UsdPrim& prim : stage->Traverse()) {
+        if (prim.IsA<PXR_NS::UsdRenderSettings>()) return PXR_NS::UsdRenderSettings(prim);
     }
+    return PXR_NS::UsdRenderSettings();
+}
+}  // namespace
+
+std::optional<Resolution> renderSettingsResolution(const PXR_NS::UsdStagePtr& stage) {
+    const PXR_NS::UsdRenderSettings settings = stageRenderSettings(stage);
     PXR_NS::GfVec2i size(0, 0);
     if (!settings || !settings.GetResolutionAttr().Get(&size) || size[0] <= 0 || size[1] <= 0) return std::nullopt;
     return Resolution{size[0], size[1]};
+}
+
+PXR_NS::SdfPath renderSettingsCamera(const PXR_NS::UsdStagePtr& stage) {
+    const PXR_NS::UsdRenderSettings settings = stageRenderSettings(stage);
+    PXR_NS::SdfPathVector cameras;
+    if (!settings || !settings.GetCameraRel().GetForwardedTargets(&cameras) || cameras.empty()) return {};
+    return cameras.front();
 }
 
 ViewRect gateRect(double width, double height, const std::optional<Resolution>& resolution) {
