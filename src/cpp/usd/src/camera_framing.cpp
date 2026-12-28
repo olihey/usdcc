@@ -210,6 +210,19 @@ ViewRect gateRect(double width, double height, const std::optional<Resolution>& 
     return aspectRect(ViewRect{0.0, 0.0, width, height}, double(resolution->width) / double(resolution->height));
 }
 
+PixelRect gatePixels(const ViewRect& gate, double width, double height, int pixelWidth, int pixelHeight) {
+    // An edge at `at` of `length`, as a pixel edge from `least` to `most`.
+    const auto edge = [](double at, double length, int pixels, int least, int most) {
+        const double exact = length > 0.0 ? at / length * pixels : 0.0;
+        return std::clamp(static_cast<int>(std::lround(exact)), least, most);
+    };
+    const int left = edge(gate.x, width, pixelWidth, 0, std::max(0, pixelWidth - 1));
+    const int top = edge(gate.y, height, pixelHeight, 0, std::max(0, pixelHeight - 1));
+    const int right = edge(gate.x + gate.width, width, pixelWidth, left + 1, std::max(left + 1, pixelWidth));
+    const int bottom = edge(gate.y + gate.height, height, pixelHeight, top + 1, std::max(top + 1, pixelHeight));
+    return PixelRect{left, top, right - left, bottom - top};
+}
+
 ViewRect safeRect(const ViewRect& rect, double percent) {
     const double f = std::clamp(percent, 0.0, 100.0) / 100.0;
     const double w = rect.width * f, h = rect.height * f;
@@ -224,6 +237,20 @@ ViewRect aspectRect(const ViewRect& rect, double aspect) {
         w = h * aspect;
     }
     return ViewRect{rect.x + (rect.width - w) / 2.0, rect.y + (rect.height - h) / 2.0, w, h};
+}
+
+PXR_NS::GfFrustum croppedFrustum(const PXR_NS::GfFrustum& frustum, const PixelRect& part, int width, int height) {
+    if (width <= 0 || height <= 0) return frustum;
+    PXR_NS::GfFrustum cropped = frustum;
+    const PXR_NS::GfRange2d window = frustum.GetWindow();
+    const PXR_NS::GfVec2d min = window.GetMin();
+    const double perPixelX = window.GetSize()[0] / width, perPixelY = window.GetSize()[1] / height;
+    // Pixel rows count down from the top; the window's y up.
+    const int below = height - part.y - part.height;
+    cropped.SetWindow(PXR_NS::GfRange2d(
+        PXR_NS::GfVec2d(min[0] + part.x * perPixelX, min[1] + below * perPixelY),
+        PXR_NS::GfVec2d(min[0] + (part.x + part.width) * perPixelX, min[1] + (below + part.height) * perPixelY)));
+    return cropped;
 }
 
 PXR_NS::GfFrustum overscanFrustum(const PXR_NS::GfFrustum& frustum, const ViewRect& gate, double width, double height) {

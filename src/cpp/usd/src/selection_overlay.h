@@ -15,6 +15,7 @@
 #include <pxr/usdImaging/usdImagingGL/renderParams.h>
 
 #include <QColor>
+#include <QPoint>
 #include <QSize>
 
 #include <cstdint>
@@ -50,8 +51,9 @@ public:
         double width = 2.0;  // the lines' width in device pixels
         PXR_NS::GfMatrix4d viewMatrix{}, projMatrix{};
         double nearClip = 0.1, farClip = 10000.0;  // of projMatrix, to compare depths
-        QSize size;  // the viewport framebuffer's, in device pixels
+        QSize size;  // of what projMatrix sees, in device pixels
         unsigned int targetFramebuffer = 0;  // drawn onto; holds Hydra's color and depth
+        QPoint origin;  // where in it `size` goes, from the bottom left as GL counts
         // The viewport's params: the overlay draws the geometry they do (purposes,
         // complexity, culling), in its own draw mode and colors.
         PXR_NS::UsdImagingGLRenderParams params;

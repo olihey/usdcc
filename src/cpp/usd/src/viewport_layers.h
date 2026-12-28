@@ -23,6 +23,7 @@
 #include <pxr/usdImaging/usdImagingGL/renderParams.h>
 
 #include <QColor>
+#include <QPoint>
 #include <QSize>
 
 #include <cstdint>
@@ -106,7 +107,10 @@ public:
         PXR_NS::SdfPathVector selected;
         QSize size;                      // what a layer without a render scale of its own renders at
         unsigned int target = 0;         // the framebuffer blended onto, bound again afterwards
+        // The part of it the layers cover, with its GL viewport left there: its size, and where
+        // it is, from the bottom left as GL counts.
         QSize targetSize;
+        QPoint targetOrigin;
         // The viewport's own renderer takes lines in mirrors (drawMirrorLines()), so the layers
         // leave them out of their pictures.
         bool mirrorLinesTaken = false;

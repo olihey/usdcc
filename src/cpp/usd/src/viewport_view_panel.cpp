@@ -2679,6 +2679,7 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
     // The resolution gate and safe frames (docs/done/VIEWPORT_CAMERA.md §4, §6).
     QMenu* resolutionMenu = menu->addMenu(tr("Resolution"));
     resolutionMenu->setObjectName(QStringLiteral("resolutionMenu"));
+    resolutionMenu->setToolTipsVisible(true);
     auto* resolutions = new QActionGroup(resolutionMenu);
     const auto addResolution = [&](const QString& text, const std::string& value) {
         QAction* action = resolutionMenu->addAction(text);
@@ -2721,6 +2722,18 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
             if (ok && wanted) edit([wanted](ViewportDisplayOverrides& o) { o.resolution = resolutionName(*wanted); });
         });
     }
+    // What is around the gate (§4): the scene too, or nothing. Without a gate there is no outside.
+    resolutionMenu->addSeparator();
+    QAction* outside = resolutionMenu->addAction(tr("Render Outside the Gate"));
+    outside->setObjectName(QStringLiteral("renderOutsideGate"));
+    outside->setCheckable(true);
+    outside->setChecked(shown.renderOutsideGate);
+    outside->setEnabled(m_viewport->gateResolution().has_value());
+    outside->setToolTip(outside->isEnabled() ? tr("The scene around the gate too, darkened: slower than the gate alone")
+                                             : tr("Pick a resolution first: the picture fills the viewport"));
+    connect(outside, &QAction::toggled, this, [edit](bool checked) {
+        edit([checked](ViewportDisplayOverrides& o) { o.renderOutsideGate = checked; });
+    });
     // Render scale (§5).
     QMenu* scaleMenu = menu->addMenu(tr("Render Scale"));
     scaleMenu->setObjectName(QStringLiteral("renderScaleMenu"));

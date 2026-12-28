@@ -891,6 +891,47 @@ USDCC_TEST(viewport_gate_overrides) {
           "applied over the defaults");
 }
 
+// Whether the scene around the gate is rendered (docs/done/VIEWPORT_CAMERA.md §4): not by
+// default, as Settings says, or as a viewport's Resolution menu does.
+USDCC_TEST(viewport_render_outside_gate) {
+    TestSettings testSettings;
+    usdcc::usd::defineViewportDisplaySettings();
+    Settings& settings = Settings::instance();
+    settings.resetCategory("Viewport");
+    CHECK(!usdcc::usd::defaultViewportDisplay().renderOutsideGate, "off by default");
+    CHECK(usdcc::usd::isViewportDisplayKey(usdcc::usd::kViewportRenderOutsideGateKey), "a viewport follows the setting");
+
+    ViewportDisplayOverrides overrides;
+    overrides.renderOutsideGate = true;
+    CHECK(overrides.toJson().value("renderOutsideGate").toBool() && ViewportDisplayOverrides::fromJson(overrides.toJson()) == overrides,
+          "a session has it");
+
+    usdcc::usd::StageManager stages;
+    auto panel = std::make_unique<ViewportViewPanel>(&stages, nullptr, std::make_shared<usdcc::tools::ToolSet>(), nullptr);
+    usdcc::usd::HydraViewportWindow* window = panel->hydraWindow();
+    struct Opener : ViewportViewPanel {
+        static void populate(ViewportViewPanel* p, QMenu* m) { (p->*(&Opener::populateOptionsMenu))(m); }
+    };
+    {
+        QMenu menu;
+        Opener::populate(panel.get(), &menu);
+        QMenu* resolution = menu.findChild<QMenu*>("resolutionMenu");
+        QAction* outside = resolution ? menuAction(*resolution, "renderOutsideGate") : nullptr;
+        CHECK(outside && !outside->isEnabled() && !outside->isChecked(), "Fill Viewport: there is no outside");
+    }
+    settings.setValue(usdcc::usd::kViewportResolutionKey, std::string("1080x1080"));
+    settings.setValue(usdcc::usd::kViewportRenderOutsideGateKey, true);
+    CHECK(window->displayOptions().renderOutsideGate, "the setting reaches the viewport");
+    QMenu menu;
+    Opener::populate(panel.get(), &menu);
+    QMenu* resolution = menu.findChild<QMenu*>("resolutionMenu");
+    QAction* outside = resolution ? menuAction(*resolution, "renderOutsideGate") : nullptr;
+    CHECK(outside && outside->isEnabled() && outside->isChecked(), "with a gate, as the setting is");
+    if (outside) outside->trigger();
+    CHECK(panel->displayOverrides().renderOutsideGate == false && !window->displayOptions().renderOutsideGate, "off here");
+    settings.resetCategory("Viewport");
+}
+
 // Held down in a viewport, Shortcuts/viewport.showAllGizmos shows every light and camera gizmo
 // in every viewport (docs/done/VIEWPORT_LIGHTS.md §5): from its press to its release, not its
 // repeats, and not past the viewport holding it losing the keyboard or closing.

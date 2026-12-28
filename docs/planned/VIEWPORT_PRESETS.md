@@ -77,7 +77,7 @@ What the save dialog has a check box for:
 | **Layers** | `layers`, with their settings once they have them (§2) | Yes |
 | **Picture** | Of `display`: shading, complexity, purposes, materials, culling, lights, dome light textures, ambient occlusion, FXAA, view transform | Yes |
 | **Guides and HUD** | Of `display`: grid, background, selection, highlight, gizmos, colliders, HUD; and `hiddenOverlays` | Yes |
-| **Framing** | Of `display`: resolution, gate mask, safe frames, camera navigation | Yes |
+| **Framing** | Of `display`: resolution, gate mask, whether the scene around the gate is rendered, safe frames, camera navigation | Yes |
 | **Primvars** | `colorBy`, `visualize` | If something is shown |
 | **Camera** | `camera`, as a workspace's (WORKSPACES.md §3.5.1): view, projection and field of view, without a position or a prim path | No |
 | **Render pass** | `renderPass`, a prim path | No |

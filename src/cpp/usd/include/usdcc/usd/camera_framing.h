@@ -115,6 +115,17 @@ struct ViewRect {
 // The gate in a window `width` by `height`: the resolution's shape, as large as fits, centred;
 // the whole window without one.
 ViewRect gateRect(double width, double height, const std::optional<Resolution>& resolution);
+// A rectangle of whole pixels in a framebuffer, from its top left.
+struct PixelRect {
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+    bool operator==(const PixelRect&) const = default;
+};
+// `gate`, in a window `width` by `height`, as the pixels of its framebuffer, `pixelWidth` by
+// `pixelHeight`: each edge at the nearest one, at least a pixel each way.
+PixelRect gatePixels(const ViewRect& gate, double width, double height, int pixelWidth, int pixelHeight);
 // `rect` shrunk to `percent` of its width and height about its centre: a safe frame.
 ViewRect safeRect(const ViewRect& rect, double percent);
 // The largest rect of `aspect` (width over height) in `rect`, centred: an aspect guide.
@@ -134,5 +145,8 @@ constexpr bool isRenderScale(int percent) {
 // `frustum`, which sees the gate, widened to see the whole window around it (overscan), so
 // the gate shows exactly what it frames and the window more beside it.
 PXR_NS::GfFrustum overscanFrustum(const PXR_NS::GfFrustum& frustum, const ViewRect& gate, double width, double height);
+// The other way: `frustum`, which sees a framebuffer `width` by `height`, narrowed to what `part`
+// of it shows. A picture drawn with it, `part` large, is the same as that part of the whole.
+PXR_NS::GfFrustum croppedFrustum(const PXR_NS::GfFrustum& frustum, const PixelRect& part, int width, int height);
 
 }  // namespace usdcc::usd

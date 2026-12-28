@@ -86,8 +86,8 @@ public:
     DepthCopy(const DepthCopy&) = delete;
     DepthCopy& operator=(const DepthCopy&) = delete;
 
-    // Leaves another framebuffer bound.
-    void take(unsigned int framebuffer, const QSize& size) {
+    // Takes `size` of it from `origin` on. Leaves another framebuffer bound.
+    void take(unsigned int framebuffer, const QPoint& origin, const QSize& size) {
         auto* gl = QOpenGLContext::currentContext()->extraFunctions();
         if (size != m_size) {
             release();
@@ -111,8 +111,8 @@ public:
         gl->glDisable(GL_SCISSOR_TEST);
         gl->glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
         gl->glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_framebuffer);
-        gl->glBlitFramebuffer(0, 0, size.width(), size.height(), 0, 0, size.width(), size.height(), GL_DEPTH_BUFFER_BIT,
-                              GL_NEAREST);
+        gl->glBlitFramebuffer(origin.x(), origin.y(), origin.x() + size.width(), origin.y() + size.height(), 0, 0,
+                              size.width(), size.height(), GL_DEPTH_BUFFER_BIT, GL_NEAREST);
     }
     unsigned int texture() const { return m_texture; }
     void release() {
@@ -359,15 +359,15 @@ void ViewportLayers::blend(Engine& engine, const ViewportLayer& layer, const Fra
     QOpenGLShaderProgram& program = depthTested ? m_blender->depthTested : m_blender->over;
     if (depthTested) {
         // The target's again for each layer: the last one may have left its own there.
-        m_blender->layerDepth.take(engine.framebuffer->handle(), engine.framebuffer->size());
-        m_blender->targetDepth.take(frame.target, frame.targetSize);
+        m_blender->layerDepth.take(engine.framebuffer->handle(), QPoint(), engine.framebuffer->size());
+        m_blender->targetDepth.take(frame.target, frame.targetOrigin, frame.targetSize);
         gl->glActiveTexture(GL_TEXTURE1);
         gl->glBindTexture(GL_TEXTURE_2D, m_blender->layerDepth.texture());
         gl->glActiveTexture(GL_TEXTURE2);
         gl->glBindTexture(GL_TEXTURE_2D, m_blender->targetDepth.texture());
     }
     gl->glBindFramebuffer(GL_FRAMEBUFFER, frame.target);
-    gl->glViewport(0, 0, frame.targetSize.width(), frame.targetSize.height());
+    gl->glViewport(frame.targetOrigin.x(), frame.targetOrigin.y(), frame.targetSize.width(), frame.targetSize.height());
     GLint depthFunction = GL_LESS;
     gl->glGetIntegerv(GL_DEPTH_FUNC, &depthFunction);
     if (depthTested) {
@@ -517,7 +517,8 @@ std::vector<ViewportLayers::Failure> ViewportLayers::draw(const std::vector<View
     }
     if (QOpenGLContext* context = QOpenGLContext::currentContext()) {
         context->functions()->glBindFramebuffer(GL_FRAMEBUFFER, frame.target);
-        context->functions()->glViewport(0, 0, frame.targetSize.width(), frame.targetSize.height());
+        context->functions()->glViewport(frame.targetOrigin.x(), frame.targetOrigin.y(), frame.targetSize.width(),
+                                         frame.targetSize.height());
     }
     return failures;
 }

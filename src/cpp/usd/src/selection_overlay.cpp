@@ -150,11 +150,12 @@ uniform int wireframe;
 uniform float width;
 uniform float hiddenOpacity;
 uniform vec4 color;
+uniform ivec2 origin;  // of the picture in the target
 layout(location = 0) out vec4 fragColor;
 
 void main() {
     ivec2 size = textureSize(rows, 0);
-    ivec2 p = ivec2(gl_FragCoord.xy);
+    ivec2 p = ivec2(gl_FragCoord.xy) - origin;
     float none = float(radius + 1);
     float strong2 = 1e9;
     float weak2 = 1e9;
@@ -446,7 +447,10 @@ void SelectionOverlay::composite(const Frame& frame) {
     // The viewport's depth, as a texture: Hydra's composite left it in the target.
     f->glBindFramebuffer(GL_READ_FRAMEBUFFER, frame.targetFramebuffer);
     f->glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_sceneDepthFbo);
-    f->glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    const int x = frame.origin.x();
+    const int y = frame.origin.y();
+    f->glDisable(GL_SCISSOR_TEST);
+    f->glBlitFramebuffer(x, y, x + w, y + h, 0, 0, w, h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
 
     const bool wireframe = frame.style == SelectionStyle::Wireframe;
     const float width = static_cast<float>(std::max(1.0, frame.width));
@@ -457,7 +461,6 @@ void SelectionOverlay::composite(const Frame& frame) {
     f->glDepthMask(GL_FALSE);
     f->glDisable(GL_BLEND);
     f->glDisable(GL_CULL_FACE);
-    f->glDisable(GL_SCISSOR_TEST);
     f->glViewport(0, 0, w, h);
     m_vao->bind();
 
@@ -482,6 +485,7 @@ void SelectionOverlay::composite(const Frame& frame) {
 
     // Pass 2, blended onto the viewport's frame.
     f->glBindFramebuffer(GL_FRAMEBUFFER, frame.targetFramebuffer);
+    f->glViewport(x, y, w, h);
     f->glEnable(GL_BLEND);
     f->glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     m_compositeProgram->bind();
@@ -496,6 +500,7 @@ void SelectionOverlay::composite(const Frame& frame) {
     m_compositeProgram->setUniformValue("width", width);
     m_compositeProgram->setUniformValue("hiddenOpacity", kHiddenOpacity);
     m_compositeProgram->setUniformValue("color", frame.color);
+    f->glUniform2i(m_compositeProgram->uniformLocation("origin"), x, y);
     f->glDrawArrays(GL_TRIANGLES, 0, 3);
 
     // Back to what the drawing after this (the gizmo) expects.
