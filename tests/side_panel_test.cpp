@@ -11,15 +11,19 @@
 
 #include <AutoHideDockContainer.h>
 #include <AutoHideTab.h>
+#include <DockAreaTitleBar.h>
 #include <DockAreaWidget.h>
 #include <DockManager.h>
 #include <DockWidget.h>
 #include <DockWidgetTab.h>
+#include <FloatingDragPreview.h>
 #include <ResizeHandle.h>
 
 #include <QApplication>
 #include <QContextMenuEvent>
+#include <QCursor>
 #include <QElapsedTimer>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
 #include <QMouseEvent>
@@ -252,6 +256,127 @@ USDCC_TEST(side_panel_slid_out_resize_follows_the_mouse) {
     CHECK(bottom == QSize(0, 30), "a bottom panel dragged 30 up is 30 taller: %d x %d", bottom.width(), bottom.height());
     const QSize right = drag(panels.scripts, QPointF(-10, 0));
     CHECK(right == QSize(30, 0), "a right panel dragged 30 left is 30 wider: %d x %d", right.width(), right.height());
+}
+
+// Dragging a slid-out panel by its title. In the app the panel is a native window, which gets no
+// more of the mouse once it is hidden, not even the release that ends the drag: it has to stay
+// shown until then. Here it isn't native and would get the release anyway, so it is the panel
+// staying shown that is checked, and what each end of the drag leaves behind.
+USDCC_TEST(side_panel_slid_out_drag_by_the_title) {
+    TestSettings settings;
+    MainWindow window;
+    Panels panels(window);
+    window.restoreLayout();
+    window.show();
+    settle(window);
+    SidePanel* panel = panels.scripts;
+
+    const auto previews = [] {
+        int count = 0;
+        for (const QWidget* widget : QApplication::topLevelWidgets()) {
+            if (qobject_cast<const ads::CFloatingDragPreview*>(widget) && widget->isVisible()) ++count;
+        }
+        return count;
+    };
+    QPoint pressedAt;
+    const auto send = [&](QEvent::Type type, QPoint onScreen) {
+        QCursor::setPos(onScreen);
+        ads::CDockAreaTitleBar* bar = panel->dockAreaWidget()->titleBar();
+        const bool move = type == QEvent::MouseMove;
+        const bool release = type == QEvent::MouseButtonRelease;
+        QMouseEvent event(type, bar->mapFromGlobal(onScreen), onScreen, move ? Qt::NoButton : Qt::LeftButton,
+                          release ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(bar, &event);
+    };
+    // Slides the panel out, and drags it to `to`, on the screen, with the button still down.
+    const auto dragTo = [&](QPoint to) {
+        panel->reveal();
+        settle(window);
+        QPointer<ads::CAutoHideDockContainer> container = panel->autoHideDockContainer();
+        CHECK(container && container->isVisible(), "the panel is slid out");
+        if (!container) return container;
+        const ads::CDockAreaTitleBar* bar = panel->dockAreaWidget()->titleBar();
+        pressedAt = bar->mapToGlobal(bar->rect().center());
+        send(QEvent::MouseButtonPress, pressedAt);
+        send(QEvent::MouseMove, pressedAt + (to - pressedAt) / 2);
+        QApplication::processEvents();
+        CHECK(previews() == 1, "dragging shows a preview: %d", previews());
+        CHECK(container && container->isVisible(), "the panel is shown while it is dragged, for the release to reach it");
+        CHECK(container && !container->geometry().intersects(container->parentWidget()->rect()), "out of sight");
+        send(QEvent::MouseMove, to);
+        QApplication::processEvents();
+        return container;
+    };
+    const QPoint center = window.dockManager()->mapToGlobal(window.dockManager()->rect().center());
+
+    // Escape.
+    QPointer<ads::CAutoHideDockContainer> container = dragTo(center);
+    QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QApplication::sendEvent(&window, &escape);
+    send(QEvent::MouseMove, center + QPoint(40, 40));
+    send(QEvent::MouseButtonRelease, center + QPoint(40, 40));
+    settle(window);
+    CHECK(previews() == 0, "Escape closes the preview");
+    CHECK(panel->isCollapsed() && container && !container->isVisible(), "and the panel is a tab at the edge again");
+
+    // Collapsed under the drag, as another panel sliding out does.
+    container = dragTo(center);
+    if (container) container->collapseView(true);
+    settle(window);
+    CHECK(previews() == 0, "collapsing it closes the preview");
+    CHECK(panel->isCollapsed(), "and leaves it at the edge");
+
+    // Sliding out again puts it back in sight.
+    panel->reveal();
+    settle(window);
+    container = panel->autoHideDockContainer();
+    CHECK(container && container->parentWidget()->rect().contains(container->geometry()), "it slides out where it was");
+
+    // A click, or a move too short for a drag, leaves it slid out.
+    pressedAt = panel->dockAreaWidget()->titleBar()->mapToGlobal(panel->dockAreaWidget()->titleBar()->rect().center());
+    send(QEvent::MouseButtonPress, pressedAt);
+    send(QEvent::MouseMove, pressedAt + QPoint(2, 0));
+    send(QEvent::MouseButtonRelease, pressedAt + QPoint(2, 0));
+    settle(window);
+    CHECK(previews() == 0 && container && container->isVisible(), "a click drags nothing");
+
+    // Dropped outside the window: it floats.
+    dragTo(window.mapToGlobal(QPoint(window.width() + 60, 100)));
+    send(QEvent::MouseButtonRelease, window.mapToGlobal(QPoint(window.width() + 60, 100)));
+    settle(window);
+    CHECK(previews() == 0, "the drop closes the preview");
+    CHECK(panel->isFloating() && !panel->isAutoHide(), "dropped outside the window, the panel floats");
+}
+
+// Dropped on a panel, a slid-out one docks there: ADS's own drop, with its drop areas.
+USDCC_TEST(side_panel_slid_out_drag_docks) {
+    TestSettings settings;
+    MainWindow window;
+    Panels panels(window);
+    window.restoreLayout();
+    window.show();
+    settle(window);
+    SidePanel* panel = panels.scripts;
+    panel->reveal();
+    settle(window);
+    ads::CDockAreaTitleBar* bar = panel->dockAreaWidget()->titleBar();
+    const auto send = [bar](QEvent::Type type, QPoint onScreen, Qt::MouseButton button, Qt::MouseButtons buttons) {
+        QCursor::setPos(onScreen);
+        QMouseEvent event(type, bar->mapFromGlobal(onScreen), onScreen, button, buttons, Qt::NoModifier);
+        QApplication::sendEvent(bar, &event);
+        QApplication::processEvents();
+    };
+    // The middle of the drop areas' cross, which is in the middle of the panel under the mouse.
+    const QPoint middle = panels.left->mapToGlobal(panels.left->rect().center());
+    const ads::CDockAreaWidget* area = panels.left->dockAreaWidget();
+    const QPoint onto = area->mapToGlobal(area->rect().center());
+    send(QEvent::MouseButtonPress, bar->mapToGlobal(bar->rect().center()), Qt::LeftButton, Qt::LeftButton);
+    send(QEvent::MouseMove, middle, Qt::NoButton, Qt::LeftButton);
+    send(QEvent::MouseMove, onto, Qt::NoButton, Qt::LeftButton);
+    send(QEvent::MouseButtonRelease, onto, Qt::LeftButton, Qt::NoButton);
+    settle(window);
+    CHECK(!panel->isAutoHide() && !panel->isFloating(), "the panel is docked");
+    CHECK(panel->dockAreaWidget() == panels.left->dockAreaWidget(), "as a tab of the one it was dropped on");
 }
 
 // A menu's parent is the top-level window, never a widget in the panel: in the app a slid-out

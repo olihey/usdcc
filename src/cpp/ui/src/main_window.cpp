@@ -1,5 +1,7 @@
 #include "usdcc/ui/main_window.h"
 
+#include "slid_out_drag.h"
+
 #include <DockAreaWidget.h>
 #include <AutoHideDockContainer.h>
 #include <DockManager.h>
@@ -184,6 +186,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
                 for (ads::CResizeHandle* handle : container->findChildren<ads::CResizeHandle*>()) {
                     handle->installEventFilter(this);
                 }
+                new SlidOutDrag(container);
                 // Qt's offscreen platform (the tests') crashes taking native children down.
                 if (QGuiApplication::platformName() == QLatin1String("offscreen")) return;
                 container->setAttribute(Qt::WA_DontCreateNativeAncestors);
