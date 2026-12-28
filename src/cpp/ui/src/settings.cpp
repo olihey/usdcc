@@ -32,6 +32,15 @@ QString userConfigFolder() { return userFolder(QStandardPaths::AppConfigLocation
 
 QString userDataFolder() { return userFolder(QStandardPaths::AppLocalDataLocation); }
 
+QString userDataFolder(const QString& applicationName) {
+    // AppLocalDataLocation without the application's name, as usdcc sets no organization.
+    QString folder = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QLatin1Char('/') + applicationName;
+#ifdef _WIN32
+    folder += QStringLiteral("_config");
+#endif
+    return folder;
+}
+
 QString userCacheFolder() {
 #ifdef _WIN32
     return userDataFolder() + QStringLiteral("/cache");

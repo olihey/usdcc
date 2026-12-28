@@ -6,6 +6,7 @@
 #include "usdcc/app/startup.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/core/utf8_path.h"
 #include "usdcc/scripting/in_use_marker.h"
@@ -19,7 +20,9 @@
 #include <pxr/base/plug/registry.h>
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QFile>
+#include <QProcess>
 #include <QStandardPaths>
 #include <QString>
 
@@ -316,6 +319,74 @@ USDCC_TEST(pack_store_removes_older_versions) {
     store.prepare();
     CHECK(!std::filesystem::exists(inUse.parent_path()), "it goes once that version has quit");
 }
+
+// usdcc_node's store is the app's, in the app's data folder; tidying it is the app's too.
+USDCC_TEST(pack_store_of_a_node_is_the_apps) {
+    Store sandbox("node");
+    const QString own = QCoreApplication::applicationName();
+    QCoreApplication::setApplicationName(QStringLiteral("usdcc"));
+    const PackStore::Options app = PackStore::defaultOptions();
+    QCoreApplication::setApplicationName(QStringLiteral("usdcc-node"));
+    const PackStore::Options node = PackStore::nodeOptions(QStringLiteral("usdcc"));
+    CHECK(node.root == app.root, "the app's store: %s", node.root.string().c_str());
+    CHECK(node.root != PackStore::defaultOptions().root, "not one in the node's own profile");
+    CHECK(node.version == app.version && node.platform == app.platform && node.libraries == app.libraries, "for the same usdcc");
+    CHECK(app.tidies && !node.tidies, "only the app tidies it");
+    QCoreApplication::setApplicationName(own);
+
+    const std::filesystem::path older = sandbox.pack("a", "26.12.1");
+    const std::filesystem::path going = sandbox.pack("going");
+    const std::filesystem::path kept = sandbox.pack("kept");
+    PackStore::Options options = sandbox.options();
+    options.tidies = false;
+    PackStore store(options);
+    store.markRemoved("going", true);
+    const PluginManager::Options plugins = usdcc::app::pluginOptions({}, true, store);
+    CHECK(std::filesystem::exists(older) && std::filesystem::exists(going), "nothing is deleted");
+    CHECK(store.isInUseHere("kept") && !store.isInUseHere("going"), "a pack marked removed isn't loaded all the same");
+    CHECK(plugins.packsRemoved.count("going") == 1, "which the plugin manager is told");
+    CHECK(plugins.packsFolder == store.folder(), "the plugin manager looks in the store's folder");
+    CHECK(std::count(plugins.folders.begin(), plugins.folders.end(), store.folder()) == 1, "once");
+    CHECK(std::count(plugins.folders.begin(), plugins.folders.end(), PackStore(PackStore::defaultOptions()).folder()) == 0,
+          "and not in the profile's");
+}
+
+#ifdef USDCC_NODE_EXE
+// The program itself, with a pack in the app's test profile and none in the node's. The pack is
+// for another usdcc: the warning says that it was found, and nothing of it is loaded.
+USDCC_TEST(pack_of_the_app_is_found_by_the_node) {
+    if (PackStore::platformName().empty()) return;
+    Store sandbox("node_process");
+    const QString profile = QStringLiteral("nodepacks-%1").arg(QCoreApplication::applicationPid());
+    const QString appFolder = usdcc::ui::userDataFolder(QStringLiteral("usdcc-test-") + profile);
+    const QString nodeFolder = usdcc::ui::userDataFolder(QStringLiteral("usdcc-node-test-") + profile);
+    PackStore::Options options = PackStore::defaultOptions();
+    options.root = usdcc::core::toPath(appFolder + QStringLiteral("/packs"));
+    const std::filesystem::path pack = PackStore(options).folder() / "elsewhere";
+    sandbox.write(pack / "usdcc-plugin.json", R"({"id": "org.usdcc.pack.elsewhere", "name": "Elsewhere", "version": "1.0", "api": 1})");
+    PackRecord record;
+    record.name = "elsewhere";
+    record.usdcc = "1.2.3";
+    record.platform = options.platform;
+    PackStore::writeRecord(pack, record);
+
+    QProcess node;
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("USDCC_TEST_PROFILE"), profile);
+    environment.insert(QStringLiteral("USDCC_LOG"), QStringLiteral("warning"));
+    node.setProcessEnvironment(environment);
+    node.setProcessChannelMode(QProcess::MergedChannels);
+    node.start(QStringLiteral(USDCC_NODE_EXE), {QStringLiteral("renderers"), QStringLiteral("--no-gpu")});
+    CHECK(node.waitForFinished(120000) && node.exitCode() == 0, "usdcc_node lists its renderers");
+    const std::string output = node.readAll().toStdString();
+    CHECK(contains(output, "It was made for usdcc 1.2.3"), "and found the app's pack: %s", output.c_str());
+    CHECK(std::filesystem::exists(pack), "which it leaves alone");
+    QDir(appFolder).removeRecursively();
+    QDir(nodeFolder).removeRecursively();
+    QDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/usdcc-node-test-") + profile)
+        .removeRecursively();
+}
+#endif
 
 USDCC_TEST(pack_is_found_as_a_plugin) {
     Store sandbox("plugin");
