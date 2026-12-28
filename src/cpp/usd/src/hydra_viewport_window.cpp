@@ -726,9 +726,9 @@ bool HydraViewportWindow::layersShown() const {
            std::any_of(m_layers.begin(), m_layers.end(), [](const ViewportLayer& layer) { return layer.enabled; });
 }
 
-void HydraViewportWindow::prepareLayers(const usdcc::tools::ToolContext& ctx, const PXR_NS::GlfSimpleLightVector& lights,
-                                        const PXR_NS::GlfSimpleMaterial& material, const PXR_NS::GfVec4f& ambient,
-                                        const QSize& renderSize, const QSize& size) {
+std::vector<MirrorLinesLayer> HydraViewportWindow::prepareLayers(
+    const usdcc::tools::ToolContext& ctx, const PXR_NS::GlfSimpleLightVector& lights,
+    const PXR_NS::GlfSimpleMaterial& material, const PXR_NS::GfVec4f& ambient, const QSize& renderSize, const QSize& size) {
     ViewportLayers::Frame& frame = m_caches->layers.emplace();
     frame.stage = m_stage;
     frame.stageSerial = stageSerial();
@@ -746,6 +746,7 @@ void HydraViewportWindow::prepareLayers(const usdcc::tools::ToolContext& ctx, co
     frame.target = m_framebuffer->handle();
     frame.targetSize = size;
     frame.mirrorLinesTaken = m_engine->takesMirrorLines();
+    return m_layerRenderers->drawMirrorLines(m_layers, frame);
 }
 
 void HydraViewportWindow::drawLayers() {
@@ -2568,8 +2569,7 @@ void HydraViewportWindow::renderNow() {
         if (params.highlight) wanted.highlighted = m_caches->engineCover;
         wanted.background = m_display.background;
         // Before the picture they are taken out of (docs/in-progress/VIEWPORT_LAYERS.md §3.1).
-        prepareLayers(toolCtx, lights, material, sceneAmbient, QSize(hw, hh), QSize(w, h));
-        wanted.mirrorLines = m_layerRenderers->drawMirrorLines(m_layers, *m_caches->layers);
+        wanted.mirrorLines = prepareLayers(toolCtx, lights, material, sceneAmbient, QSize(hw, hh), QSize(w, h));
         hydraTarget->bind();
     }
     m_engine->setMirrorLines(wanted.mirrorLines);
