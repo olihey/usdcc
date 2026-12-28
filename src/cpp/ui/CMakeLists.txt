@@ -72,6 +72,8 @@ add_library(usdcc_ui SHARED
     src/settings.cpp
     src/settings_dialog.cpp
     src/side_panel.cpp
+    src/slid_out_drag.cpp
+    src/slid_out_drag.h
     src/deferred_refresh.cpp
     src/dock_panel.cpp
     src/text_completer.cpp
