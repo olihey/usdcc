@@ -5,8 +5,8 @@ diff --git a/build_scripts/build_usd.py b/build_scripts/build_usd.py
  
  def InstallDraco(context, force, buildArgs):
      with CurrentWorkingDirectory(DownloadURL(DRACO_URL, context, force)):
-+        # A static library: NVIDIA's ovrtx needs a draco.dll of its own, and Windows
-+        # gives it one of that name that is already loaded.
++        # A static library: NVIDIA's ovrtx has a draco.dll of its own, and Windows gives
++        # it usdcc's if that is loaded (usdcc's docs/done/RTX_RENDER.md).
          cmakeOptions = [
 -            '-DBUILD_SHARED_LIBS=ON',
 +            '-DBUILD_SHARED_LIBS=OFF',

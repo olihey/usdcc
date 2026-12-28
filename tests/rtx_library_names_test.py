@@ -16,7 +16,10 @@ import sys
 import unittest
 from pathlib import Path
 
-ENGINE = Path(__file__).resolve().parent.parent / "src/plugins/rtx_render_native/src/rtx_engine.cpp"
+REPO = Path(__file__).resolve().parent.parent
+ENGINE = REPO / "src/plugins/rtx_render_native/src/rtx_engine.cpp"
+sys.path[:0] = [str(REPO / "tools"), str(REPO / "tools/ci")]
+import usd_asset  # noqa: E402
 
 # ovrtx's own OpenUSD asks for these, and has a manifest inside, which keeps the plugin's
 # OwnLibraries (rtx_engine.cpp) from having a say: usdcc may not have one of the name at all.
@@ -52,6 +55,11 @@ class LibraryNames(unittest.TestCase):
         self.assertFalse(usdcc_libraries() & ONLY_OVRTX,
                          "RTX Render can't start beside these. deps/patches/windows links draco into what uses it: "
                          "is this OpenUSD older than that?")
+
+    def test_the_published_openusd_has_the_patch(self):
+        """deps-usd.yml's Windows job applies the patches that usd_asset.py lists."""
+        listed = usd_asset.describe(REPO / "deps/usd.json")["patches"].split(";")
+        self.assertIn("build_usd-draco-static.patch", [Path(patch).name for patch in listed])
 
     def test_every_name_in_both_is_known(self):
         if not arguments.ovrtx or not arguments.ovstage:
