@@ -162,6 +162,68 @@ class PackFolderTests(unittest.TestCase):
             self.assertEqual(manifest["renderer_hints"], ["plugin/usd/hdThing/resources/rendererHints.json"])
             self.assertTrue((target / names[-1]).is_file())
 
+    def with_python(self, root, manifest, extra=()):
+        names = self.deployed(root, "bin")
+        plugin = "plugin/usdcc/thing_panel/"
+        for name in ["python/thing_panel/__init__.py", "python/thing_panel/panel.py", *extra]:
+            write(Path(root) / plugin / name)
+            names.append(plugin + name)
+        write(Path(root) / plugin / "usdcc-plugin.json", json.dumps(manifest))
+        return [*names, plugin + "usdcc-plugin.json"]
+
+    def test_a_plugin_of_usdccs_becomes_the_packs_python_part(self):
+        python = {"module": "thing_panel", "requires": ["numpy>=1.26"]}
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "from"
+            names = self.with_python(source, {"id": "org.thing.panel", "name": "Thing", "version": "1", "api": 1, "python": python})
+            target = quiet(deploy._pack_folder, "cycles", source, names, Path(temporary) / "to/cycles", "5.3", True)
+            manifest = json.loads((target / "usdcc-plugin.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["python"], python)
+            # Still one plugin, the pack, with the renderer.
+            self.assertEqual((manifest["id"], manifest["usd"]), ("org.usdcc.pack.cycles", ["plugin/usd"]))
+            self.assertNotIn("usd_deferred", manifest)
+            for name in ("__init__.py", "panel.py"):
+                self.assertTrue((target / "python/thing_panel" / name).is_file(), name)
+            self.assertFalse((target / "plugin/usdcc").exists())
+
+    def test_a_deploy_lays_out_a_plugin_of_usdccs_for_the_pack(self):
+        # The step before, which takes nothing outside the folders a deploy has.
+        with tempfile.TemporaryDirectory() as temporary:
+            source, staging = Path(temporary) / "from", Path(temporary) / "staging"
+            names = [name for name in self.with_python(source, {"python": {"module": "thing_panel"}}) if name.startswith("plugin/")]
+            quiet(deploy._deploy_usd_pack, "cycles", {"files": names}, source, staging, [])
+            record = json.loads((staging / "usd-plugins/cycles.json").read_text(encoding="utf-8"))
+            self.assertEqual(record["files"], sorted(names))
+            target = quiet(deploy._pack_folder, "cycles", staging, record["files"], Path(temporary) / "to/cycles", "5.3", True)
+            self.assertTrue((target / "python/thing_panel/__init__.py").is_file())
+
+    def test_a_pack_without_one_has_no_python_part(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            names = self.deployed(Path(temporary) / "from", "bin")
+            target = quiet(deploy._pack_folder, "cycles", Path(temporary) / "from", names, Path(temporary) / "to/cycles", "5.3", True)
+            self.assertNotIn("python", json.loads((target / "usdcc-plugin.json").read_text(encoding="utf-8")))
+
+    def test_a_python_part_that_would_not_load_is_refused(self):
+        module = {"python": {"module": "thing_panel"}}
+        cases = {
+            "no module": ({"python": {}}, ()),
+            "another module": ({"python": {"module": "other"}}, ()),
+            "a C++ part": ({**module, "native": {"library": "thing"}}, ()),
+            "a USD part": ({**module, "usd": ["usd"]}, ()),
+            "a file with no place": (module, ("deps/numpy/__init__.py",)),
+        }
+        for case, (manifest, extra) in cases.items():
+            with self.subTest(case), tempfile.TemporaryDirectory() as temporary:
+                names = self.with_python(Path(temporary) / "from", manifest, extra)
+                with self.assertRaises(SystemExit):
+                    quiet(deploy._pack_folder, "cycles", Path(temporary) / "from", names, Path(temporary) / "to/cycles", "5.3", True)
+        with tempfile.TemporaryDirectory() as temporary:
+            names = self.with_python(Path(temporary) / "from", module)
+            second = "plugin/usdcc/other/usdcc-plugin.json"
+            write(Path(temporary) / "from" / second, json.dumps(module))
+            with self.assertRaises(SystemExit):
+                quiet(deploy._pack_folder, "cycles", Path(temporary) / "from", [*names, second], Path(temporary) / "to/cycles", "5.3", True)
+
     def test_a_pin_names_the_renderer_hints_its_pack_carries(self):
         import build_usd_plugin
         with tempfile.TemporaryDirectory() as temporary:

@@ -15,13 +15,19 @@
 #include "usdcc/ui/scale_controller.h"
 #include "usdcc/usd/asset_browser_view.h"
 #include "usdcc/usd/asset_picker.h"
+#include "usdcc/usd/private_stage.h"
 #include "usdcc/usd/thumbnail_service.h"
+
+#include <pxr/usd/usd/attribute.h>
+#include <pxr/usd/usd/prim.h>
+#include <pxr/usd/usd/stage.h>
 
 #include <QApplication>
 #include <QColor>
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QFileInfo>
 #include <QImage>
 #include <QTemporaryDir>
@@ -126,6 +132,36 @@ USDCC_TEST(thumbnails_on_a_server) {
     large.size = ThumbnailService::kMaxServerFile + 1;
     service.want(&service, {large}, 64);
     CHECK(waitUntil([&]() { return service.state(large) == State::None; }) && server.downloads("/tex/large.png") == 0, "unless it's large");
+}
+
+// A model there, with what it references: read for its thumbnail only when that's allowed.
+USDCC_TEST(thumbnails_models_on_a_server) {
+    assets::loadProtocolPlugins();
+    TestSettings settings;
+    defineThumbnailSettings();
+    Server server;
+    const auto write = [&](const QString& name, const QByteArray& text) {
+        const QString file = server.dir.filePath("files/tex/" + name);
+        QDir().mkpath(QFileInfo(file).absolutePath());
+        QFile out(file);
+        CHECK(out.open(QIODevice::WriteOnly) && out.write(text) == text.size(), "written: %s", qPrintable(name));
+    };
+    write("asset.usda", "#usda 1.0\n(\n    defaultPrim = \"A\"\n)\ndef \"A\" (\n    prepend payload = @./geo/cube.usda@\n)\n{\n}\n");
+    write("geo/cube.usda", "#usda 1.0\n(\n    defaultPrim = \"Cube\"\n)\ndef Cube \"Cube\"\n{\n    asset wood = @../wood.png@\n}\n");
+    const ThumbnailRequest asset = server.request("asset.usda");
+
+    usdcc::core::Settings::instance().setValue(kThumbnailsCreateKey, std::string("local"));
+    ThumbnailService service(server.dir.filePath("cache"));
+    service.want(&service, {asset}, 64);
+    CHECK(waitUntil([&]() { return service.state(asset) == State::None; }) && server.downloads("/tex/asset.usda") == 0, "local downloads none");
+
+    const PrivateStage own = openPrivateStage(asset.path.toStdString());
+    CHECK(own.stage && own.layers.size() == 2, "its payload is found on the server: %zu %s", own.layers.size(), own.error.c_str());
+    if (!own.stage) return;
+    PXR_NS::SdfAssetPath wood;
+    own.stage->GetPrimAtPath(PXR_NS::SdfPath("/A")).GetAttribute(PXR_NS::TfToken("wood")).Get(&wood);
+    CHECK(!wood.GetResolvedPath().empty(), "and its texture: %s", wood.GetAssetPath().c_str());
+    CHECK(!openPrivateStage(asset.path.toStdString(), {}, 100).stage, "what comes from there counts for the limit");
 }
 
 // The Open dialog's icons, on a server's folder.

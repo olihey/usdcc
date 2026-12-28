@@ -380,6 +380,34 @@ def _deploy_usd_pack(pack, manifest, usd_install, deploy_dir, sources, libraries
     sources.append(f"  source:     {record['repository']} at {record['commit']}")
 
 
+def _pack_python(pack, source_root, names):
+    """The Python part of a pack: a plugin of usdcc's that it carries in plugin/usdcc/<name>,
+    laid out as docs/done/PLUGINS.md section 1 says. Returns what the pack's own manifest gets
+    as "python", and where each file goes: an installed pack is one plugin, with its Python in
+    its own python folder. ({}, {}) for a pack without one."""
+    manifests = [name for name in names if re.fullmatch(r"plugin/usdcc/[^/]+/usdcc-plugin\.json", name)]
+    if not manifests:
+        return {}, {}
+    if len(manifests) > 1:
+        fail(f"The {pack} pack has several plugins of usdcc's, and an installed pack is one: {', '.join(manifests)}")
+    folder = manifests[0].rpartition("/")[0] + "/"
+    places = {name: name[len(folder):] for name in names if name.startswith(folder) and name != manifests[0]}
+    try:
+        manifest = json.loads((source_root / manifests[0]).read_text(encoding="utf-8"))
+        python = manifest["python"]
+        module = python["module"]
+    except (ValueError, KeyError, TypeError) as error:
+        fail(f"The {pack} pack's {manifests[0]} names no Python module: {error!r}")
+    # The pack's manifest has the USD part, and a C++ one is for the build of usdcc it was made with.
+    others = sorted({"usd", "usd_deferred", "native", "requires", "renderer_hints"} & set(manifest))
+    others += sorted(name for name, place in places.items() if not place.startswith("python/"))
+    if others:
+        fail(f"The {pack} pack's {manifests[0]} can only bring Python, and has {', '.join(others[:5])}")
+    if not {f"python/{module}/__init__.py", f"python/{module}.py"} & set(places.values()):
+        fail(f"The {pack} pack has no module {module} in {folder}python")
+    return python, {**places, manifests[0]: None}
+
+
 def _pack_folder(pack, source_root, names, target, version, windows):
     """Writes an optional pack as usdcc installs one it downloads (docs/in-progress/USD_PLUGINS.md
     section 10): `target`, a plugin folder laid out as an install, which
@@ -408,14 +436,18 @@ def _pack_folder(pack, source_root, names, target, version, windows):
                        and name.count("/") >= 2 and name.endswith("/plugInfo.json")})
     if not any(name.startswith("plugin/") for name in names):
         fail(f"The {pack} pack has nothing in plugin/, where a pack's plugins are.")
+    python, places = _pack_python(pack, source_root, names)
     for name in names:
         if name.split("/")[0] not in ("bin", "plugin", "licenses", USD_PACKS_DIR):
             fail(f"The {pack} pack has a file an installed pack has no place for: {name}")
-        (target / name).parent.mkdir(parents=True, exist_ok=True)
+        place = places.get(name, name)
+        if place is None:  # the manifest of its Python part, which goes into the pack's own
+            continue
+        (target / place).parent.mkdir(parents=True, exist_ok=True)
         if (source_root / name).is_symlink():
-            os.symlink(os.readlink(source_root / name), target / name)
+            os.symlink(os.readlink(source_root / name), target / place)
         else:
-            copy_file(source_root / name, (target / name).parent)
+            copy_file(source_root / name, (target / place).parent)
     # OpenUSD's own plugin/usd has this file; a folder of its own needs one too.
     plug_info = target / "plugin/usd/plugInfo.json"
     if usd_folders and not plug_info.exists():
@@ -426,6 +458,8 @@ def _pack_folder(pack, source_root, names, target, version, windows):
                 "description": shown.get("description", ""), "api": 1, "usd": usd_folders}
     if deferred:
         manifest["usd_deferred"] = deferred
+    if python:
+        manifest["python"] = python
     # How a delegate's settings are laid out (docs/done/RENDERER_HINTS.md section 3): a file of
     # this name in a pack is one usdcc reads.
     hints = sorted(name for name in names if name.startswith("plugin/") and name.endswith("/rendererHints.json"))

@@ -1433,9 +1433,9 @@ bool ViewportViewPanel::fitNow(const QString& what, bool quiet) {
     const std::vector<PXR_NS::SdfPath> selection =
         what == QLatin1String("stage") ? std::vector<PXR_NS::SdfPath>() : stageManager()->selectedPaths(stage);
     const PXR_NS::TfTokenVector purposes = viewportPurposes(displayOptions());
-    std::optional<PXR_NS::GfRange3d> bounds = sceneBounds(stage->usdStage(), selection, stage->timeCode(), purposes);
+    std::optional<PXR_NS::GfRange3d> bounds = measuredBounds(stage->usdStage(), selection, stage->timeCode(), purposes);
     // A selected light or camera where they are drawn: its shape, or round its symbol, which
-    // sceneBounds() has nothing for (a distant or dome light, or a camera, has no extent).
+    // measuredBounds() has nothing for (a distant or dome light, or a camera, has no extent).
     if (!selection.empty()) {
         const auto add = [&bounds](const std::optional<PXR_NS::GfRange3d>& more) {
             if (more) bounds = bounds ? PXR_NS::GfRange3d::GetUnion(*bounds, *more) : *more;
@@ -1445,7 +1445,7 @@ bool ViewportViewPanel::fitNow(const QString& what, bool quiet) {
         if (displayOptions().cameraGizmos != GizmoDisplay::Off) add(cameraBounds(stage->usdStage(), selection, stage->timeCode(), purposes));
     }
     // Quietly, a selection with no bounds fits the stage instead.
-    if (!bounds && quiet && !selection.empty()) bounds = sceneBounds(stage->usdStage(), {}, stage->timeCode(), purposes);
+    if (!bounds && quiet && !selection.empty()) bounds = measuredBounds(stage->usdStage(), {}, stage->timeCode(), purposes);
     if (!bounds) {
         if (quiet) return false;
         const usdcc::core::ToastRequest toast{.kind = usdcc::core::ToastKind::Warning, .title = "Nothing to fit to view"};
@@ -1736,6 +1736,7 @@ usdcc::ui::ViewPanel* ViewportViewPanel::duplicate(QWidget* parent) const {
     copy->setDisplayOverrides(m_displayOverrides);
     copy->setRendererOverrides(m_rendererOverrides);
     copy->m_viewport->setLayers(m_viewport->layers());
+    copy->m_viewport->setBaseShown(m_viewport->isBaseShown());
     copy->m_viewport->setHiddenOverlays(m_viewport->hiddenOverlays());
     copy->setRenderPass(renderPass());
     copy->setPrimvarColoring(primvarColoring());
@@ -2147,6 +2148,7 @@ static QJsonArray viewportLayersToJson(const std::vector<ViewportLayer>& layers)
         if (layer.opacity != 1.0) json.insert(QStringLiteral("opacity"), layer.opacity);
         if (!layer.name.empty()) json.insert(QStringLiteral("name"), QString::fromStdString(layer.name));
         if (layer.renderScale) json.insert(QStringLiteral("renderScale"), *layer.renderScale);
+        if (layer.waitForPicture) json.insert(QStringLiteral("waitForPicture"), true);
         if (layer.blend != LayerBlend::Over) json.insert(QStringLiteral("blend"), QString::fromLatin1(layerBlendName(layer.blend)));
         if (!layer.renderPass.IsEmpty()) json.insert(QStringLiteral("renderPass"), QString::fromStdString(layer.renderPass.GetString()));
         if (const QJsonObject settings = rendererValuesToJson(layer.settings); !settings.isEmpty()) {
@@ -2170,6 +2172,7 @@ static std::vector<ViewportLayer> viewportLayersFromJson(const QJsonArray& array
         layer.opacity = std::clamp(json.value(QStringLiteral("opacity")).toDouble(1.0), 0.0, 1.0);
         layer.name = json.value(QStringLiteral("name")).toString().toStdString();
         if (const int scale = json.value(QStringLiteral("renderScale")).toInt(); isRenderScale(scale)) layer.renderScale = scale;
+        layer.waitForPicture = json.value(QStringLiteral("waitForPicture")).toBool();
         layer.blend = layerBlendFromName(json.value(QStringLiteral("blend")).toString()).value_or(LayerBlend::Over);
         const std::string pass = json.value(QStringLiteral("renderPass")).toString().toStdString();
         if (PXR_NS::SdfPath::IsValidPathString(pass)) layer.renderPass = PXR_NS::SdfPath(pass);
@@ -2207,6 +2210,7 @@ QJsonObject ViewportViewPanel::saveSessionState() const {
     const PXR_NS::TfToken renderer = m_viewport->currentRendererPlugin();
     if (!renderer.IsEmpty()) state.insert(QStringLiteral("renderer"), QString::fromStdString(renderer.GetString()));
     if (!m_viewport->layers().empty()) state.insert(QStringLiteral("layers"), viewportLayersToJson(m_viewport->layers()));
+    if (!m_viewport->isBaseShown()) state.insert(QStringLiteral("baseShown"), false);
     if (!m_displayOverrides.isEmpty()) state.insert(QStringLiteral("display"), m_displayOverrides.toJson());
     // {"HdEmbreeRendererPlugin": {"ambientOcclusionSamples": 8}}: only what's overridden.
     QJsonObject renderers;
@@ -2245,6 +2249,7 @@ void ViewportViewPanel::restoreSessionState(const QJsonObject& state) {
     }
     setRendererOverrides(renderers);
     m_viewport->setLayers(viewportLayersFromJson(state.value(QStringLiteral("layers")).toArray()));
+    m_viewport->setBaseShown(state.value(QStringLiteral("baseShown")).toBool(true));
     std::set<std::string> hiddenOverlays;
     for (const QJsonValue& id : state.value(QStringLiteral("hiddenOverlays")).toArray()) hiddenOverlays.insert(id.toString().toStdString());
     m_viewport->setHiddenOverlays(std::move(hiddenOverlays));
@@ -2442,11 +2447,35 @@ void ViewportViewPanel::addLayerEntries(QMenu* menu) {
             connect(action, &QAction::triggered, this,
                     [this, id, percent]() { m_viewport->editLayer(id, [percent](ViewportLayer& l) { l.opacity = percent / 100.0; }); });
         }
+        QAction* wait = entry->addAction(tr("Wait for Its Picture"));
+        wait->setObjectName(QStringLiteral("layerWait"));
+        wait->setCheckable(true);
+        wait->setChecked(layer->waitForPicture);
+        connect(wait, &QAction::triggered, this,
+                [this, id](bool on) { m_viewport->editLayer(id, [on](ViewportLayer& l) { l.waitForPicture = on; }); });
+        entry->addSeparator();
+        QAction* settings = entry->addAction(tr("Renderer Settings..."), this, [this, id]() { showLayerSettingsDialog(id); });
+        settings->setObjectName(QStringLiteral("layerRendererSettings"));
         entry->addSeparator();
         QAction* remove = entry->addAction(tr("Remove"), this, [this, id]() { m_viewport->removeLayer(id); });
         remove->setObjectName(QStringLiteral("layerRemove"));
     }
-    if (!layers.empty()) menu->addSeparator();
+    // The viewport's own renderer, under them all.
+    if (!layers.empty()) {
+        QString title = tr("%1 (base)").arg(rendererName(m_viewport->currentRendererPlugin()));
+        if (!m_viewport->isBaseShown()) title += tr(" (off)");
+        QMenu* entry = menu->addMenu(title);
+        entry->setObjectName(QStringLiteral("viewportBase"));
+        QAction* show = entry->addAction(tr("Show"));
+        show->setObjectName(QStringLiteral("baseShow"));
+        show->setCheckable(true);
+        show->setChecked(m_viewport->isBaseShown());
+        connect(show, &QAction::triggered, this, [this](bool on) { m_viewport->setBaseShown(on); });
+        entry->addSeparator();
+        QAction* settings = entry->addAction(tr("Renderer Settings..."), this, [this]() { showRendererSettingsDialog(); });
+        settings->setObjectName(QStringLiteral("baseRendererSettings"));
+        menu->addSeparator();
+    }
     QMenu* add = menu->addMenu(tr("Add Layer"));
     add->setObjectName(QStringLiteral("addLayerMenu"));
     for (const PXR_NS::TfToken& renderer : m_viewport->rendererPlugins()) {

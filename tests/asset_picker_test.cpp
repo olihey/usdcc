@@ -680,6 +680,16 @@ USDCC_TEST(asset_picker_item_menu_commands) {
         dialog.populateEntryMenu(&folderMenu, folder);
         CHECK(folderMenu.actions().size() == 2 && !folderMenu.findChild<QAction*>(QStringLiteral("test.show")),
               "a folder: Add to Favourites and Copy Path, no commands");
+
+        // As icons, their thumbnails too.
+        dialog.entriesView()->setMode(AssetBrowserView::Mode::Icons);
+        QMenu tileMenu;
+        dialog.populateEntryMenu(&tileMenu, findEntry(dialog.entriesView(), "shot.usda"));
+        CHECK(tileMenu.actions().back()->text() == "Render Thumbnail" && tileMenu.actions().back()->isEnabled(), "Render Thumbnail for a file");
+        QMenu besideMenu;
+        dialog.populateEntryMenu(&besideMenu, QModelIndex());
+        CHECK(besideMenu.actions().size() == 1 && besideMenu.actions().front()->text() == "Render Missing Thumbnails", "for the folder, beside its files");
+        dialog.entriesView()->setMode(AssetBrowserView::Mode::Details);
     }
 
     actions.clear();

@@ -1695,6 +1695,11 @@ void AssetPickerDialog::placesMenu(const QPoint& at) {
 
 void AssetPickerDialog::populateEntryMenu(QMenu* menu, const QModelIndex& index) {
     const AssetEntry* entry = m_entries->model()->entry(index);
+    const bool icons = m_entries->mode() == AssetBrowserView::Mode::Icons;
+    if (!entry && icons) {
+        QAction* missing = menu->addAction(tr("Render Missing Thumbnails"), m_entries, &AssetBrowserView::makeMissingThumbnails);
+        missing->setEnabled(ThumbnailService::mayMake());
+    }
     if (!entry || (entry->kind != AssetEntry::Kind::Folder && entry->kind != AssetEntry::Kind::File)) return;
     const QString path = entry->path;
     if (entry->kind == AssetEntry::Kind::Folder) {
@@ -1713,6 +1718,12 @@ void AssetPickerDialog::populateEntryMenu(QMenu* menu, const QModelIndex& index)
     context.origin = entry->origin.toStdString();
     context.environment = assetsContext(m_options.context).environment();
     addAssetPathActions(menu, context, this);
+    std::vector<ThumbnailRequest> files = icons ? m_entries->thumbnailsToMake(index) : std::vector<ThumbnailRequest>();
+    if (files.empty()) return;
+    menu->addSeparator();
+    const QString text = files.size() == 1 ? tr("Render Thumbnail") : tr("Render %1 Thumbnails").arg(files.size());
+    QAction* render = menu->addAction(text, m_entries, [this, chosen = std::move(files)]() { m_entries->makeThumbnails(chosen); });
+    render->setEnabled(ThumbnailService::mayMake());
 }
 
 }  // namespace usdcc::usd

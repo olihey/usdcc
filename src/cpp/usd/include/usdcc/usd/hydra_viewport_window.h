@@ -133,6 +133,10 @@ struct ViewportLayer {
     LayerBlend blend = LayerBlend::Over;
     double opacity = 1.0;  // 0-1
     std::optional<int> renderScale;  // one of kRenderScales, of the viewport's size; none: the viewport's
+    // A frame in which something moved is shown once this renderer has drawn it too, or after
+    // ViewportLayers::kLongestWait. Without it, one that works in the background shows its last
+    // picture until it has the next, over a base that has moved on.
+    bool waitForPicture = false;
     bool operator==(const ViewportLayer&) const = default;
 };
 
@@ -245,6 +249,12 @@ public:
     bool setLayerRenderer(const std::string& id, const PXR_NS::TfToken& renderer);
     // Its name, or the renderer's: its id where it isn't installed.
     QString layerTitle(const ViewportLayer& layer) const;
+    // Whether the viewport's own renderer, under the layers, is drawn. Without its picture they lie
+    // over the background, and it doesn't work meanwhile. Always true without layers, so that
+    // taking the last one away never leaves an empty viewport. An AOV other than color is shown
+    // whatever this is.
+    bool isBaseShown() const { return m_baseShown; }
+    void setBaseShown(bool shown);
     // Settings > Renderers has other values: the layers' renderers take them.
     void layerSettingsChanged();
 
@@ -595,7 +605,8 @@ Q_SIGNALS:
     void rendererPluginsChanged();
     // setRendererPlugin() switched it.
     void rendererChanged();
-    // layers() is another list: setLayers(), or one was switched off.
+    // layers() is another list, by setLayers() or as one was switched off, or isBaseShown()
+    // changed.
     void layersChanged();
 
     // Any mouse button pressed in the viewport. Its panel takes this as
@@ -859,6 +870,9 @@ private:
     std::vector<ViewportLayer> m_layers;
     // Whether the next frame has any of them.
     bool layersShown() const;
+    bool m_baseShown = true;
+    // Whether the next frame has the engine's picture.
+    bool drawsBase() const;
     // Says how the frame's layers are drawn: onto `area` of m_framebuffer (from the bottom left),
     // which `projection` sees, rendered at `renderSize` with the frame's lights. Then drawLayers(),
     // after the engine has drawn, does it.

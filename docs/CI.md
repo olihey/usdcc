@@ -337,9 +337,11 @@ and check the picture it draws (§4.2 there).
 
 The linux job's steps on `ubuntu-24.04` x64, with `tools/build.py --sanitize` and the tests
 under AddressSanitizer and UndefinedBehaviorSanitizer ([STABILITY.md](in-progress/STABILITY.md) §2.1).
-For each push to `master` that changes more than `docs/`, by hand, and for a pull request
-that changes the sanitizer setup
-(the workflow, `UsdccSanitizers.cmake`, `tests/test_harness.cpp`). It reads the linux job's
+Every night on `master` (02:17 UTC), by hand, and for a pull request that changes the
+sanitizer setup (the workflow, `UsdccSanitizers.cmake`, `tests/test_harness.cpp`). Not for
+each push: a run takes about an hour, and with several merges a day half of them were
+cancelled by the next. After a risky merge, or before a release, start one by hand:
+`gh workflow run sanitize.yml`, with `--ref <branch>` for a branch. It reads the linux job's
 vcpkg cache and saves none. Not one of `master`'s required checks.
 
 ## 5. Phases

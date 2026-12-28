@@ -37,4 +37,14 @@ public:
     static usdcc::core::LogRecord toRecord(const PXR_NS::TfDiagnosticBase& diagnostic, usdcc::core::LogLevel level);
 };
 
+// While one exists, what this thread posts comes in at Debug level: for reading files nobody has
+// opened, such as those of a folder of thumbnails. A fatal error stays one.
+class QuietDiagnostics {
+public:
+    QuietDiagnostics();
+    ~QuietDiagnostics();
+    QuietDiagnostics(const QuietDiagnostics&) = delete;
+    QuietDiagnostics& operator=(const QuietDiagnostics&) = delete;
+};
+
 }  // namespace usdcc::usd

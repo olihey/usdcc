@@ -220,7 +220,7 @@ What isn't built yet of the pages in [in-progress](in-progress):
 | Page | What is missing |
 |---|---|
 | [ARNOLD_CI.md](in-progress/ARNOLD_CI.md) | The question to Autodesk (phase 4); the workflow copying its packs to the OpenUSD release (phase 5) |
-| [ASSET_BROWSER.md](in-progress/ASSET_BROWSER.md) | Thumbnails of USD files, the panel, libraries, materials, online sources (phases 3 to 9) |
+| [ASSET_BROWSER.md](in-progress/ASSET_BROWSER.md) | The panel, libraries, materials, online sources (phases 4 to 9) |
 | [ASSET_PICKER.md](in-progress/ASSET_PICKER.md) | Dragging, completion while typing, and the Python API (§9) |
 | [ASSET_SERVER.md](in-progress/ASSET_SERVER.md) | Metadata and search, events, tasks, virtual assets, other tools, a cloud's store (§15) |
 | [ASSET_SERVER_IMPLEMENTATION.md](in-progress/ASSET_SERVER_IMPLEMENTATION.md) | The same, as pull requests |

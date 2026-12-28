@@ -53,12 +53,16 @@ add_library(usdcc_usd SHARED
     src/layered_layout.cpp
     include/usdcc/usd/shade_graph.h
     src/shade_graph.cpp
+    include/usdcc/usd/private_stage.h
+    src/private_stage.cpp
     include/usdcc/usd/shading_preview.h
     src/shading_preview.cpp
     include/usdcc/usd/shade_connections.h
     include/usdcc/usd/stage_manager.h
     include/usdcc/usd/asset_servers.h
     include/usdcc/usd/asset_sources.h
+    include/usdcc/usd/thumbnail_scene.h
+    src/thumbnail_scene.cpp
     include/usdcc/usd/thumbnail_sources.h
     src/thumbnail_sources.cpp
     include/usdcc/usd/stage_names.h
@@ -222,6 +226,8 @@ add_library(usdcc_render SHARED
     src/render/render_network.cpp
     include/usdcc/usd/render/render_queue.h
     src/render/render_queue.cpp
+    include/usdcc/usd/render/thumbnail_renderer.h
+    src/render/thumbnail_renderer.cpp
 )
 target_link_libraries(usdcc_render PUBLIC usdcc_usd usdcc_peers Qt6::Core Qt6::Gui)
 target_compile_definitions(usdcc_render PRIVATE USDCC_RENDER_BUILD)

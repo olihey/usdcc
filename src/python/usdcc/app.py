@@ -503,6 +503,17 @@ class ViewportLayer:
     def render_scale(self, percent: int | None) -> None:
         self._set(render_scale=0 if percent is None else percent)
 
+    @property
+    def wait_for_picture(self) -> bool:
+        """Whether the viewport shows a frame only once this renderer has drawn it too, so that
+        it isn't behind the others while something moves. The viewport is then as slow as this
+        renderer, and waits for half a second a frame at most."""
+        return self._get("wait_for_picture")
+
+    @wait_for_picture.setter
+    def wait_for_picture(self, on: bool) -> None:
+        self._set(wait_for_picture=on)
+
     def renderer_settings(self) -> dict[str, Any]:
         """What its renderer gets, as {key: value}: the defaults on Settings > Renderers with the
         layer's overrides applied."""
@@ -741,6 +752,17 @@ class Viewport:
     def remove_layer(self, layer: ViewportLayer | str) -> None:
         """Takes one away, by itself or its id; ValueError if the viewport hasn't it."""
         _app().remove_viewport_layer(self._id, layer.id if isinstance(layer, ViewportLayer) else layer)
+
+    @property
+    def base_shown(self) -> bool:
+        """Whether its own renderer is drawn under the layers. Without it they lie over the
+        background. A viewport without layers always shows it: False raises ValueError then, and
+        it's True again once the last layer is removed."""
+        return _app().viewport_base_shown(self._id)
+
+    @base_shown.setter
+    def base_shown(self, shown: bool) -> None:
+        _app().set_viewport_base_shown(self._id, shown)
 
 
 def viewports() -> list[Viewport]:

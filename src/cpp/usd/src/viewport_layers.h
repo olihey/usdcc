@@ -26,6 +26,7 @@
 #include <QPoint>
 #include <QSize>
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -68,6 +69,8 @@ public:
     // `hydra` has just drawn `of` into it.
     void drawn(PictureOf of, const ViewportHydra& hydra);
     void drop();
+    // Whether the framebuffer has a picture of `wanted`, finished or not.
+    bool isOf(const PictureOf& wanted) const { return m_of == wanted; }
     // Whether the frame it was drawn in was the last one. Not asked of the renderer later: a path
     // tracer may have finished since, with samples that aren't in the picture yet.
     bool finished() const { return m_finished; }
@@ -81,6 +84,10 @@ class USDCC_USD_UI_API ViewportLayers {
 public:
     // Makes a layer's engine: makeViewportHydra(), or a test's stand-in.
     using MakeEngine = std::function<std::unique_ptr<ViewportHydra>(const PXR_NS::TfToken& renderer)>;
+
+    // How long one layer with ViewportLayer::waitForPicture can hold up a frame: the window
+    // answers nothing meanwhile, and a path tracer may take minutes.
+    static constexpr std::chrono::milliseconds kLongestWait{500};
 
     // Needs the viewport's GL context current in keepOnly(), draw(), releaseStage() and the
     // destructor: the engines and the framebuffers are made and freed there. Without any context
@@ -111,6 +118,9 @@ public:
         // it is, from the bottom left as GL counts.
         QSize targetSize;
         QPoint targetOrigin;
+        // Without the picture of the viewport's own renderer under them: all of them leave their
+        // depth in the target, as that would, for what is drawn after the layers.
+        bool alone = false;
         // The viewport's own renderer takes lines in mirrors (drawMirrorLines()), so the layers
         // leave them out of their pictures.
         bool mirrorLinesTaken = false;
@@ -168,6 +178,8 @@ public:
     void releaseStage();
     // Settings > Renderers changed: the next frame hands the renderers their values again.
     void settingsChanged();
+    // Another limit than kLongestWait, for tests.
+    void setLongestWait(std::chrono::milliseconds wait) { m_longestWait = wait; }
 
 private:
     struct Engine;
@@ -184,7 +196,9 @@ private:
     std::unique_ptr<Blender> m_blender;
     std::optional<PXR_NS::UsdImagingGLRenderParams> m_lastParams;  // the last draw()'s
     std::vector<Failure> m_failuresAhead;                          // drawMirrorLines()'s, for draw() to name
+    std::chrono::milliseconds m_longestWait = kLongestWait;
     bool m_running = true;
+    bool m_alone = false;  // the last draw()'s Frame::alone
 };
 
 }  // namespace usdcc::usd

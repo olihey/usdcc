@@ -4,7 +4,8 @@ by hand:
     VG_OUT=<folder> usdcc --no-startup-scripts --no-editor-link --script tests/viewport_gate_check.py
 
 By default Hydra renders the gate alone. For two shapes of gate, and for what else draws in the
-viewport (the grid, a selection's outline, layers, Hidden Line, a render scale), the picture is
+viewport (the grid, a selection's outline, layers, also with the renderer under them hidden, Hidden
+Line, a render scale), the picture is
 compared with the one that has the scene around the gate too: `inside` is how much of the gate
 differs, which has to be 0 with Storm (render scale samples other points: a little), and `outside`
 how much around it isn't the background, which has to be 0. Then a click on a prim in the gate and
@@ -150,6 +151,7 @@ try:
         ("render-scale", {"renderScale": 50}, None),
         ("layer", {}, lambda: layers.append(layer("over"))),
         ("layer-depth", {}, lambda: setattr(layers[0], "blend", "depthTested")),
+        ("layer-alone", {}, None),
     ]
     for shape in ("1080x1080", "2048x858"):
         wide, high = map(int, shape.split("x"))
@@ -160,6 +162,7 @@ try:
                 layers[0].blend = "over"
             for entry in layers:
                 entry.enabled = name.startswith("layer")
+            viewport.base_shown = name != "layer-alone"
             both = []
             for outside in (True, False):
                 viewport.set_display_overrides({**base, **options, "resolution": shape, "renderOutsideGate": outside})
@@ -169,6 +172,7 @@ try:
             log["cases"][f"{shape}-{name}"] = differs(alone, whole, gate)
 
     # A click in the gate, and one on the long cube outside it.
+    viewport.base_shown = True
     viewport.set_display_overrides({**base, "resolution": "1080x1080"})
     for entry in layers:
         entry.enabled = False
