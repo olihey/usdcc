@@ -12,6 +12,7 @@
 #include "viewport_gl_arena.h"
 
 #include <hvt/engine/framePass.h>
+#include <hvt/engine/lightingSettingsProvider.h>
 #include <hvt/engine/renderBufferManager.h>
 #include <hvt/engine/renderIndexProxy.h>
 #include <hvt/engine/taskCreationHelpers.h>
@@ -1123,6 +1124,13 @@ private:
         pass.viewInfo.lights = m_lights;
         pass.viewInfo.material = m_material;
         pass.viewInfo.ambient = m_ambient;
+        // HVT takes the material and the ambient over only along with lights. Without any, Storm
+        // would shade a stage's own lights with those of the last frame that had some.
+        if (const auto lighting = m_framePass->GetLightingAccessor().lock()) {
+            const PXR_NS::GlfSimpleLightingContextRefPtr& context = lighting->GetLightingContext();
+            context->SetMaterial(m_material);
+            context->SetSceneAmbient(m_ambient);
+        }
 
         // What and how it draws, as the engine would make it of the same params. Those have no
         // camera and no framing: the frame pass puts its own in when it draws, and they stay
