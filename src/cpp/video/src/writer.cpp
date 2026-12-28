@@ -1,0 +1,78 @@
+#include "usdcc/video/writer.h"
+
+#include "writers.h"
+
+#include <algorithm>
+#include <cmath>
+#include <system_error>
+#include <utility>
+
+namespace usdcc::video {
+namespace {
+
+// Writes beside the file, and puts it in its place at the end.
+class WholeFile : public Writer {
+public:
+    WholeFile(std::filesystem::path file, std::filesystem::path partial, std::unique_ptr<Writer> writer)
+        : m_file(std::move(file)), m_partial(std::move(partial)), m_writer(std::move(writer)) {}
+    ~WholeFile() override {
+        m_writer.reset();
+        std::error_code ignored;
+        std::filesystem::remove(m_partial, ignored);
+    }
+
+    bool add(const Picture& picture, std::span<const std::int16_t> sound) override {
+        return m_writer->add(picture, sound) || fail(m_writer->problem());
+    }
+    bool finish() override {
+        if (!m_writer->finish()) return fail(m_writer->problem());
+        m_writer.reset();
+        std::error_code error;
+        std::filesystem::rename(m_partial, m_file, error);
+        return !error || fail(error.message());
+    }
+
+private:
+    std::filesystem::path m_file;
+    std::filesystem::path m_partial;
+    std::unique_ptr<Writer> m_writer;
+};
+
+}  // namespace
+
+Rate rateOf(double perSecond) {
+    if (!(perSecond > 0.0) || !std::isfinite(perSecond)) return {};
+    const double whole = std::round(perSecond);
+    if (whole >= 1.0 && std::abs(perSecond - whole) < 1e-6) return {static_cast<std::int64_t>(whole), 1};
+    // 23.976, 29.97, 59.94: written with two digits or more.
+    const double film = std::ceil(perSecond);
+    if (std::abs(perSecond - film * 1000.0 / 1001.0) < 0.005 && film >= 24.0) return {static_cast<std::int64_t>(film) * 1000, 1001};
+    return {std::max<std::int64_t>(1, std::llround(perSecond * 1000.0)), 1000};
+}
+
+int bitsPerSecond(const Format& format) {
+    const double rate = static_cast<double>(format.rate.frames) / static_cast<double>(format.rate.seconds);
+    // A slow one has more change from frame to frame.
+    const double bits = 0.25 * format.width * format.height * std::max(rate, 12.0);
+    return static_cast<int>(std::clamp(bits, 2e6, 100e6));
+}
+
+std::unique_ptr<Writer> makeWriter(const std::filesystem::path& file, const Format& format, std::string& problem) {
+    problem.clear();
+    std::filesystem::path partial = file;
+    partial.replace_filename(".");
+    partial += file.stem();
+    partial += ".partial.mp4";
+    std::error_code error;
+    std::filesystem::remove(partial, error);
+    if (error) {
+        problem = error.message();
+        return nullptr;
+    }
+    std::unique_ptr<Writer> writer = makeSystemWriter(partial, format, problem);
+    if (!writer && problem.empty()) writer = makeFfmpegWriter(partial, format, problem);
+    if (!writer) return nullptr;
+    return std::make_unique<WholeFile>(file, std::move(partial), std::move(writer));
+}
+
+}  // namespace usdcc::video
