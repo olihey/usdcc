@@ -50,7 +50,9 @@ struct PictureOf {
     QSize size;
     PXR_NS::SdfPath renderPass;
     ShadingMode shading = ShadingMode::SmoothShaded;  // Hidden Line isn't in the params
+    bool mirrorLinesApart = false;  // setMirrorLinesApart()'s, a layer's only
     // The viewport's own renderer only.
+    std::vector<MirrorLinesLayer> mirrorLines;
     ViewportHydra::Effects effects;
     PXR_NS::SdfPathVector highlighted;
     QColor background;
@@ -105,6 +107,9 @@ public:
         QSize size;                      // what a layer without a render scale of its own renders at
         unsigned int target = 0;         // the framebuffer blended onto, bound again afterwards
         QSize targetSize;
+        // The viewport's own renderer takes lines in mirrors (drawMirrorLines()), so the layers
+        // leave them out of their pictures.
+        bool mirrorLinesTaken = false;
     };
 
     // A layer that can't be drawn, and why, to show.
@@ -118,6 +123,12 @@ public:
     // in it, that renderer changes it in place instead of making another one, and the layers join
     // it again when they draw.
     void sceneChanges(const PXR_NS::UsdImagingGLRenderParams& params);
+
+    // To be called before the viewport's own renderer draws, with the frame draw() gets after it:
+    // draws the layers that tell lines in mirrors from others, and gives those of each, for
+    // ViewportHydra::setMirrorLines(). None, with nothing drawn, unless `frame` says that they
+    // are taken. draw() only blends what this has drawn.
+    std::vector<MirrorLinesLayer> drawMirrorLines(const std::vector<ViewportLayer>& layers, const Frame& frame);
 
     // Frees the engines of all but the enabled ones of `layers`.
     void keepOnly(const std::vector<ViewportLayer>& layers);
@@ -157,6 +168,9 @@ public:
 private:
     struct Engine;
     Engine* engineFor(const ViewportLayer& layer, std::string* problem);
+    // Makes the layer's engine if need be and draws with it. Whether it did: if not, `failures` may
+    // have the reason.
+    bool tryRender(const ViewportLayer& layer, const Frame& frame, std::vector<Failure>& failures);
     void render(Engine& engine, const ViewportLayer& layer, const Frame& frame);
     void blend(Engine& engine, const ViewportLayer& layer, const Frame& frame);
 
@@ -165,6 +179,7 @@ private:
     std::vector<std::unique_ptr<Engine>> m_engines;
     std::unique_ptr<Blender> m_blender;
     std::optional<PXR_NS::UsdImagingGLRenderParams> m_lastParams;  // the last draw()'s
+    std::vector<Failure> m_failuresAhead;                          // drawMirrorLines()'s, for draw() to name
     bool m_running = true;
 };
 

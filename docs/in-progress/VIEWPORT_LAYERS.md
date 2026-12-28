@@ -71,7 +71,7 @@ renderNow()
 - **Color:** each picture goes through the viewport's view transform in its own frame pass, then they are
   blended as shown colors. That is how the base meets the background today. Blending before the view
   transform would be right for light added to light, but needs every delegate's linear buffer in one
-  place. Not planned.
+  place. Not planned, but for lines in mirrors (§3.1).
 - **Sizes:** a layer renders at the viewport's render scale, or at one of its own (100, 75, 50 or 25 % of the
   viewport), as it's scaled when blended: sharp lines over a path tracer at 50 %, or the other way round.
 
@@ -87,6 +87,33 @@ renderNow()
   composite, with nothing to write. But the depth test can't be turned off, there is no opacity, and all
   layers have to be drawn again for each frame. Good enough for phase 0.
 - **One render index with two delegates.** Hydra has no such thing: an index has one delegate.
+
+### 3.1 Lines in mirrors
+
+A line renderer can draw lines as a mirror shows them, on a floor that shines, say (usdcc Line, with its setting
+Reflections > Show). Such a line is ink on the thing that is reflected, so it hides reflected light and nothing
+else. Blended over the finished picture it would darken the floor's own color as well, and most of all where the
+floor glows and its reflection can't be seen. So these lines aren't blended. They are taken out of the base's
+light before its view transform:
+
+```
+picture = picture - coverage x opacity x reflected light
+```
+
+- **The layer** hands over two pictures: `line:direct`, which is blended as any layer's, and `line:reflection`, whose
+  alpha is the coverage. A renderer that has both AOVs is asked for them. The names are usdcc Line's.
+- **The base** hands over its reflected light as an AOV for light paths. What to ask for is a table of renderers in
+  `viewport_hydra.cpp` (`reflectedLights()`), as such an expression doesn't mean the same in each. usdcc Render is
+  the only one so far. This and the names of the lines' AOVs are where the code does know a renderer (§1).
+- **Over any other base** the layer keeps all lines in its picture, and those in mirrors lie plainly over the base, at
+  the opacity usdcc Line's setting gives them (50 %).
+- **Order:** these layers draw before the base, as its picture needs their lines, and are blended after it as before.
+  When the lines change, the base makes its picture again from the samples it has, and doesn't start over.
+- **Only a scene with mirrors pays for it.** Asking for another AOV starts the base's render over, once, when the first
+  mirror comes and when the last one goes.
+- **While the view moves** usdcc Render has no reflected light in its quick frames, and says so with an alpha of 0. A line
+  then takes half of the whole color, so that it doesn't vanish, and lies on glowing parts for that long.
+- **Color:** the lines darken only. A line's own color isn't added.
 
 ## 4. What a layer is
 
@@ -212,7 +239,8 @@ Built. Layers are not drawn over an AOV other than color, which shows the base's
   a layer doesn't. When the complexity, culling, scene materials or scene lights change, the layers leave the
   index first and join it again after: the base then changes it in place and doesn't make another.
 - **Renderers compete** for the GPU and the CPU, so two path tracers each refine more slowly.
-- **No light between layers:** no shadows, reflections or refractions of one in another.
+- **No light between layers:** no shadows, reflections or refractions of one in another. Lines in mirrors (§3.1) are
+  the exception, and are taken out of what the base reflects even where something only the base shows hides the mirror.
 - **Lens effects differ.** A pinhole renderer's lines don't blur with the base's depth of field, and a
   displacement only the base knows moves its surface away from them.
 - **One RenderMan per process** (`exclusive_renderers.h`). A second RenderMan layer is refused, as a second
@@ -224,7 +252,7 @@ Built. Layers are not drawn over an AOV other than color, which shows the base's
 - **Final renders with layers.** Compositing files is what AOVs and render passes are for. A delegate that
   draws lines can already be a job of its own.
 - **Mattes between layers**, masks, and other blend modes (add, multiply). A new `LayerBlend` value each, if
-  someone needs one.
+  someone needs one. §3.1's coverage is the one matte there is.
 - **A line renderer.** It was the question that led here ("a line delegate over any other delegate").
   Storm's Hidden Line as a layer covers the simplest case; a real one would have its own plan and
   follow §6.
@@ -456,6 +484,23 @@ Storm over Storm, Embree over Storm and Storm over Embree show the same, within 
 **Not run:**
 - Windows and Linux, as for the phases before.
 - The kept pictures with the packs' renderers as a layer. As the base only Cycles was run, for its times.
+
+### 9.7 Lines in mirrors
+
+Run on 2026-12-27 on the same machine, in the app, with builds of usdcc Render and usdcc Line that aren't released yet
+(`ucr:interactiveLightPaths` in the first, whole opacity in `line:reflection` in the second).
+
+- **`tests/viewport_mirror_lines_check.py`** shows a cube over a floor that is half a mirror and half a glowing pane.
+  The mirror has the cube's lines. On the glow they change 27 of 255 at most, and 93 over Storm, where they aren't
+  taken out of anything. Without the layer the picture is what it was.
+- **On a stage** with a glowing, reflecting floor and an animated character, a frame of playback took 93 ms with the lines
+  in mirrors and 96 ms without, so the step isn't what costs. At rest the picture stays the same.
+- **While playing, a layer's lines can be a frame or two old:** usdcc Line works in the background and shows its last
+  picture until the next one is whole. It does over Storm too, and with no lines in mirrors.
+- **Without layers** the Storm frames of `tools/hvt_frames` are the same as before, byte for byte, but for single pixels
+  after the shading was switched back and forth, which the build before has too. Embree's differ from run to run.
+
+**Not run:** Windows and Linux, and usdcc Render on OptiX.
 
 ## 10. Risks and open questions
 

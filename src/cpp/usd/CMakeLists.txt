@@ -279,6 +279,10 @@ add_library(usdcc_usd_ui SHARED
     src/aov_picture.cpp
     src/aov_picture_task.h
     src/aov_picture_task.cpp
+    src/mirror_lines.h
+    src/mirror_lines.cpp
+    src/mirror_lines_task.h
+    src/mirror_lines_task.cpp
     include/usdcc/usd/hvt_resources.h
     src/hvt_resources.cpp
     include/usdcc/usd/primvar_values_view.h

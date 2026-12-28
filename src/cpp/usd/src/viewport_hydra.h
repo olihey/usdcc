@@ -32,6 +32,7 @@
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usdImaging/usdImagingGL/renderParams.h>
 
+#include "mirror_lines.h"
 #include "primvar_color_filter.h"
 #include "usdcc/usd/camera_framing.h"
 
@@ -82,6 +83,19 @@ public:
     // aovPicture() makes it, without the view transform, the effects or the outline.
     virtual std::vector<PXR_NS::TfToken> aovs() const = 0;
     virtual void setAov(const PXR_NS::TfToken& aov) = 0;
+
+    // Lines in mirrors (docs/in-progress/VIEWPORT_LAYERS.md §3.1). For a renderer of lines: whether
+    // it tells those in mirrors from the others, and whether the next frames leave them out of the
+    // color, for mirrorLines() to have. Off at first.
+    virtual bool tellsMirrorLines() const = 0;
+    virtual void setMirrorLinesApart(bool apart) = 0;
+    // Those of the last frame, null if no mirror of the scene shows any. The same object as long as
+    // they are the same.
+    virtual std::shared_ptr<const MirrorLines> mirrorLines() const = 0;
+    // For the renderer under the lines: whether it can tell the light that came by a mirror, and
+    // the lines to take out of that light in the next frames. None at first.
+    virtual bool takesMirrorLines() const = 0;
+    virtual void setMirrorLines(std::vector<MirrorLinesLayer> layers) = 0;
 
     // The next frame's size, camera and lights.
     virtual void setRenderBufferSize(const PXR_NS::GfVec2i& size) = 0;
