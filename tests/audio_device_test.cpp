@@ -7,6 +7,7 @@
 #include "usdcc/audio/device.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -176,7 +177,7 @@ USDCC_TEST(audio_renderer_frees) {
     sound.reset();
     CHECK(watched.expired(), "and all of them in the end");
 
-    // What the callback gave back is still there: it keeps what it has until that is gone.
+    // Cleared while the callback's last one waits to be freed.
     sound = steadySound();
     calls.ask();
     calls.renderer.play(playing(4, sound));
@@ -188,6 +189,30 @@ USDCC_TEST(audio_renderer_frees) {
     calls.renderer.clear();
     calls.ask();
     CHECK(isNear(calls.left(0), 0.5f), "what was given but not taken stays");
+}
+
+// play() while the callback mixes what it took before: one block long enough for that.
+USDCC_TEST(audio_renderer_changes_while_mixing) {
+    Calls calls;
+    const auto sound = steadySound();
+    calls.renderer.play(playing(1, sound));
+    calls.ask();
+    auto slow = playing(2, sound);
+    slow->tracks.resize(200, slow->tracks.front());
+    calls.renderer.play(std::move(slow));
+    std::vector<float> block(std::size_t{kSampleRate} * 10 * 2);
+    std::atomic<bool> asks = false;
+    std::thread callback([&] {
+        asks = true;
+        calls.renderer.render(block, calls.now, 0.0);
+    });
+    while (!asks) std::this_thread::yield();
+    std::this_thread::sleep_for(5ms);
+    calls.renderer.play(playing(3, sound));
+    callback.join();
+    calls.ask();
+    const std::uint64_t run = calls.renderer.position()->run;
+    CHECK(run == 3, "the next block has it (%llu)", static_cast<unsigned long long>(run));
 }
 
 USDCC_TEST(audio_device_runs) {
