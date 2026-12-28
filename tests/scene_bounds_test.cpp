@@ -13,6 +13,7 @@
 #include <optional>
 #include <string>
 
+using usdcc::usd::measuredBounds;
 using usdcc::usd::primBounds;
 using usdcc::usd::sceneBounds;
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -59,9 +60,97 @@ def Scope "Looks"
 }
 )";
 
-UsdStageRefPtr makeStage() {
+// Unit squares with extents far too large, as some exporters author them: one plain, one
+// hidden, one a guide, and one that a joint moves 10 up at time 1 and 20 up at time 2, under a
+// root scaled to a tenth.
+const char* kLooseExtents = R"(#usda 1.0
+def Xform "World"
+{
+    double3 xformOp:translate = (10, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+
+    def Mesh "Plain"
+    {
+        float3[] extent = [(-1200, -1200, -1200), (1200, 1200, 1200)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
+    }
+
+    def Mesh "Hidden"
+    {
+        token visibility = "invisible"
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(500, 0, 0), (501, 0, 0), (501, 1, 0), (500, 1, 0)]
+    }
+
+    def Mesh "Guide"
+    {
+        uniform token purpose = "guide"
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(0, -100, 0), (1, -100, 0), (1, -99, 0), (0, -99, 0)]
+    }
+
+    def Sphere "Ball"
+    {
+        double radius = 1
+        double3 xformOp:translate = (0, 5, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}
+
+def SkelRoot "Character"
+{
+    float3 xformOp:scale = (0.1, 0.1, 0.1)
+    uniform token[] xformOpOrder = ["xformOp:scale"]
+
+    def Skeleton "Skeleton" (
+        prepend apiSchemas = ["SkelBindingAPI"]
+    )
+    {
+        uniform token[] joints = ["Hip"]
+        uniform matrix4d[] bindTransforms = [((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))]
+        uniform matrix4d[] restTransforms = [((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))]
+        rel skel:animationSource = </Character/Skeleton/Dance>
+
+        def SkelAnimation "Dance"
+        {
+            uniform token[] joints = ["Hip"]
+            quatf[] rotations = [(1, 0, 0, 0)]
+            half3[] scales = [(1, 1, 1)]
+            float3[] translations.timeSamples = {
+                1: [(0, 10, 0)],
+                2: [(0, 20, 0)],
+            }
+        }
+    }
+
+    def Mesh "Frill" (
+        prepend apiSchemas = ["SkelBindingAPI"]
+    )
+    {
+        float3[] extent = [(-1200, -1200, -1200), (1200, 1200, 1200)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
+        int[] primvars:skel:jointIndices = [0] (
+            elementSize = 1
+            interpolation = "constant"
+        )
+        float[] primvars:skel:jointWeights = [1] (
+            elementSize = 1
+            interpolation = "constant"
+        )
+        rel skel:skeleton = </Character/Skeleton>
+    }
+}
+)";
+
+UsdStageRefPtr makeStage(const char* scene = kScene) {
     const UsdStageRefPtr stage = UsdStage::CreateInMemory();
-    stage->GetRootLayer()->ImportFromString(kScene);
+    stage->GetRootLayer()->ImportFromString(scene);
     return stage;
 }
 
@@ -142,4 +231,45 @@ USDCC_TEST(scene_bounds_of_one_prim) {
     CHECK(!at("/Looks") && !at("/Looks/Mat") && !at("/Missing"), "nothing without geometry");
     stage->GetPrimAtPath(SdfPath("/World/Box")).SetActive(false);
     CHECK(!at("/World/Box"), "nor an inactive prim");
+}
+
+USDCC_TEST(measured_bounds_of_loose_extents) {
+    const UsdStageRefPtr stage = makeStage(kLooseExtents);
+    const GfRange3d plain(GfVec3d(10, 0, 0), GfVec3d(11, 1, 0));
+
+    auto bounds = measuredBounds(stage, {SdfPath("/World/Plain")});
+    CHECK(bounds && closeTo(*bounds, plain), "a mesh: round its points, not its authored extent: %s", text(bounds).c_str());
+    bounds = measuredBounds(stage, {SdfPath("/World")});
+    CHECK(bounds && closeTo(*bounds, GfRange3d(GfVec3d(9, 0, -1), GfVec3d(11, 6, 1))),
+          "a parent: what is drawn under it, not the hidden mesh or the guide: %s", text(bounds).c_str());
+    bounds = measuredBounds(stage, {SdfPath("/World/Guide")}, UsdTimeCode::Default(),
+                            {UsdGeomTokens->default_, UsdGeomTokens->guide});
+    CHECK(bounds && closeTo(*bounds, GfRange3d(GfVec3d(10, -100, 0), GfVec3d(11, -99, 0))), "a guide when guides are drawn: %s",
+          text(bounds).c_str());
+    CHECK(!measuredBounds(stage, {SdfPath("/World/Hidden"), SdfPath("/World/Guide"), SdfPath("/Missing")}),
+          "none for what isn't drawn");
+    CHECK(!measuredBounds(nullptr, {}), "nor for no stage");
+}
+
+USDCC_TEST(measured_bounds_of_a_skinned_mesh) {
+    const UsdStageRefPtr stage = makeStage(kLooseExtents);
+    auto bounds = measuredBounds(stage, {SdfPath("/Character/Frill")}, UsdTimeCode(1));
+    CHECK(bounds && closeTo(*bounds, GfRange3d(GfVec3d(0, 1, 0), GfVec3d(0.1, 1.1, 0))), "where its joint puts it: %s",
+          text(bounds).c_str());
+    bounds = measuredBounds(stage, {SdfPath("/Character/Frill")}, UsdTimeCode(2));
+    CHECK(bounds && closeTo(*bounds, GfRange3d(GfVec3d(0, 2, 0), GfVec3d(0.1, 2.1, 0))), "at the time asked for: %s",
+          text(bounds).c_str());
+}
+
+USDCC_TEST(measured_bounds_agree_with_right_extents) {
+    const UsdStageRefPtr stage = makeStage();
+    for (const char* path : {"/World/Box", "/World/Ball", "/World"}) {
+        const auto measured = measuredBounds(stage, {SdfPath(path)});
+        const auto quick = sceneBounds(stage, {SdfPath(path)});
+        CHECK(measured && quick && closeTo(*measured, *quick), "%s: %s", path, text(measured).c_str());
+    }
+    const auto measured = measuredBounds(stage, {});
+    CHECK(measured && closeTo(*measured, GfRange3d(GfVec3d(9, -1, -1), GfVec3d(11, 6, 1))), "the whole stage: %s",
+          text(measured).c_str());
+    CHECK(!measuredBounds(stage, {SdfPath("/Looks/Mat")}), "a material has none");
 }
