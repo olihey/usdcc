@@ -8,7 +8,7 @@ a list of **layers** on top, each with a delegate, settings and a way to blend o
 **Status:** all phases are built (§9): layers are added and edited in the Renderer menu, its Edit
 Layers dialog and Python, each with a pass, a blend, a render scale and settings of its own, drawn over the
 viewport's renderer, picked, named in the HUD and kept by sessions. A renderer whose picture is finished draws
-again only when something in it changes. They ran on macOS only (§9.3, §9.5, §9.6, §9.8). Windows and Linux are
+again only when something in it changes. They ran on macOS only (§9.3, §9.5, §9.6, §9.8, §9.9). Windows and Linux are
 still to run, with the shared arena of §10 item 1. "Checked" means read in this repository, in HVT's
 source or in OpenUSD's (26.11) on 2026-12-26; "spike" means `tools/hvt_spike` ran it
 ([HYDRA_VIEWPORT_TOOLBOX.md](HYDRA_VIEWPORT_TOOLBOX.md) §6). Everything else is an assumption
@@ -202,6 +202,15 @@ Built. Layers are not drawn over an AOV other than color, which shows the base's
     as a path tracer does, is shown as far as it is and refines from there. A picture that only refines isn't waited
     for again, nor is a halted renderer.
   - **Not the base.** One that refines is still behind a layer that is done (§10 item 5).
+- **Hiding the base** (`setBaseShown()`). The layers then lie over the background, and the base's renderer neither
+  draws nor works between frames.
+  - **Only with layers.** A viewport without any always shows its renderer, and shows it again when the last layer is
+    removed. With all layers switched off and the base hidden there is only the background.
+  - **The layers leave their depth** in the viewport's framebuffer, as the base would, so the grid and the
+    gizmos go behind what they show.
+  - **Picking asks the layers only:** over lines alone, only the lines can be picked.
+  - **What only the base draws goes with it:** the Solid selection style and Color By. Outline still shows.
+  - **An AOV other than color** is the base's data, and is shown whatever this says.
 - **Picking gives the nearest prim,** the base's or a layer's. Where they are as near it's the base's, then
   that of the layer on top. All show the same stage, so any answer is a stage path. A layer's pass can hold
   prims the base's doesn't, and in front of what the base has: this is how they're picked. A layer with the
@@ -218,16 +227,17 @@ Built. Layers are not drawn over an AOV other than color, which shows the base's
   (Storm only), **Opacity** (100, 75, 50 or 25 %), **Wait for Its Picture** (§5), **Renderer Settings...** and
   **Remove**, then **Add Layer** with the renderers and **Edit Layers...**. A Storm layer starts
   in Hidden Line, as its surfaces would cover the base; another one in Smooth Shaded.
+  Under the layers is the base, with **Show** (§5) and its **Renderer Settings...**.
 - **Edit Layers...** is a small dialog that stays open beside the viewport: the list, which is put in order by
   dragging or with buttons, and the picked layer's name, renderer, shading mode, pass, blend, opacity, render scale and
-  whether it is waited for. Its **Renderer Settings...**, as the one in the submenu, is the viewport's dialog for the
+  whether it is waited for. The base has the last row, with a tick to show or hide it. Its **Renderer Settings...**, as the one in the submenu, is the viewport's dialog for the
   layer's own values. Edits apply at once.
 - **The HUD** names the layers that are on beside the renderer (`+ Lines, Embree`), so a strange picture isn't
   a mystery. A click on them opens the Layers menu. Each that hasn't converged has a line of its own at the
   bottom right (`Embree: converging 12%`).
-- **Sessions and Duplicate** keep them, as `"layers"` in the viewport's state. A session with a renderer
+- **Sessions and Duplicate** keep them, as `"layers"` in the viewport's state, and `"baseShown"` where the base is hidden. A session with a renderer
   that isn't installed keeps the layer, switched off.
-- **Python,** on `usdcc.app.Viewport`: `layers()`, `add_layer(renderer, name="", blend="over")` and
+- **Python,** on `usdcc.app.Viewport`: `base_shown`, `layers()`, `add_layer(renderer, name="", blend="over")` and
   `remove_layer(layer)`. A `ViewportLayer` has `name`, `enabled`, `index`, `renderer`, `shading`, `render_pass`,
   `blend` (`"over"` or `"depthTested"`), `opacity`, `render_scale` (a percentage, or None for the viewport's) and
   `wait_for_picture` to read and set, and the viewport's calls for its
@@ -534,6 +544,15 @@ Embree's is mostly the wait itself, just under the limit.
 
 **Not run:** Windows and Linux, and Cycles, Arnold, RenderMan, MoonRay and usdcc Render as a layer that is waited for.
 
+### 9.9 Without the base
+
+Run on 2026-12-28 on the same machine, in the app. `tests/viewport_base_hidden_check.py` hides the viewport's renderer
+under a Storm layer in Smooth Shaded and compares the picture with Storm's as the viewport's own, the grid included. They
+are the same over Storm and over Embree, at a render scale of 100 % and of 50 %. With the layer off too only the
+background and the grid are left, and with the base back the picture is as before.
+
+**Not run:** Windows and Linux, and the packs' renderers as a hidden base.
+
 ## 10. Risks and open questions
 
 The questions were answered on 2026-12-26, after phase 0. What is left is to be tried.
@@ -554,7 +573,7 @@ The questions were answered on 2026-12-26, after phase 0. What is left is to be 
 5. **Lines slide over the picture** while a path tracer catches up with the camera and a Storm layer is
    already there. Accepted: the fast one isn't held back. The other way round, a slow layer over a fast base can
    be waited for (§5).
-6. **The base is always at the bottom.** Swapping it with a layer means switching the renderer.
+6. **The base is always at the bottom.** Swapping it with a layer means switching the renderer. It can be hidden (§5).
 7. **Light edges aren't corrected** (§9.1). Nothing is done about them in the viewport.
 
 **Open:**

@@ -685,6 +685,38 @@ USDCC_TEST(viewport_layers_list) {
     CHECK(window->layer("1")->renderPass.IsEmpty() && window->layers().size() == 3, "another stage: its pass was the last one's");
 }
 
+USDCC_TEST(viewport_layers_without_the_base) {
+    TestSettings testSettings;
+    usdcc::usd::StageManager stages;
+    auto toolSet = std::make_shared<usdcc::tools::ToolSet>();
+    auto panel = std::make_unique<ViewportViewPanel>(&stages, nullptr, toolSet, nullptr);
+    usdcc::usd::HydraViewportWindow* window = panel->hydraWindow();
+    int changes = 0;
+    QObject::connect(window, &usdcc::usd::HydraViewportWindow::layersChanged, window, [&changes]() { ++changes; });
+    window->setBaseShown(false);
+    CHECK(window->isBaseShown() && changes == 0 && !panel->saveSessionState().contains("baseShown"), "always shown without layers");
+
+    window->setLayers({layerOf("1", kStorm), layerOf("2", kEmbree)});
+    changes = 0;
+    window->setBaseShown(false);
+    window->setBaseShown(false);
+    CHECK(!window->isBaseShown() && changes == 1, "hidden, and said once");
+    std::unique_ptr<usdcc::ui::ViewPanel> copy(panel->duplicate());
+    CHECK(!static_cast<ViewportViewPanel*>(copy.get())->hydraWindow()->isBaseShown(), "in a duplicate too");
+    auto restored = std::make_unique<ViewportViewPanel>(&stages, nullptr, toolSet, nullptr);
+    QJsonObject state = panel->saveSessionState();
+    restored->restoreSessionState(state);
+    CHECK(!restored->hydraWindow()->isBaseShown(), "and in a session");
+    state.remove("baseShown");
+    restored->restoreSessionState(state);
+    CHECK(restored->hydraWindow()->isBaseShown() && restored->hydraWindow()->layers().size() == 2, "an older session shows it");
+
+    window->removeLayer("1");
+    CHECK(!window->isBaseShown(), "still hidden with one layer left");
+    window->removeLayer("2");
+    CHECK(window->isBaseShown(), "and back with the last one gone");
+}
+
 USDCC_TEST(viewport_layers_dialog) {
     TestSettings testSettings;
     usdcc::usd::StageManager stages;
@@ -708,12 +740,15 @@ USDCC_TEST(viewport_layers_dialog) {
     auto* settings = dialog->findChild<QPushButton*>("layerSettings");
     CHECK(list && name && shading && blend && renderer && pass && opacity && scale && wait && up && down && remove && settings, "its fields");
     if (!(list && name && shading && blend && renderer && pass && opacity && scale && wait && up && down && remove && settings)) return;
-    CHECK(list->count() == 0 && !name->isEnabled() && !remove->isEnabled(), "nothing to edit without layers");
+    CHECK(list->count() == 1 && list->item(0)->text() == "Base" && !(list->item(0)->flags() & Qt::ItemIsUserCheckable) &&
+              list->item(0)->checkState() == Qt::Checked && !name->isEnabled() && !remove->isEnabled(),
+          "only the base without layers, which can't be hidden");
 
     window->addLayer(kStorm, "Lines");
     window->addLayer(kEmbree);
-    CHECK(list->count() == 2 && list->item(0)->text() == "HdEmbreeRendererPlugin" && list->item(1)->text() == "Lines",
-          "it follows, the one on top first");
+    CHECK(list->count() == 3 && list->item(0)->text() == "HdEmbreeRendererPlugin" && list->item(1)->text() == "Lines" &&
+              list->item(2)->text() == "Base",
+          "it follows, the one on top first and the base last");
     list->setCurrentRow(1);
     CHECK(name->isEnabled() && name->text() == "Lines" && shading->isEnabled() && !down->isEnabled() && up->isEnabled(), "Storm's, at the bottom");
     CHECK(shading->currentText() == "Hidden Line" && renderer->currentData().toString() == "HdStormRendererPlugin", "as it is");
@@ -753,6 +788,22 @@ USDCC_TEST(viewport_layers_dialog) {
     QCoreApplication::processEvents();
     CHECK(window->layers()[1].id == "1" && window->layers().size() == 2, "a drag puts them in order");
 
+    // The base: its tick, its place and its own settings.
+    list->item(2)->setCheckState(Qt::Unchecked);
+    CHECK(!window->isBaseShown() && window->layer("1") && window->layer("2"), "its tick hides it");
+    window->setBaseShown(true);
+    CHECK(list->item(2)->checkState() == Qt::Checked, "and follows");
+    CHECK(!(list->item(2)->flags() & Qt::ItemIsDragEnabled) && (list->item(0)->flags() & Qt::ItemIsDragEnabled), "it stays where it is");
+    list->model()->moveRow(QModelIndex(), 1, QModelIndex(), 3);
+    QCoreApplication::processEvents();
+    CHECK(list->item(2)->text() == "Base" && window->layers()[0].id == "2" && window->layers().size() == 2,
+          "also when a layer is dropped under it");
+    list->setCurrentRow(2);
+    CHECK(!name->isEnabled() && !remove->isEnabled() && !up->isEnabled() && !down->isEnabled() && settings->isEnabled(), "nothing else to edit");
+    settings->click();
+    CHECK(panel->findChild<QDialog*>("viewportRendererSettingsDialog") && !panel->findChild<QDialog*>("layerRendererSettingsDialog"),
+          "the viewport's own settings");
+
     // Its Renderer Settings.
     list->setCurrentRow(1);
     settings->click();
@@ -767,7 +818,7 @@ USDCC_TEST(viewport_layers_dialog) {
               "the layer's, not the viewport's");
     }
     remove->click();
-    CHECK(window->layers().size() == 1 && window->layers()[0].id == "1" && list->count() == 1, "Remove");
+    CHECK(window->layers().size() == 1 && window->layers()[0].id == "1" && list->count() == 2, "Remove");
     CHECK(!layerSettings || !layerSettings->isVisible(), "whose settings close with it");
     CHECK(!panel->showLayerSettingsDialog("2"), "and don't open again");
 }
@@ -796,11 +847,12 @@ USDCC_TEST(viewport_layers_menu) {
         QMenu menu;
         Opener::populate(panel.get(), &menu);
         auto* layers = menu.findChild<QMenu*>("viewportLayersMenu");
-        CHECK(layers && layers->actions().size() == 5, "two layers, a separator, Add Layer and Edit Layers...");
-        if (layers && layers->actions().size() == 5) {
+        CHECK(layers && layers->actions().size() == 6, "two layers, the base, a separator, Add Layer and Edit Layers...");
+        if (layers && layers->actions().size() == 6) {
             CHECK(layers->actions()[0]->menu()->objectName() == "viewportLayer_2" &&
-                      layers->actions()[1]->menu()->objectName() == "viewportLayer_1",
-                  "the one on top first");
+                      layers->actions()[1]->menu()->objectName() == "viewportLayer_1" &&
+                      layers->actions()[2]->menu()->objectName() == "viewportBase",
+                  "the one on top first, the base last");
         }
         auto* storm = menu.findChild<QMenu*>("viewportLayer_1");
         auto* hidden = storm ? storm->findChild<QAction*>("layerShading_hiddenLine") : nullptr;
@@ -820,6 +872,8 @@ USDCC_TEST(viewport_layers_menu) {
               choose("viewportLayer_2", "layerWait") && !window->layers()[1].waitForPicture,
           "Wait for Its Picture, on and off");
     CHECK(choose("viewportLayer_2", "layerShow") && !window->layers()[1].enabled && window->layers()[0].enabled, "Show");
+    CHECK(choose("viewportBase", "baseShow") && !window->isBaseShown() && choose("viewportBase", "baseShow") && window->isBaseShown(),
+          "the base's Show, off and on");
     CHECK(choose("viewportLayer_2", "layerRendererSettings"), "Renderer Settings...");
     const QPointer<QDialog> settings = panel->findChild<QDialog*>("layerRendererSettingsDialog");
     CHECK(settings && settings->isVisible() && settings->findChild<QSpinBox*>("rendererSetting_ambientOcclusionSamples"),

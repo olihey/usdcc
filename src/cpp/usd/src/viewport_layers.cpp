@@ -79,6 +79,8 @@ void main() {
 // How far behind what is there a pixel may be and still count as on it, as a fraction of the
 // distance: the selection overlay's.
 constexpr float kDepthTolerance = 0.003f;
+// Never behind: the layer is drawn everywhere, and leaves its depth where it's the nearer one.
+constexpr float kAnyDepth = 1e30f;
 
 // A framebuffer's depth as a texture, which a shader can read.
 class DepthCopy {
@@ -374,8 +376,9 @@ void ViewportLayers::blend(Engine& engine, const ViewportLayer& layer, const Fra
     if (!m_blender->ready) return;
     auto* gl = QOpenGLContext::currentContext()->extraFunctions();
     const bool depthTested = layer.blend == LayerBlend::DepthTested;
-    QOpenGLShaderProgram& program = depthTested ? m_blender->depthTested : m_blender->over;
-    if (depthTested) {
+    const bool withDepth = depthTested || frame.alone;
+    QOpenGLShaderProgram& program = withDepth ? m_blender->depthTested : m_blender->over;
+    if (withDepth) {
         // The target's again for each layer: the last one may have left its own there.
         m_blender->layerDepth.take(engine.framebuffer->handle(), engine.framebuffer->size());
         m_blender->targetDepth.take(frame.target, frame.targetSize);
@@ -388,7 +391,7 @@ void ViewportLayers::blend(Engine& engine, const ViewportLayer& layer, const Fra
     gl->glViewport(0, 0, frame.targetSize.width(), frame.targetSize.height());
     GLint depthFunction = GL_LESS;
     gl->glGetIntegerv(GL_DEPTH_FUNC, &depthFunction);
-    if (depthTested) {
+    if (withDepth) {
         // The shader tests, and writes the depth: GL writes none with its own test off.
         gl->glEnable(GL_DEPTH_TEST);
         gl->glDepthFunc(GL_ALWAYS);
@@ -410,20 +413,20 @@ void ViewportLayers::blend(Engine& engine, const ViewportLayer& layer, const Fra
     program.bind();
     program.setUniformValue("picture", 0);
     program.setUniformValue("opacity", static_cast<float>(std::clamp(layer.opacity, 0.0, 1.0)));
-    if (depthTested) {
+    if (withDepth) {
         const PXR_NS::GfMatrix4d& p = frame.projection;
         program.setUniformValue("pictureDepth", 1);
         program.setUniformValue("targetDepth", 2);
         program.setUniformValue("depthRows", static_cast<float>(p[2][2]), static_cast<float>(p[3][2]),
                                 static_cast<float>(p[2][3]), static_cast<float>(p[3][3]));
-        program.setUniformValue("tolerance", kDepthTolerance);
+        program.setUniformValue("tolerance", depthTested ? kDepthTolerance : kAnyDepth);
     }
     m_blender->vao.bind();
     gl->glDrawArrays(GL_TRIANGLES, 0, 3);
     // Back to what the drawing after this (the grid) expects.
     m_blender->vao.release();
     program.release();
-    if (depthTested) {
+    if (withDepth) {
         for (const GLenum unit : {GL_TEXTURE2, GL_TEXTURE1}) {
             gl->glActiveTexture(unit);
             gl->glBindTexture(GL_TEXTURE_2D, 0);
@@ -455,9 +458,9 @@ void ViewportLayers::keepOnly(const std::vector<ViewportLayer>& layers) {
         });
     });
     if (m_engines.empty()) m_blender.reset();
-    const bool depths = std::any_of(layers.begin(), layers.end(), [](const ViewportLayer& layer) {
-        return layer.enabled && layer.blend == LayerBlend::DepthTested;
-    });
+    const bool depths = m_alone || std::any_of(layers.begin(), layers.end(), [](const ViewportLayer& layer) {
+                            return layer.enabled && layer.blend == LayerBlend::DepthTested;
+                        });
     if (m_blender && !depths) {
         m_blender->layerDepth.release();
         m_blender->targetDepth.release();
@@ -520,6 +523,7 @@ std::vector<ViewportLayers::Failure> ViewportLayers::draw(const std::vector<View
     for (const std::unique_ptr<Engine>& engine : m_engines) engine->drawn = false;
     if (!frame.stage || frame.size.isEmpty()) return failures;
     m_lastParams = frame.params;
+    m_alone = frame.alone;
 
     for (const ViewportLayer& layer : layers) {
         if (!layer.enabled) continue;

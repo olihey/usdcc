@@ -114,6 +114,9 @@ public:
         QSize size;                      // what a layer without a render scale of its own renders at
         unsigned int target = 0;         // the framebuffer blended onto, bound again afterwards
         QSize targetSize;
+        // Without the picture of the viewport's own renderer under them: all of them leave their
+        // depth in the target, as that would, for what is drawn after the layers.
+        bool alone = false;
         // The viewport's own renderer takes lines in mirrors (drawMirrorLines()), so the layers
         // leave them out of their pictures.
         bool mirrorLinesTaken = false;
@@ -191,6 +194,7 @@ private:
     std::vector<Failure> m_failuresAhead;                          // drawMirrorLines()'s, for draw() to name
     std::chrono::milliseconds m_longestWait = kLongestWait;
     bool m_running = true;
+    bool m_alone = false;  // the last draw()'s Frame::alone
 };
 
 }  // namespace usdcc::usd

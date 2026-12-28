@@ -241,6 +241,12 @@ public:
     bool setLayerRenderer(const std::string& id, const PXR_NS::TfToken& renderer);
     // Its name, or the renderer's: its id where it isn't installed.
     QString layerTitle(const ViewportLayer& layer) const;
+    // Whether the viewport's own renderer, under the layers, is drawn. Without its picture they lie
+    // over the background, and it doesn't work meanwhile. Always true without layers, so that
+    // taking the last one away never leaves an empty viewport. An AOV other than color is shown
+    // whatever this is.
+    bool isBaseShown() const { return m_baseShown; }
+    void setBaseShown(bool shown);
     // Settings > Renderers has other values: the layers' renderers take them.
     void layerSettingsChanged();
 
@@ -588,7 +594,8 @@ Q_SIGNALS:
     void rendererPluginsChanged();
     // setRendererPlugin() switched it.
     void rendererChanged();
-    // layers() is another list: setLayers(), or one was switched off.
+    // layers() is another list, by setLayers() or as one was switched off, or isBaseShown()
+    // changed.
     void layersChanged();
 
     // Any mouse button pressed in the viewport. Its panel takes this as
@@ -848,6 +855,9 @@ private:
     std::vector<ViewportLayer> m_layers;
     // Whether the next frame has any of them.
     bool layersShown() const;
+    bool m_baseShown = true;
+    // Whether the next frame has the engine's picture.
+    bool drawsBase() const;
     // Says how the frame's layers are drawn: onto m_framebuffer, `size` large, rendered at
     // `renderSize` with the frame's lights. Then drawLayers(), after the engine has drawn, does it.
     // Draws and returns their lines in mirrors, which the engine takes.

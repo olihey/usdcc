@@ -1736,6 +1736,7 @@ usdcc::ui::ViewPanel* ViewportViewPanel::duplicate(QWidget* parent) const {
     copy->setDisplayOverrides(m_displayOverrides);
     copy->setRendererOverrides(m_rendererOverrides);
     copy->m_viewport->setLayers(m_viewport->layers());
+    copy->m_viewport->setBaseShown(m_viewport->isBaseShown());
     copy->m_viewport->setHiddenOverlays(m_viewport->hiddenOverlays());
     copy->setRenderPass(renderPass());
     copy->setPrimvarColoring(primvarColoring());
@@ -2209,6 +2210,7 @@ QJsonObject ViewportViewPanel::saveSessionState() const {
     const PXR_NS::TfToken renderer = m_viewport->currentRendererPlugin();
     if (!renderer.IsEmpty()) state.insert(QStringLiteral("renderer"), QString::fromStdString(renderer.GetString()));
     if (!m_viewport->layers().empty()) state.insert(QStringLiteral("layers"), viewportLayersToJson(m_viewport->layers()));
+    if (!m_viewport->isBaseShown()) state.insert(QStringLiteral("baseShown"), false);
     if (!m_displayOverrides.isEmpty()) state.insert(QStringLiteral("display"), m_displayOverrides.toJson());
     // {"HdEmbreeRendererPlugin": {"ambientOcclusionSamples": 8}}: only what's overridden.
     QJsonObject renderers;
@@ -2247,6 +2249,7 @@ void ViewportViewPanel::restoreSessionState(const QJsonObject& state) {
     }
     setRendererOverrides(renderers);
     m_viewport->setLayers(viewportLayersFromJson(state.value(QStringLiteral("layers")).toArray()));
+    m_viewport->setBaseShown(state.value(QStringLiteral("baseShown")).toBool(true));
     std::set<std::string> hiddenOverlays;
     for (const QJsonValue& id : state.value(QStringLiteral("hiddenOverlays")).toArray()) hiddenOverlays.insert(id.toString().toStdString());
     m_viewport->setHiddenOverlays(std::move(hiddenOverlays));
@@ -2457,7 +2460,22 @@ void ViewportViewPanel::addLayerEntries(QMenu* menu) {
         QAction* remove = entry->addAction(tr("Remove"), this, [this, id]() { m_viewport->removeLayer(id); });
         remove->setObjectName(QStringLiteral("layerRemove"));
     }
-    if (!layers.empty()) menu->addSeparator();
+    // The viewport's own renderer, under them all.
+    if (!layers.empty()) {
+        QString title = tr("%1 (base)").arg(rendererName(m_viewport->currentRendererPlugin()));
+        if (!m_viewport->isBaseShown()) title += tr(" (off)");
+        QMenu* entry = menu->addMenu(title);
+        entry->setObjectName(QStringLiteral("viewportBase"));
+        QAction* show = entry->addAction(tr("Show"));
+        show->setObjectName(QStringLiteral("baseShow"));
+        show->setCheckable(true);
+        show->setChecked(m_viewport->isBaseShown());
+        connect(show, &QAction::triggered, this, [this](bool on) { m_viewport->setBaseShown(on); });
+        entry->addSeparator();
+        QAction* settings = entry->addAction(tr("Renderer Settings..."), this, [this]() { showRendererSettingsDialog(); });
+        settings->setObjectName(QStringLiteral("baseRendererSettings"));
+        menu->addSeparator();
+    }
     QMenu* add = menu->addMenu(tr("Add Layer"));
     add->setObjectName(QStringLiteral("addLayerMenu"));
     for (const PXR_NS::TfToken& renderer : m_viewport->rendererPlugins()) {

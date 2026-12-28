@@ -752,6 +752,17 @@ class Viewport:
         """Takes one away, by itself or its id; ValueError if the viewport hasn't it."""
         _app().remove_viewport_layer(self._id, layer.id if isinstance(layer, ViewportLayer) else layer)
 
+    @property
+    def base_shown(self) -> bool:
+        """Whether its own renderer is drawn under the layers. Without it they lie over the
+        background. A viewport without layers always shows it: False raises ValueError then, and
+        it's True again once the last layer is removed."""
+        return _app().viewport_base_shown(self._id)
+
+    @base_shown.setter
+    def base_shown(self, shown: bool) -> None:
+        _app().set_viewport_base_shown(self._id, shown)
+
 
 def viewports() -> list[Viewport]:
     """Every open viewport, oldest first, as ``Viewport``s."""
