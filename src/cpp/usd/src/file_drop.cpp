@@ -7,6 +7,7 @@
 #include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/prim_context_menu.h"
 #include "usdcc/usd/stage_manager.h"
+#include "usdcc/usd/thumbnail_sources.h"
 #include "usdcc/usd/time_ruler.h"
 #include "usdcc/usd/undo_manager.h"
 
@@ -46,14 +47,6 @@ using usdcc::core::qs;
 
 std::string fileName(const std::string& path) { return std::filesystem::path(path).filename().string(); }
 
-bool isImage(const std::string& path) {
-    static const QStringList kImages = {QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"),
-                                        QStringLiteral("exr"), QStringLiteral("hdr"), QStringLiteral("tif"),
-                                        QStringLiteral("tiff"), QStringLiteral("tga"), QStringLiteral("bmp"),
-                                        QStringLiteral("tx"), QStringLiteral("webp")};
-    return kImages.contains(QFileInfo(qs(path)).suffix().toLower());
-}
-
 bool isSound(const std::string& path) {
     static const QStringList kSounds = {QStringLiteral("wav"), QStringLiteral("mp3"), QStringLiteral("flac"), QStringLiteral("m4a")};
     return kSounds.contains(QFileInfo(qs(path)).suffix().toLower());
@@ -61,7 +54,7 @@ bool isSound(const std::string& path) {
 
 // Why a file is neither referenced, imported nor opened.
 QString whyNotRead(const std::string& path) {
-    if (isImage(path)) return tr("an image goes onto a texture's field, in the Attribute Editor");
+    if (isImageFile(path)) return tr("an image goes onto a texture's field, in the Attribute Editor");
     if (isSound(path)) return tr("a sound goes onto the timeline, the Outliner or a viewport with a stage");
     return tr("no plugin reads it");
 }

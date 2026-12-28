@@ -202,6 +202,8 @@ add_executable(usdcc_ui_tests
     property_sheet_refresh_test.cpp
     asset_path_test.cpp
     asset_picker_test.cpp
+    asset_browser_view_test.cpp
+    thumbnails_test.cpp
     import_options_panel_test.cpp
     assets_test_server.h
     assets_test_server.cpp
@@ -273,7 +275,7 @@ target_compile_definitions(usdcc_ui_tests PRIVATE USDCC_SOURCE_DIR="${CMAKE_SOUR
 # Only with WebDAV in the build (docs/in-progress/BUILD_OPTIONS.md).
 if(USDCC_BUILD_WEBDAV)
     target_sources(usdcc_ui_tests PRIVATE asset_answers_test.cpp asset_picker_save_test.cpp shared_stages_server_test.cpp
-                                          package_stage_server_test.cpp)
+                                          package_stage_server_test.cpp thumbnails_server_test.cpp)
     target_compile_definitions(usdcc_ui_tests PRIVATE USDCC_UI_TESTS_WEBDAV_PROTOCOL_DIR="${CMAKE_BINARY_DIR}/plugins/webdav/usd")
     add_dependencies(usdcc_ui_tests usdccWebDavProtocol)
 endif()

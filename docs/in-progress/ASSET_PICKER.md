@@ -103,6 +103,8 @@ Who registers one:
 - **Labels** shows the labels on a file's revisions, each with the revision a path pinned to it
   reads (`approved → 7, review → 9`), in the order of the server's list; after Modified, and
   there when a file of the folder has one ([REVISION_LABELS.md](../done/REVISION_LABELS.md) §4.3).
+- **Icons:** the button at the end of the path bar shows the folder as thumbnails with a size
+  slider, and back ([ASSET_BROWSER.md](ASSET_BROWSER.md) §16).
 - **Filters** by extension, as today's dialogs have.
 - **A label filter** beside it, where the folder's server has a list of labels: **Any Label**,
   which the dialog opens with (or `AssetPickerOptions::label`), then the list. With a label
@@ -322,7 +324,7 @@ Favourites: `usdcc.usd.asset_favorites()` lists the user's as `(label, path)`, a
 | # | Question | Recommendation |
 |---|---|---|
 | 1 | Should local files use the picker too, once a source exists, or keep the system dialog with the picker only for servers? | The picker, with **System dialog…** in it: one place to choose from, and choosing local or remote isn't a decision before the dialog opens |
-| 2 | Thumbnails or a preview of the chosen file? | Later. The USDA preview dialog could be reused for a selected `.usd` |
+| 2 | Thumbnails or a preview of the chosen file? | Thumbnails: built 2026-12-28 ([ASSET_BROWSER.md](ASSET_BROWSER.md) §16). A preview pane: later, §7.4 there |
 | 3 | Bookmarks of the user's own in Places? | Planned: favourites, §3.1 |
 | 4 | Search within a server? | No. WebDAV has no usable search; a source could offer one later |
 | 5 | Favourites of files, or only folders? | **Decided: folders only** (2026-11-17) |

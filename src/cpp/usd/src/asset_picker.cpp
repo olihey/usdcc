@@ -9,14 +9,16 @@
 #include "usdcc/ui/category_section.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
-#include "usdcc/ui/theme.h"
 #include "usdcc/usd/asset_answers.h"
+#include "usdcc/usd/asset_browser_view.h"
+#include "usdcc/usd/asset_entry_model.h"
 #include "usdcc/usd/asset_path_menu.h"
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/asset_servers_editor.h"
 #include "usdcc/usd/asset_settings.h"
 #include "usdcc/usd/asset_sources.h"
 #include "usdcc/usd/properties/property_editor.h"
+#include "usdcc/usd/thumbnail_service.h"
 
 #include <pxr/usd/ar/resolvedPath.h>
 #include <pxr/usd/ar/resolver.h>
@@ -33,7 +35,6 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
-#include <QHeaderView>
 #include <QInputDialog>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -43,13 +44,12 @@
 #include <QMessageBox>
 #include <QLineEdit>
 #include <QMenu>
-#include <QPainter>
-#include <QPainterPath>
 #include <QPointer>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSet>
 #include <QShortcut>
+#include <QSlider>
 #include <QTimer>
 #include <QRadioButton>
 #include <QRegularExpression>
@@ -75,63 +75,13 @@ constexpr int kRecentCount = 10;
 constexpr int kPathRole = Qt::UserRole;
 constexpr int kKindRole = Qt::UserRole + 1;
 const QString kFolder = QStringLiteral("folder");
-const QString kFile = QStringLiteral("file");
 const QString kFavorite = QStringLiteral("favorite");
-const QString kParent = QStringLiteral("parent");  // the list's ".." row
-constexpr int kSizeRole = Qt::UserRole + 2;
-constexpr int kModifiedRole = Qt::UserRole + 3;
-constexpr auto kSortColumnKey = "AssetPicker/sortColumn";
-constexpr auto kSortOrderKey = "AssetPicker/sortOrder";
+// The rows of the list that are widgets, by AssetEntry::id.
+const QString kBusyRow = QStringLiteral("busy");
+const QString kLogInRow = QStringLiteral("login");
+const QString kMoreRow = QStringLiteral("more");
 // Whether a panel's Options section is open: AssetPicker/options/<its key>/open.
 QString optionsOpenKey(const QString& key) { return QStringLiteral("AssetPicker/options/%1/open").arg(key); }
-
-// A row of the folder's list. Sorted by any column, ".." stays on top, folders above files,
-// and rows that aren't entries (Show More, a busy or error row) at the bottom, either way.
-class EntryItem : public QTreeWidgetItem {
-public:
-    using QTreeWidgetItem::QTreeWidgetItem;
-
-    bool operator<(const QTreeWidgetItem& other) const override {
-        const QTreeWidget* tree = treeWidget();
-        const bool ascending = !tree || tree->header()->sortIndicatorOrder() == Qt::AscendingOrder;
-        const int a = rank(*this);
-        const int b = rank(other);
-        // Descending, Qt asks other < this: inverted here, the groups keep their order.
-        if (a != b) return ascending ? a < b : a > b;
-        switch (tree ? tree->sortColumn() : 0) {
-            case 1: {
-                const quint64 mine = data(0, kSizeRole).toULongLong();
-                const quint64 theirs = other.data(0, kSizeRole).toULongLong();
-                if (mine != theirs) return mine < theirs;
-                break;
-            }
-            case 2: {
-                const double mine = data(0, kModifiedRole).toDouble();
-                const double theirs = other.data(0, kModifiedRole).toDouble();
-                if (mine != theirs) return mine < theirs;
-                break;
-            }
-            case 3:
-            case 4: {
-                const int column = tree->sortColumn();
-                const int order = text(column).compare(other.text(column), Qt::CaseInsensitive);
-                if (order != 0) return order < 0;
-                break;
-            }
-            default:
-                break;
-        }
-        return text(0).compare(other.text(0), Qt::CaseInsensitive) < 0;
-    }
-
-private:
-    static int rank(const QTreeWidgetItem& item) {
-        const QString kind = item.data(0, kKindRole).toString();
-        return kind == kParent ? 0 : kind == kFolder ? 1
-                                 : kind == kFile     ? 2
-                                                     : 3;
-    }
-};
 
 // The favourite star: square, exactly as tall as the path beside it, whatever the star's
 // glyph or the stylesheet's padding would make of it.
@@ -156,6 +106,11 @@ constexpr Qt::CaseSensitivity kPathCase = Qt::CaseInsensitive;
 #else
 constexpr Qt::CaseSensitivity kPathCase = Qt::CaseSensitive;
 #endif
+
+// A row that is gone to rather than chosen.
+bool leadsToFolder(const AssetEntry* entry) {
+    return entry->kind == AssetEntry::Kind::Folder || entry->kind == AssetEntry::Kind::Parent;
+}
 
 bool isRemote(const QString& path) { return !path.isEmpty() && !isLocalAssetPath(path.toStdString()); }
 
@@ -235,34 +190,6 @@ QString defaultFavoriteLabel(const QString& path, const std::vector<AssetFavorit
         std::any_of(favorites.begin(), favorites.end(), [&name](const AssetFavorite& each) { return each.label == name; });
     if (taken && !parentOf(path).isEmpty()) name = QStringLiteral("%1 (%2)").arg(name, lastPart(parentOf(path)));
     return name;
-}
-
-// The ".." row's icon: an arrow up, in the theme's strong text color (white on a dark theme),
-// drawn as the row is made so it follows the theme.
-QIcon parentIcon() {
-    QIcon icon;
-    for (const int scale : {1, 2}) {
-        QPixmap pixmap(16 * scale, 16 * scale);
-        pixmap.setDevicePixelRatio(scale);
-        pixmap.fill(Qt::transparent);
-        QPainter painter(&pixmap);
-        painter.setRenderHint(QPainter::Antialiasing);
-        QPen pen(usdcc::ui::theme::color(usdcc::ui::theme::Token::TextStrong), 1.6);
-        pen.setCapStyle(Qt::RoundCap);
-        pen.setJoinStyle(Qt::RoundJoin);
-        painter.setPen(pen);
-        // An arrow up and to the left: the folder above.
-        QPainterPath path;
-        path.moveTo(13, 13);
-        path.lineTo(13, 9);
-        path.quadTo(13, 6, 10, 6);
-        path.lineTo(4, 6);
-        painter.drawPath(path);
-        painter.drawPolyline(QPolygonF({QPointF(7, 3), QPointF(4, 6), QPointF(7, 9)}));
-        painter.end();
-        icon.addPixmap(pixmap);
-    }
-    return icon;
 }
 
 void addRecentFolder(const QString& folder) {
@@ -523,6 +450,16 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
     bar->addWidget(m_scheme);
     bar->addWidget(m_path, 1);
     bar->addWidget(m_favorite);
+    m_entries = new AssetBrowserView(QStringLiteral("AssetPicker"), this);
+    m_entries->setObjectName(QStringLiteral("assetEntries"));
+    m_entries->setResolverContext(options.context);
+    m_entries->setMultipleSelection(options.multiple && !options.save);
+    m_entries->setRowWidgets([this](const QString& id, QWidget* view) { return makeRowWidget(id, view); });
+    bar->addWidget(m_entries->sizeSlider());
+    bar->addWidget(m_entries->modeButton());
+    // As tall as the path and the star beside it.
+    const int barHeight = m_favorite->sizeHint().height();
+    m_entries->modeButton()->setFixedSize(barHeight, barHeight);
     if (options.save) {
         m_newFolder = new QToolButton(this);
         m_newFolder->setObjectName(QStringLiteral("assetNewFolder"));
@@ -542,30 +479,7 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
     m_places->setObjectName(QStringLiteral("assetPlaces"));
     m_places->setHeaderHidden(true);
     m_places->setContextMenuPolicy(Qt::CustomContextMenu);
-    m_entries = new QTreeWidget(splitter);
-    m_entries->setObjectName(QStringLiteral("assetEntries"));
-    m_entries->setHeaderLabels({tr("Name"), tr("Size"), tr("Modified"), tr("From"), tr("Labels")});
-    // Labels are shown after Modified; From keeps its number.
-    m_entries->header()->moveSection(4, 3);
-    m_entries->setColumnHidden(4, true);
-    m_entries->setRootIsDecorated(false);
-    m_entries->setContextMenuPolicy(Qt::CustomContextMenu);
-    if (m_options.multiple && !m_options.save) m_entries->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    m_entries->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-    m_entries->header()->setStretchLastSection(false);
-    // Sorted by the column clicked, as it was last time.
-    {
-        const QSettings settings = usdcc::ui::appSettings();
-        const int column = std::clamp(settings.value(kSortColumnKey, 0).toInt(), 0, 4);
-        const auto order = settings.value(kSortOrderKey, 0).toInt() == 1 ? Qt::DescendingOrder : Qt::AscendingOrder;
-        m_entries->header()->setSortIndicator(column, order);
-        m_entries->setSortingEnabled(true);
-        connect(m_entries->header(), &QHeaderView::sortIndicatorChanged, this, [](int section, Qt::SortOrder sortOrder) {
-            QSettings stored = usdcc::ui::appSettings();
-            stored.setValue(kSortColumnKey, section);
-            stored.setValue(kSortOrderKey, sortOrder == Qt::DescendingOrder ? 1 : 0);
-        });
-    }
+    splitter->addWidget(m_entries);
     splitter->setStretchFactor(1, 1);
     splitter->setSizes({usdcc::ui::scaled::pixels(200), usdcc::ui::scaled::pixels(560)});
     layout->addWidget(splitter, 1);
@@ -696,22 +610,29 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
         navigate(path);
     });
     connect(m_places, &QTreeWidget::customContextMenuRequested, this, &AssetPickerDialog::placesMenu);
-    connect(m_entries, &QTreeWidget::customContextMenuRequested, this, &AssetPickerDialog::entriesMenu);
-    connect(m_entries, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) {
-        const QString path = item->data(0, kPathRole).toString();
-        if (item->data(0, kKindRole).toString() == kFolder || item->data(0, kKindRole).toString() == kParent) {
+    connect(m_entries, &AssetBrowserView::menuRequested, this, [this](const QModelIndex& index, const QPoint& at) {
+        QMenu menu(this);
+        populateEntryMenu(&menu, index);
+        if (!menu.isEmpty()) menu.exec(at);
+    });
+    connect(m_entries, &AssetBrowserView::opened, this, [this](const QModelIndex& index) {
+        const AssetEntry* entry = m_entries->model()->entry(index);
+        if (!entry) return;
+        const QString path = entry->path;
+        if (leadsToFolder(entry)) {
             navigate(path);
-        } else if (item->data(0, kKindRole).toString() == kFile) {
+        } else if (entry->kind == AssetEntry::Kind::File) {
             acceptCandidate(path, true);
         }
     });
-    connect(m_entries, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
-        if (item && item->data(0, kKindRole).toString() == kFile) m_fileName->setText(item->text(0));
+    connect(m_entries, &AssetBrowserView::currentChanged, this, [this](const QModelIndex& index) {
+        const AssetEntry* entry = m_entries->model()->entry(index);
+        if (entry && entry->kind == AssetEntry::Kind::File) m_fileName->setText(entry->name);
     });
     if (options.save) connect(m_fileName, &QLineEdit::textChanged, this, &AssetPickerDialog::updateSaveButton);
     if (m_revision) {
         connect(m_fileName, &QLineEdit::textChanged, this, &AssetPickerDialog::updateRevisionChoice);
-        connect(m_entries, &QTreeWidget::itemSelectionChanged, this, &AssetPickerDialog::updateRevisionChoice);
+        connect(m_entries, &AssetBrowserView::selectionChanged, this, &AssetPickerDialog::updateRevisionChoice);
         // The revisions came.
         connect(&AssetAnswers::instance(), &AssetAnswers::changed, this, [this]() {
             if (!m_revisionOf.isEmpty()) updateRevisionChoice();
@@ -719,7 +640,7 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
     }
     if (m_optionsSection) {
         connect(m_fileName, &QLineEdit::textChanged, this, &AssetPickerDialog::updateOptionFiles);
-        connect(m_entries, &QTreeWidget::itemSelectionChanged, this, &AssetPickerDialog::updateOptionFiles);
+        connect(m_entries, &AssetBrowserView::selectionChanged, this, &AssetPickerDialog::updateOptionFiles);
     }
 
     buildPlaces();
@@ -789,17 +710,13 @@ void AssetPickerDialog::updateOptionsTitle() {
 QStringList AssetPickerDialog::chosenSoFar() const {
     // As accept() reads them: several selected, else the name typed, else the row chosen.
     if (m_options.multiple && !m_options.save) {
-        QStringList files;
-        for (int i = 0; i < m_entries->topLevelItemCount(); ++i) {
-            const QTreeWidgetItem* item = m_entries->topLevelItem(i);
-            if (item->isSelected() && item->data(0, kKindRole).toString() == kFile) files << item->data(0, kPathRole).toString();
-        }
+        const QStringList files = m_entries->selectedFiles();
         if (files.size() > 1) return files;
     }
     const QString text = m_fileName->text().trimmed();
     if (text.isEmpty()) {
-        const QTreeWidgetItem* current = m_entries->currentItem();
-        if (current && current->data(0, kKindRole).toString() == kFile) return {current->data(0, kPathRole).toString()};
+        const AssetEntry* current = m_entries->currentEntry();
+        if (current && current->kind == AssetEntry::Kind::File) return {current->path};
         return {};
     }
     QString candidate = withoutFileScheme(text);
@@ -1056,43 +973,25 @@ void AssetPickerDialog::listOnWorker(const QString& location, const std::string&
         scheme == QStringLiteral("file") ? nullptr : AssetSourceRegistry::instance().forScheme(scheme.toStdString());
     m_cancel = std::make_shared<usdcc::assets::Cancel>();
     m_listing = true;
+    m_listingSince.start();
+    AssetEntry busy;
+    busy.kind = AssetEntry::Kind::Widget;
+    busy.id = kBusyRow;
     if (from.empty()) {
-        m_entries->clear();
         m_listedFiles.clear();
         m_pages.clear();
         m_next.clear();
-        addParentRow();
+        std::vector<AssetEntry> rows = parentRow();
+        rows.push_back(busy);
+        m_entries->model()->setEntries(std::move(rows));
+        // A thumbnail put there since is found.
+        m_entries->thumbnails().forgetFolder(location);
         setStatus(tr("Listing %1...").arg(displayPath(location)));
     } else {
         setStatus(tr("Listing more of %1...").arg(displayPath(location)));
-    }
-    // A busy row under what's shown until the page comes, with the seconds it has taken:
-    // a slow server's page can take half a minute. Gone when the entries are shown again.
-    {
-        auto* row = new EntryItem(m_entries);
-        row->setFlags(Qt::ItemIsEnabled);
-        auto* holder = new QWidget(m_entries);
-        holder->setObjectName(QStringLiteral("assetPickerBusy"));
-        auto* layout = new QHBoxLayout(holder);
-        layout->setContentsMargins(4, 4, 4, 4);
-        auto* bar = new QProgressBar(holder);
-        bar->setRange(0, 0);
-        bar->setTextVisible(false);
-        bar->setMaximumWidth(usdcc::ui::scaled::pixels(160));
-        bar->setMaximumHeight(usdcc::ui::scaled::pixels(8));
-        auto* label = new QLabel(tr("Waiting for the server..."), holder);
-        layout->addWidget(bar);
-        layout->addWidget(label);
-        layout->addStretch(1);
-        m_entries->setItemWidget(row, 0, holder);
-        m_entries->scrollToItem(row);
-        auto* timer = new QTimer(holder);
-        auto started = std::make_shared<QElapsedTimer>();
-        started->start();
-        connect(timer, &QTimer::timeout, label, [label, started]() {
-            label->setText(tr("Waiting for the server... %1 s").arg(started->elapsed() / 1000));
-        });
-        timer->start(1000);
+        // Under what's shown, in place of Show More's button, which has been pressed.
+        m_entries->model()->addEntry(busy);
+        m_entries->scrollTo(m_entries->model()->index(m_entries->model()->rowCount() - 1, 0));
     }
 
     const std::shared_ptr<usdcc::assets::Cancel> cancel = m_cancel;
@@ -1172,37 +1071,31 @@ void AssetPickerDialog::listOnWorker(const QString& location, const std::string&
 
 void AssetPickerDialog::showEntries(const std::vector<Listed>& entries, const QString& error, const QString& loginCredential,
                                     const QString& loginScheme) {
-    m_entries->clear();
     m_listedFiles.clear();
-    addParentRow();
+    std::vector<AssetEntry> rows = parentRow();
     if (!error.isEmpty() && m_options.save && m_newFolders.contains(m_location)) {
+        m_entries->model()->setEntries(std::move(rows));
         setStatus(tr("A new folder: it's made when a file is saved in it"));
         return;
     }
     if (!error.isEmpty()) {
-        auto* item = new EntryItem(m_entries, QStringList{error});
-        item->setDisabled(true);
-        item->setToolTip(0, error);
-        setStatus(tr("Couldn't list %1: %2").arg(displayPath(m_location), error));
+        AssetEntry note;
+        note.kind = AssetEntry::Kind::Note;
+        note.name = error;
+        note.toolTip = error;
+        rows.push_back(note);
         if (!loginCredential.isEmpty()) {
             // Here, where the user is browsing, a question is safe; resolving never asks
             // (docs/in-progress/REMOTE_ASSETS.md §10).
-            auto* row = new EntryItem(m_entries);
-            row->setFlags(Qt::ItemIsEnabled);
-            auto* login = new QPushButton(tr("Log In as %1...").arg(loginCredential), m_entries);
-            login->setObjectName(QStringLiteral("assetPickerLogIn"));
-            login->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
-            auto* holder = new QWidget(m_entries);
-            auto* layout = new QHBoxLayout(holder);
-            layout->setContentsMargins(0, 2, 0, 2);
-            layout->addWidget(login);
-            layout->addStretch(1);
-            m_entries->setItemWidget(row, 0, holder);
-            const QString location = m_location;
-            connect(login, &QPushButton::clicked, this, [this, loginCredential, loginScheme, location]() {
-                if (showAssetLoginDialog(this, loginCredential, loginScheme) && location == m_location) listOnWorker(location);
-            });
+            m_loginCredential = loginCredential;
+            m_loginScheme = loginScheme;
+            AssetEntry login;
+            login.kind = AssetEntry::Kind::Widget;
+            login.id = kLogInRow;
+            rows.push_back(login);
         }
+        m_entries->model()->setEntries(std::move(rows));
+        setStatus(tr("Couldn't list %1: %2").arg(displayPath(m_location), error));
         return;
     }
     QList<QRegularExpression> filters;
@@ -1210,10 +1103,6 @@ void AssetPickerDialog::showEntries(const std::vector<Listed>& entries, const QS
         filters << QRegularExpression(QRegularExpression::wildcardToRegularExpression(pattern),
                                       QRegularExpression::CaseInsensitiveOption);
     }
-    // Sorted once all are in, by the column chosen (EntryItem), rather than as each comes.
-    m_entries->setSortingEnabled(false);
-    const QIcon folderIcon = style()->standardIcon(QStyle::SP_DirIcon);
-    const QIcon fileIcon = style()->standardIcon(QStyle::SP_FileIcon);
     int folders = 0;
     int files = 0;
     bool origins = false;
@@ -1226,14 +1115,14 @@ void AssetPickerDialog::showEntries(const std::vector<Listed>& entries, const QS
         const QString path = !entry.path.isEmpty()                    ? entry.path
                              : entry.folder && (isRemote(m_location)) ? childOf(entry.name) + QStringLiteral("/")
                                                                       : childOf(entry.name);
-        auto* item = new EntryItem(m_entries);
-        item->setText(0, entry.name);
-        item->setIcon(0, entry.folder ? folderIcon : fileIcon);
-        if (!entry.folder) item->setText(1, usdcc::core::byteSizeText(qint64(entry.size)));
-        if (entry.modified > 0) {
-            item->setText(2, QDateTime::fromSecsSinceEpoch(qint64(entry.modified)).toString(QStringLiteral("yyyy-MM-dd hh:mm")));
-        }
-        item->setText(3, entry.origin);
+        AssetEntry row;
+        row.kind = entry.folder ? AssetEntry::Kind::Folder : AssetEntry::Kind::File;
+        row.name = entry.name;
+        row.path = path;
+        row.size = entry.folder ? 0 : entry.size;
+        row.modified = entry.modified;
+        row.origin = entry.origin;
+        row.toolTip = displayPath(path);
         if (!entry.labels.empty()) {
             // In the server's order, then what its list hasn't, by name.
             std::vector<std::pair<QString, QString>> ordered = entry.labels;
@@ -1244,14 +1133,10 @@ void AssetPickerDialog::showEntries(const std::vector<Listed>& entries, const QS
             });
             QStringList shown;
             for (const auto& [name, revision] : ordered) shown << QStringLiteral("%1 → %2").arg(name, revision);
-            item->setText(4, shown.join(QStringLiteral(", ")));
+            row.labels = shown.join(QStringLiteral(", "));
             labelled = true;
         }
-        item->setData(0, kSizeRole, entry.folder ? quint64(0) : quint64(entry.size));
-        item->setData(0, kModifiedRole, entry.modified);
-        item->setData(0, kPathRole, path);
-        item->setData(0, kKindRole, entry.folder ? kFolder : kFile);
-        item->setToolTip(0, displayPath(path));
+        rows.push_back(std::move(row));
         origins = origins || !entry.origin.isEmpty();
         if (entry.folder) {
             ++folders;
@@ -1260,9 +1145,16 @@ void AssetPickerDialog::showEntries(const std::vector<Listed>& entries, const QS
             m_listedFiles << path;
         }
     }
-    m_entries->setColumnHidden(3, !origins);
-    m_entries->setColumnHidden(4, !labelled);
-    m_entries->setSortingEnabled(true);
+    if (!m_next.empty()) {
+        // A folder too big for one page: the next one on request, as each may take a while.
+        AssetEntry more;
+        more.kind = AssetEntry::Kind::Widget;
+        more.id = kMoreRow;
+        rows.push_back(more);
+    }
+    m_entries->details()->setColumnHidden(AssetEntryModel::OriginColumn, !origins);
+    m_entries->details()->setColumnHidden(AssetEntryModel::LabelsColumn, !labelled);
+    m_entries->model()->setEntries(std::move(rows));
     const QString label = labelFilter();
     if (!label.isEmpty() && isRemote(m_location) && m_next.empty()) {
         setStatus(files == 0 && folders == 0 ? tr("No files with %1 here").arg(label)
@@ -1274,31 +1166,54 @@ void AssetPickerDialog::showEntries(const std::vector<Listed>& entries, const QS
     } else {
         setStatus(tr("The first %1 folders and %2 files: there are more").arg(folders).arg(files));
     }
-    if (!m_next.empty()) {
-        // A folder too big for one page: the next one on request, as each may take a while.
-        auto* row = new EntryItem(m_entries);
-        row->setFlags(Qt::ItemIsEnabled);
-        auto* more = new QPushButton(tr("Show More"), m_entries);
-        more->setObjectName(QStringLiteral("assetPickerShowMore"));
-        more->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
-        auto* holder = new QWidget(m_entries);
-        auto* layout = new QHBoxLayout(holder);
-        layout->setContentsMargins(0, 2, 0, 2);
-        layout->addWidget(more);
-        layout->addStretch(1);
-        m_entries->setItemWidget(row, 0, holder);
-        const QString location = m_location;
-        const std::string next = m_next;
-        connect(more, &QPushButton::clicked, this, [this, location, next, more]() {
-            more->setEnabled(false);
-            if (location == m_location && !m_listing) listOnWorker(location, next);
-        });
-    }
     // A file named in the field is selected when it's here.
-    for (int i = 0; i < m_entries->topLevelItemCount(); ++i) {
-        if (m_entries->topLevelItem(i)->text(0) == m_fileName->text()) m_entries->setCurrentItem(m_entries->topLevelItem(i));
-    }
+    const QModelIndex named = m_entries->model()->find(m_fileName->text());
+    if (named.isValid()) m_entries->setCurrentIndex(named);
     updateOptionFiles();
+}
+
+QWidget* AssetPickerDialog::makeRowWidget(const QString& id, QWidget* parent) {
+    auto* holder = new QWidget(parent);
+    auto* layout = new QHBoxLayout(holder);
+    if (id == kBusyRow) {
+        // Until the page comes, with the seconds it has taken: a slow server's can take half a
+        // minute.
+        holder->setObjectName(QStringLiteral("assetPickerBusy"));
+        layout->setContentsMargins(4, 4, 4, 4);
+        auto* bar = new QProgressBar(holder);
+        bar->setRange(0, 0);
+        bar->setTextVisible(false);
+        bar->setMaximumWidth(usdcc::ui::scaled::pixels(160));
+        bar->setMaximumHeight(usdcc::ui::scaled::pixels(8));
+        auto* label = new QLabel(tr("Waiting for the server..."), holder);
+        layout->addWidget(bar);
+        layout->addWidget(label);
+        auto* timer = new QTimer(holder);
+        connect(timer, &QTimer::timeout, label, [label, since = m_listingSince]() {
+            label->setText(tr("Waiting for the server... %1 s").arg(since.elapsed() / 1000));
+        });
+        timer->start(1000);
+    } else {
+        layout->setContentsMargins(0, 2, 0, 2);
+        auto* button = new QPushButton(id == kLogInRow ? tr("Log In as %1...").arg(m_loginCredential) : tr("Show More"), holder);
+        button->setObjectName(id == kLogInRow ? QStringLiteral("assetPickerLogIn") : QStringLiteral("assetPickerShowMore"));
+        button->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+        button->setEnabled(!m_listing);
+        layout->addWidget(button);
+        const QString location = m_location;
+        if (id == kLogInRow) {
+            connect(button, &QPushButton::clicked, this, [this, location]() {
+                if (showAssetLoginDialog(this, m_loginCredential, m_loginScheme) && location == m_location) listOnWorker(location);
+            });
+        } else {
+            connect(button, &QPushButton::clicked, this, [this, location, next = m_next, button]() {
+                button->setEnabled(false);
+                if (location == m_location && !m_listing) listOnWorker(location, next);
+            });
+        }
+    }
+    layout->addStretch(1);
+    return holder;
 }
 
 void AssetPickerDialog::buildPlaces() {
@@ -1385,15 +1300,15 @@ void AssetPickerDialog::goUp() {
     if (!parent.isNull()) navigate(parent);
 }
 
-void AssetPickerDialog::addParentRow() {
+std::vector<AssetEntry> AssetPickerDialog::parentRow() const {
     const QString parent = parentLocation();
-    if (parent.isNull()) return;
-    auto* item = new EntryItem(m_entries);
-    item->setText(0, QStringLiteral(".."));
-    item->setIcon(0, parentIcon());
-    item->setData(0, kPathRole, parent);
-    item->setData(0, kKindRole, kParent);
-    item->setToolTip(0, parent.isEmpty() ? tr("The folder above: This PC") : tr("The folder above: %1").arg(displayPath(parent)));
+    if (parent.isNull()) return {};
+    AssetEntry row;
+    row.kind = AssetEntry::Kind::Parent;
+    row.name = QStringLiteral("..");
+    row.path = parent;
+    row.toolTip = parent.isEmpty() ? tr("The folder above: This PC") : tr("The folder above: %1").arg(displayPath(parent));
+    return {row};
 }
 
 void AssetPickerDialog::updateFavoriteButton() {
@@ -1513,13 +1428,7 @@ void AssetPickerDialog::accept() {
     }
     // Several listed files chosen at once (AssetPickerOptions::multiple), in the list's order.
     if (m_options.multiple && !m_options.save) {
-        QStringList files;
-        for (int i = 0; i < m_entries->topLevelItemCount(); ++i) {
-            QTreeWidgetItem* item = m_entries->topLevelItem(i);
-            if (item->isSelected() && item->data(0, kKindRole).toString() == kFile) {
-                files << item->data(0, kPathRole).toString();
-            }
-        }
+        const QStringList files = m_entries->selectedFiles();
         if (files.size() > 1) {
             m_chosenMany.clear();
             QString folder;
@@ -1549,19 +1458,18 @@ void AssetPickerDialog::accept() {
         }
     }
     const QString text = m_fileName->text().trimmed();
-    QTreeWidgetItem* current = m_entries->currentItem();
+    const AssetEntry* current = m_entries->currentEntry();
     // Enter on a folder or ".." in the list goes there, whatever the file name says.
-    if (current && m_entries->hasFocus() &&
-        (current->data(0, kKindRole).toString() == kFolder || current->data(0, kKindRole).toString() == kParent)) {
-        navigate(current->data(0, kPathRole).toString());
+    if (current && m_entries->hasFocus() && leadsToFolder(current)) {
+        navigate(QString(current->path));
         return;
     }
     if (text.isEmpty()) {
         if (!current) return;
-        const QString path = current->data(0, kPathRole).toString();
-        if (current->data(0, kKindRole).toString() == kFolder || current->data(0, kKindRole).toString() == kParent) {
+        const QString path = current->path;
+        if (leadsToFolder(current)) {
             navigate(path);
-        } else if (current->data(0, kKindRole).toString() == kFile) {
+        } else if (current->kind == AssetEntry::Kind::File) {
             acceptCandidate(path, true);
         }
         return;
@@ -1785,21 +1693,15 @@ void AssetPickerDialog::placesMenu(const QPoint& at) {
     menu.exec(m_places->viewport()->mapToGlobal(at));
 }
 
-void AssetPickerDialog::entriesMenu(const QPoint& at) {
-    QMenu menu(this);
-    populateEntryMenu(&menu, m_entries->itemAt(at));
-    if (!menu.isEmpty()) menu.exec(m_entries->viewport()->mapToGlobal(at));
-}
-
-void AssetPickerDialog::populateEntryMenu(QMenu* menu, QTreeWidgetItem* item) {
-    if (!item || item->data(0, kKindRole).toString().isEmpty() || item->data(0, kKindRole).toString() == kParent) return;
-    const QString kind = item->data(0, kKindRole).toString();
-    const QString path = item->data(0, kPathRole).toString();
-    if (kind == kFolder) {
+void AssetPickerDialog::populateEntryMenu(QMenu* menu, const QModelIndex& index) {
+    const AssetEntry* entry = m_entries->model()->entry(index);
+    if (!entry || (entry->kind != AssetEntry::Kind::Folder && entry->kind != AssetEntry::Kind::File)) return;
+    const QString path = entry->path;
+    if (entry->kind == AssetEntry::Kind::Folder) {
         QAction* add = menu->addAction(tr("Add to Favourites..."), this, [this, path]() { addFavoriteNamed(path); });
         add->setEnabled(!path.isEmpty() && !isAssetFavorite(path));
     }
-    if (kind != kFile || path.isEmpty()) {
+    if (entry->kind != AssetEntry::Kind::File || path.isEmpty()) {
         // A folder's path; the block and commands are for a file's.
         menu->addAction(tr("Copy Path"), this, [path]() { QApplication::clipboard()->setText(displayPath(path)); });
         return;
@@ -1808,7 +1710,7 @@ void AssetPickerDialog::populateEntryMenu(QMenu* menu, QTreeWidgetItem* item) {
     // found, and nothing written, so no stage and nothing to rewrite.
     AssetPathContext context = pickedPathContext(path.toStdString());
     context.state = AssetPathContext::State::Found;
-    context.origin = item->text(3).toStdString();
+    context.origin = entry->origin.toStdString();
     context.environment = assetsContext(m_options.context).environment();
     addAssetPathActions(menu, context, this);
 }
