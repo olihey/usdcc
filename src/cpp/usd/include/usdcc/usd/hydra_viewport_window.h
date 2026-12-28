@@ -132,6 +132,10 @@ struct ViewportLayer {
     LayerBlend blend = LayerBlend::Over;
     double opacity = 1.0;  // 0-1
     std::optional<int> renderScale;  // one of kRenderScales, of the viewport's size; none: the viewport's
+    // A frame in which something moved is shown once this renderer has drawn it too, or after
+    // ViewportLayers::kLongestWait. Without it, one that works in the background shows its last
+    // picture until it has the next, over a base that has moved on.
+    bool waitForPicture = false;
     bool operator==(const ViewportLayer&) const = default;
 };
 

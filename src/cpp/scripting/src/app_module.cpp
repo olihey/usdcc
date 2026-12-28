@@ -1329,6 +1329,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             result["blend"] = std::string(usdcc::usd::layerBlendName(found.blend));
             result["opacity"] = found.opacity;
             result["render_scale"] = found.renderScale;
+            result["wait_for_picture"] = found.waitForPicture;
             return result;
         },
         py::arg("id"), py::arg("layer"));
@@ -1359,7 +1360,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
         [](int id, const std::string& layer, const std::optional<std::string>& name, std::optional<bool> enabled,
            const std::optional<std::string>& renderer, const std::optional<std::string>& shading,
            const std::optional<std::string>& renderPass, const std::optional<std::string>& blend, std::optional<double> opacity,
-           std::optional<int> renderScale) {
+           std::optional<int> renderScale, std::optional<bool> waitForPicture) {
             ViewportViewPanel& viewport = viewportWithId(id);
             layerWithId(viewport, layer);
             // All of them read first: one that is refused leaves the layer as it was.
@@ -1384,11 +1385,13 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
                 if (blended) edited.blend = *blended;
                 if (opacity) edited.opacity = *opacity;
                 if (renderScale) edited.renderScale = *renderScale ? renderScale : std::nullopt;
+                if (waitForPicture) edited.waitForPicture = *waitForPicture;
             });
         },
         py::arg("id"), py::arg("layer"), py::arg("name") = py::none(), py::arg("enabled") = py::none(),
         py::arg("renderer") = py::none(), py::arg("shading") = py::none(), py::arg("render_pass") = py::none(),
-        py::arg("blend") = py::none(), py::arg("opacity") = py::none(), py::arg("render_scale") = py::none());
+        py::arg("blend") = py::none(), py::arg("opacity") = py::none(), py::arg("render_scale") = py::none(),
+        py::arg("wait_for_picture") = py::none());
     m.def(
         "viewport_layer_settings",
         [](int id, const std::string& layer) {

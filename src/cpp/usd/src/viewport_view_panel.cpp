@@ -2147,6 +2147,7 @@ static QJsonArray viewportLayersToJson(const std::vector<ViewportLayer>& layers)
         if (layer.opacity != 1.0) json.insert(QStringLiteral("opacity"), layer.opacity);
         if (!layer.name.empty()) json.insert(QStringLiteral("name"), QString::fromStdString(layer.name));
         if (layer.renderScale) json.insert(QStringLiteral("renderScale"), *layer.renderScale);
+        if (layer.waitForPicture) json.insert(QStringLiteral("waitForPicture"), true);
         if (layer.blend != LayerBlend::Over) json.insert(QStringLiteral("blend"), QString::fromLatin1(layerBlendName(layer.blend)));
         if (!layer.renderPass.IsEmpty()) json.insert(QStringLiteral("renderPass"), QString::fromStdString(layer.renderPass.GetString()));
         if (const QJsonObject settings = rendererValuesToJson(layer.settings); !settings.isEmpty()) {
@@ -2170,6 +2171,7 @@ static std::vector<ViewportLayer> viewportLayersFromJson(const QJsonArray& array
         layer.opacity = std::clamp(json.value(QStringLiteral("opacity")).toDouble(1.0), 0.0, 1.0);
         layer.name = json.value(QStringLiteral("name")).toString().toStdString();
         if (const int scale = json.value(QStringLiteral("renderScale")).toInt(); isRenderScale(scale)) layer.renderScale = scale;
+        layer.waitForPicture = json.value(QStringLiteral("waitForPicture")).toBool();
         layer.blend = layerBlendFromName(json.value(QStringLiteral("blend")).toString()).value_or(LayerBlend::Over);
         const std::string pass = json.value(QStringLiteral("renderPass")).toString().toStdString();
         if (PXR_NS::SdfPath::IsValidPathString(pass)) layer.renderPass = PXR_NS::SdfPath(pass);
@@ -2442,6 +2444,15 @@ void ViewportViewPanel::addLayerEntries(QMenu* menu) {
             connect(action, &QAction::triggered, this,
                     [this, id, percent]() { m_viewport->editLayer(id, [percent](ViewportLayer& l) { l.opacity = percent / 100.0; }); });
         }
+        QAction* wait = entry->addAction(tr("Wait for Its Picture"));
+        wait->setObjectName(QStringLiteral("layerWait"));
+        wait->setCheckable(true);
+        wait->setChecked(layer->waitForPicture);
+        connect(wait, &QAction::triggered, this,
+                [this, id](bool on) { m_viewport->editLayer(id, [on](ViewportLayer& l) { l.waitForPicture = on; }); });
+        entry->addSeparator();
+        QAction* settings = entry->addAction(tr("Renderer Settings..."), this, [this, id]() { showLayerSettingsDialog(id); });
+        settings->setObjectName(QStringLiteral("layerRendererSettings"));
         entry->addSeparator();
         QAction* remove = entry->addAction(tr("Remove"), this, [this, id]() { m_viewport->removeLayer(id); });
         remove->setObjectName(QStringLiteral("layerRemove"));
