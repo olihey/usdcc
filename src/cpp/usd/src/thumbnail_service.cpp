@@ -216,10 +216,12 @@ void ThumbnailService::want(const QObject* view, std::vector<ThumbnailRequest> f
         m_wanted.insert(m_wanted.begin(), Wanted{view, std::move(files), sizeClass(side), context, std::move(places)});
     }
     // What none of them wants any more isn't rendered.
-    std::erase_if(m_renders, [this](const Render& each) {
-        return !each.asked && std::none_of(m_wanted.begin(), m_wanted.end(), [&each](const Wanted& wanted) { return wanted.places.contains(each.version); });
-    });
+    std::erase_if(m_renders, [this](const Render& each) { return !each.asked && !isWanted(each.version); });
     startNext();
+}
+
+bool ThumbnailService::isWanted(const QString& version) const {
+    return std::any_of(m_wanted.begin(), m_wanted.end(), [&version](const Wanted& view) { return view.places.contains(version); });
 }
 
 bool ThumbnailService::canMake(const QString& path) { return isImageFile(path.toStdString()) || isModelFile(path.toStdString()); }
@@ -320,8 +322,10 @@ void ThumbnailService::start(const ThumbnailRequest& file, int side, const PXR_N
             }
             m_running.remove(imageKey(version, side));
             // Under never, set since: the views are told by the setting.
-            // What was asked for while this looked is on its way already.
-            if (mayMake() && !m_quitting && (asked || !isMaking(file))) m_renders.push_back({file, version, side, context, asked});
+            // What was asked for while this looked is on its way already, and what every view
+            // scrolled away from meanwhile is looked for again when one wants it.
+            const bool toRender = asked || (isWanted(version) && !isMaking(file));
+            if (mayMake() && !m_quitting && toRender) m_renders.push_back({file, version, side, context, asked});
             startNext();
         });
 }
