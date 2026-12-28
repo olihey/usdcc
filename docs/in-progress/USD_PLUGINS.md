@@ -1176,7 +1176,10 @@ packs/
   ([in_use_marker.h](../../src/cpp/scripting/include/usdcc/scripting/in_use_marker.h), the rule of
   PYTHON_PACKAGES.md §3), and nothing in use is deleted. Installing and removing take effect at
   the next start.
-- **Other versions' folders** are deleted at a start once this version is the newer one and no
+- **usdcc_node loads the app's packs,** from the app's store, though its own profile is another
+  ([RENDER_NODE.md](RENDER_NODE.md) §4.3). It holds their `.in-use` as the app does, but deletes
+  nothing: neither a pack marked removed, which it doesn't load, nor another version's folder.
+- **Other versions' folders** are deleted at a start of the app once this version is the newer one and no
   usdcc uses them. A newer version's stay: fetched for an update that isn't installed yet.
 
 ### 10.3 What a release publishes

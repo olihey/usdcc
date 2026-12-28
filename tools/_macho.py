@@ -53,7 +53,24 @@ def macho_files(folder):
                   if is_macho(Path(root) / name) and _is_linked(Path(root) / name))
 
 
+# otool's answers, by what it was asked and the state of the file: a deploy asks the same
+# about its libraries once for every file that links them.
+_answers = {}
+
+
 def _otool(option, path):
+    """What `otool` prints for a file, run once for as long as the file stays as it is."""
+    try:
+        status = os.stat(path)
+    except OSError as error:
+        fail(f"otool {option} couldn't read {path}: {error.strerror}")
+    key = (option, str(path), status.st_dev, status.st_ino, status.st_size, status.st_mtime_ns, status.st_ctime_ns)
+    if key not in _answers:
+        _answers[key] = _run_otool(option, path)
+    return _answers[key]
+
+
+def _run_otool(option, path):
     result = subprocess.run(["otool", option, str(path)], capture_output=True, text=True)
     if result.returncode != 0:
         fail(f"otool {option} couldn't read {path}: {result.stderr.strip()}")

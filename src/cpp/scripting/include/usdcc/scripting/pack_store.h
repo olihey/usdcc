@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QString>
+
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -64,12 +66,18 @@ public:
         // The folder the app's own libraries are in, which a pack's lib is linked to
         // on Linux and macOS: its files' RUNPATHs lead there, as in an install.
         std::filesystem::path libraries;
+        // Whether prepare() deletes the packs marked removed and the older versions'. Not in
+        // usdcc_node, which loads the app's packs and leaves the tidying to the app.
+        bool tidies = true;
     };
 
     // The user's data folder, core::version() (for a development build, the release it
     // follows), this platform and the folder OpenUSD's libraries were loaded from.
     // Needs the Qt application object.
     static Options defaultOptions();
+    // usdcc_node's: the app's store, not one in the node's own profile. `appName` is the
+    // name the app runs under (app::profileName()).
+    static Options nodeOptions(const QString& appName);
     // What a release's files call this platform: "windows-x64", "linux-arm64",
     // "macos-arm64". Empty where no release is made.
     static std::string platformName();
@@ -100,9 +108,9 @@ public:
 
     // At the start, before the plugins are scanned. Deletes the packs marked removed
     // and the folders of versions lower than this one, where no usdcc uses them
-    // (`keepVersions` stay: a downloaded update's). Then makes each of this version's
-    // packs loadable and holds its .in-use. Returns them; one with a `problem`, or
-    // still marked removed, must not be loaded.
+    // (`keepVersions` stay: a downloaded update's), if Options::tidies. Then makes each
+    // of this version's packs loadable and holds its .in-use. Returns them; one with a
+    // `problem`, or still marked removed, must not be loaded.
     std::vector<InstalledPack> prepare(const std::set<std::string>& keepVersions = {});
     // What prepare() returned.
     const std::vector<InstalledPack>& prepared() const { return m_prepared; }
