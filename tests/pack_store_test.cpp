@@ -336,7 +336,7 @@ USDCC_TEST(pack_store_of_a_node_is_the_apps) {
 
     const std::filesystem::path older = sandbox.pack("a", "26.12.1");
     const std::filesystem::path going = sandbox.pack("going");
-    const std::filesystem::path kept = sandbox.pack("kept");
+    sandbox.pack("kept");
     PackStore::Options options = sandbox.options();
     options.tidies = false;
     PackStore store(options);
