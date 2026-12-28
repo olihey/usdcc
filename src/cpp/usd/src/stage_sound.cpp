@@ -8,11 +8,13 @@
 #include "usdcc/core/worker.h"
 #include "usdcc/usd/asset_answers.h"
 #include "usdcc/usd/audio_tracks.h"
+#include "usdcc/usd/hydra_viewport_window.h"
 #include "usdcc/usd/playback.h"
 #include "usdcc/usd/stage.h"
 
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usdGeom/xformCache.h>
 
 #include <QDeadlineTimer>
 #include <QDir>
@@ -88,17 +90,41 @@ struct Written {
     std::map<std::string, std::string> problems;  // of the files that can't be played
 };
 
+// The places of each of `tracks` at each frame: none for a sound without one.
+std::vector<std::vector<audio::Place>> placesOver(const Stage& stage, const std::vector<AudioTrack>& tracks, double first,
+                                                  const std::vector<std::optional<PXR_NS::GfMatrix4d>>& listeners) {
+    std::vector<std::vector<audio::Place>> places(tracks.size());
+    PXR_NS::UsdGeomXformCache transforms;
+    for (std::size_t frame = 0; frame < listeners.size(); ++frame) {
+        transforms.SetTime(first + static_cast<double>(frame));
+        const std::optional<PXR_NS::GfMatrix4d>& listener = listeners[frame];
+        for (std::size_t i = 0; i < tracks.size(); ++i) {
+            if (!tracks[i].spatial) continue;
+            const PXR_NS::UsdPrim prim = stage.usdStage()->GetPrimAtPath(tracks[i].prim);
+            places[i].push_back(listener ? placeOf(prim, transforms, *listener) : audio::Place{});
+        }
+    }
+    return places;
+}
+
 // On a worker.
-Written readAndWrite(const std::vector<AudioTrack>& tracks, const PXR_NS::ArResolverContext& context, double gainStart,
+Written readAndWrite(const std::vector<AudioTrack>& tracks, const std::vector<std::vector<audio::Place>>& places, const PXR_NS::ArResolverContext& context, double gainStart,
                      const audio::Timeline& timeline, std::int64_t samples, const QString& path) {
     Written written;
     std::map<std::string, ReadSound> files;
     std::vector<audio::Track> mixed;
-    for (const AudioTrack& track : tracks) {
+    std::vector<std::vector<audio::Place>> placed;  // of `mixed`, by frame
+    for (std::size_t i = 0; i < tracks.size(); ++i) {
+        const AudioTrack& track = tracks[i];
         if (track.file.empty()) continue;
         const auto [file, isNew] = files.try_emplace(track.file);
         if (isNew) file->second = readSound(track.file, context);
         if (file->second.sound) {
+            placed.resize(std::max(placed.size(), places[i].size()));
+            for (std::size_t frame = 0; frame < places[i].size(); ++frame) {
+                placed[frame].resize(mixed.size());
+                placed[frame].push_back(places[i][frame]);
+            }
             mixed.push_back(trackToMix(track, gainStart, file->second.sound));
         } else {
             written.problems[track.file] = file->second.problem;
@@ -110,12 +136,17 @@ Written readAndWrite(const std::vector<AudioTrack>& tracks, const PXR_NS::ArReso
     if (!file.open(QIODevice::WriteOnly)) return written;
     const bool all = audio::writeWav(mixed, timeline, samples, [&file](std::span<const std::byte> bytes) {
         const auto size = static_cast<qint64>(bytes.size());
-        return file.write(reinterpret_cast<const char*>(bytes.data()), size) == size;
-    });
+        return file.write(reinterpret_cast<const char*>(bytes.data()), size) == size; }, placed);
     written.ok = all && file.commit();
     return written;
 }
 }  // namespace
+
+std::optional<PXR_NS::GfMatrix4d> listenerIn(const HydraViewportWindow& window) {
+    const PXR_NS::GfFrustum frustum = window.frustum();
+    if (frustum.GetProjectionType() != PXR_NS::GfFrustum::Perspective) return std::nullopt;
+    return frustum.ComputeViewMatrix();
+}
 
 bool hasSound(const Stage& stage) { return !audioPrims(stage.usdStage()).empty(); }
 
@@ -128,7 +159,8 @@ bool playsFile(const Stage& stage, const QString& file) {
     });
 }
 
-bool writeStageSound(const Stage& stage, double first, int frames, const QString& file, QString* error) {
+bool writeStageSound(const Stage& stage, double first, int frames, const QString& file, QString* error,
+                     const std::vector<std::optional<PXR_NS::GfMatrix4d>>& listeners) {
     const TimeRange range{first, first + std::max(0, frames - 1)};
     const std::vector<AudioTrack> tracks = waitForTracks(stage, range).tracks;
     const double rate = timeCodesPerSecond(stage.usdStage());
@@ -140,8 +172,8 @@ bool writeStageSound(const Stage& stage, double first, int frames, const QString
     QEventLoop loop;
     usdcc::core::runOnWorker(
         &loop, {.category = kCategory, .what = "Writing the sound", .ownThread = true},
-        [tracks, context = stage.usdStage()->GetPathResolverContext(), gainStart = playbackFrames(range).start, timeline, samples, file] {
-            return readAndWrite(tracks, context, gainStart, timeline, samples, file);
+        [tracks, places = placesOver(stage, tracks, first, listeners), context = stage.usdStage()->GetPathResolverContext(), gainStart = playbackFrames(range).start, timeline, samples, file] {
+            return readAndWrite(tracks, places, context, gainStart, timeline, samples, file);
         },
         [&written, &loop](std::optional<Written> done) {
             written = std::move(done);

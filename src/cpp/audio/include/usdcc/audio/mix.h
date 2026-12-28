@@ -4,6 +4,7 @@
 // tracks and a place in the playback to samples, with no device and no clock. Playback itself
 // is `frameAfter()`'s (usdcc/usd/playback.h): whole frames, the last one included.
 
+#include "usdcc/audio/place.h"
 #include "usdcc/audio/sound.h"
 
 #include <cstdint>
@@ -43,8 +44,8 @@ std::optional<double> timeAt(const Timeline& timeline, std::int64_t sample);
 
 // Fills `stereo` (left, right, left, ...) with what sounds from `from` on, in samples after
 // playback started: silence before 0 and after the end. Loud sounds together are clamped to
-// -1..1. The same `from` always gives the same samples. It allocates nothing and locks
-// nothing, so a device's thread can call it.
-void mix(std::span<const Track> tracks, const Timeline& timeline, std::int64_t from, std::span<float> stereo);
+// -1..1. The same `from` and `places` always give the same samples. It allocates nothing and
+// locks nothing, so a device's thread can call it.
+void mix(std::span<const Track> tracks, const Timeline& timeline, std::int64_t from, std::span<float> stereo, const PlaceStep& places = {});
 
 }  // namespace usdcc::audio

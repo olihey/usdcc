@@ -1,6 +1,7 @@
 #include "usdcc/usd/playblast.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/usd/audio_playback.h"
 #include "usdcc/usd/hydra_viewport_window.h"
 #include "usdcc/usd/stage.h"
 #include "usdcc/usd/stage_sound.h"
@@ -13,6 +14,8 @@
 #include <QRegularExpression>
 
 #include <cmath>
+#include <optional>
+#include <vector>
 
 namespace usdcc::usd {
 
@@ -107,6 +110,7 @@ QStringList playblast(HydraViewportWindow& window, Stage& stage, const Playblast
         return fail(QObject::tr("its sound would replace %1, which the stage plays; name the images differently")
                         .arg(QDir::toNativeSeparators(soundFile)));
     }
+    std::vector<std::optional<PXR_NS::GfMatrix4d>> listeners;
     const std::vector<double> frames = playblastFrames(options);
     const double before = stage.time();
     const int total = int(frames.size());
@@ -132,13 +136,14 @@ QStringList playblast(HydraViewportWindow& window, Stage& stage, const Playblast
             return fail(QObject::tr("couldn't write %1").arg(QDir::toNativeSeparators(file)));
         }
         written << file;
+        if (sounds && soundsInSpace()) listeners.push_back(listenerIn(window));
         ++done;
         if (progress && !progress(done, total)) break;
     }
     stage.setTime(before);
     if (sounds && done > 0) {
         QString why;
-        if (!writeStageSound(stage, frames.front(), done, soundFile, &why)) return fail(why);
+        if (!writeStageSound(stage, frames.front(), done, soundFile, &why, listeners)) return fail(why);
         written << soundFile;
     }
     USDCC_LOG_INFO("usdcc.playblast", "Playblast: {} frames written, the first {}", done,

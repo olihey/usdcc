@@ -12,9 +12,12 @@
 #include "usdcc/usd/physics_session.h"
 #include "usdcc/usd/playback.h"
 #include "usdcc/usd/stage_manager.h"
+#include "usdcc/usd/stage_sound.h"
+#include "usdcc/usd/viewport_view_panel.h"
 
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usdGeom/xformCache.h>
 
 #include <QCoreApplication>
 
@@ -36,6 +39,7 @@ constexpr auto kVolumeKey = "Audio/volume";
 constexpr auto kMutedKey = "Audio/muted";
 constexpr auto kWaveformKey = "Audio/waveform";
 constexpr auto kScrubKey = "Audio/scrub";
+constexpr auto kSpaceKey = "Audio/space";
 constexpr auto kOutputKey = "Audio/output";
 constexpr auto kDelayKey = "Audio/delay";
 
@@ -124,6 +128,16 @@ usdcc::core::Settings& audioSettings() {
             .type = usdcc::core::SettingType::Bool,
             .defaultValue = true,
         });
+        settings.define({
+            .key = kSpaceKey,
+            .category = "Audio",
+            .group = "Timeline",
+            .label = "Sound in Space",
+            .description = "Hear a sound from its place in the scene, by the viewport's camera, unless it says it has none (auralMode nonSpatial). "
+                           "Off, every sound is as loud as in its file.",
+            .type = usdcc::core::SettingType::Bool,
+            .defaultValue = true,
+        });
         defineOutput(settings, {});
         settings.define({
             .key = kDelayKey,
@@ -153,6 +167,8 @@ bool showsWaveform() { return audioSettings().get<bool>(kWaveformKey, true); }
 bool setShowsWaveform(bool shows) { return audioSettings().setValue(kWaveformKey, shows); }
 bool soundsWhileScrubbing() { return audioSettings().get<bool>(kScrubKey, true); }
 bool setSoundsWhileScrubbing(bool sounds) { return audioSettings().setValue(kScrubKey, sounds); }
+bool soundsInSpace() { return audioSettings().get<bool>(kSpaceKey, true); }
+bool setSoundsInSpace(bool inSpace) { return audioSettings().setValue(kSpaceKey, inSpace); }
 
 void offerAudioOutputs(const std::vector<std::string>& names) { defineOutput(audioSettings(), names); }
 
@@ -201,7 +217,14 @@ void scrubTo(const StageRefPtr& stage, double time) {
 }
 
 AudioPlayback::AudioPlayback(PlaybackController* playback, QObject* parent)
-    : AudioPlayback(playback, [] { return audio::makeDevice(); }, parent) {}
+    : AudioPlayback(playback, [] { return audio::makeDevice(); }, parent) {
+    setListener([](const StageRefPtr& stage) -> std::optional<PXR_NS::GfMatrix4d> {
+        const ViewportViewPanel* viewport = ViewportViewPanel::viewportFor(stage);
+        if (!viewport || !viewport->hydraWindow()) return std::nullopt;
+        return listenerIn(*viewport->hydraWindow());
+    });
+    m_viewportConnection = ViewportViewPanel::activeViewportChanged().connect([this]() { listenerMoved(); });
+}
 
 AudioPlayback::AudioPlayback(PlaybackController* playback, MakeDevice makeDevice, QObject* parent)
     : QObject(parent), m_playback(playback), m_makeDevice(std::move(makeDevice)) {
@@ -216,6 +239,10 @@ AudioPlayback::AudioPlayback(PlaybackController* playback, MakeDevice makeDevice
     connect(&m_closeTimer, &QTimer::timeout, this, [this]() {
         if (m_device && !m_heard) m_device->close();
     });
+    // Once the viewports have the new time too, and once for several changes.
+    m_placeTimer.setSingleShot(true);
+    m_placeTimer.setInterval(0);
+    connect(&m_placeTimer, &QTimer::timeout, this, &AudioPlayback::place);
     connect(playback, &PlaybackController::stageChanged, this, [this]() { setStage(m_playback->stage()); });
     connect(playback, &PlaybackController::optionsChanged, this, &AudioPlayback::update);
     connect(playback, &PlaybackController::scrubbed, this, &AudioPlayback::playFrame);
@@ -230,6 +257,7 @@ AudioPlayback::AudioPlayback(PlaybackController* playback, MakeDevice makeDevice
             m_device->setOutput(audioOutput());
             if (m_heard) joinIn();
         }
+        if (key == kSpaceKey && m_heard) hand();
         if (key != kVolumeKey && key != kMutedKey) return;
         update();
         Q_EMIT changed();
@@ -253,6 +281,7 @@ AudioPlayback::~AudioPlayback() {
 void AudioPlayback::setStage(const StageRefPtr& stage) {
     m_changedConnection = {};
     m_rangeConnection = {};
+    m_timeConnection = {};
     m_changesTimer.stop();
     m_changed.clear();
     m_sources.clear();
@@ -273,6 +302,7 @@ void AudioPlayback::setStage(const StageRefPtr& stage) {
         m_changesTimer.start();
         if (m_heard) hand();
     });
+    m_timeConnection = stage->timeChanged.connect([this](double) { listenerMoved(); });
     for (const SdfPath& path : audioPrims(stage->usdStage())) m_sources.try_emplace(path);
     readSelection();
     update();
@@ -533,6 +563,34 @@ void AudioPlayback::playFrame(double time) {
     m_closeTimer.start();
 }
 
+// --- In space -------------------------------------------------------------------------
+
+void AudioPlayback::setListener(Listener listener) {
+    m_listener = std::move(listener);
+    listenerMoved();
+}
+
+void AudioPlayback::listenerMoved() {
+    if ((m_heard || m_scrubbing) && m_places) m_placeTimer.start();
+}
+
+std::vector<audio::Place> AudioPlayback::placesNow() const {
+    std::vector<audio::Place> places(m_placed.size());
+    const std::optional<PXR_NS::GfMatrix4d> listener = m_listener ? m_listener(m_stage) : std::nullopt;
+    if (!listener) return places;
+    PXR_NS::UsdGeomXformCache transforms(m_stage->time());
+    for (std::size_t i = 0; i < places.size(); ++i) {
+        if (!m_placed[i].IsEmpty()) places[i] = placeOf(m_stage->usdStage()->GetPrimAtPath(m_placed[i]), transforms, *listener);
+    }
+    return places;
+}
+
+void AudioPlayback::place() {
+    if (!m_places || !m_stage) return;
+    const std::vector<audio::Place> places = placesNow();
+    for (std::size_t i = 0; i < places.size(); ++i) m_places->set(i, places[i]);
+}
+
 // --- The device -----------------------------------------------------------------------
 
 void AudioPlayback::openDevice() {
@@ -544,13 +602,14 @@ void AudioPlayback::openDevice() {
     m_device->open();
 }
 
-std::vector<audio::Track> AudioPlayback::readyTracks(const std::set<SdfPath>& only) const {
+std::vector<audio::Track> AudioPlayback::readyTracks(const std::set<SdfPath>& only, std::vector<SdfPath>* prims) const {
     std::vector<audio::Track> tracks;
     for (const auto& [path, source] : m_sources) {
         if (!source.track || (!only.empty() && !only.contains(path))) continue;
         const auto file = m_files.find(source.track->file);
         if (file == m_files.end() || !file->second.sound) continue;
         tracks.push_back(trackToMix(*source.track, source.gainStart, file->second.sound));
+        if (prims) prims->push_back(source.track->spatial ? path : SdfPath());
     }
     return tracks;
 }
@@ -574,9 +633,13 @@ void AudioPlayback::tellOfOutput() {
     m_problem = problem;
 }
 
-std::unique_ptr<audio::Playing> AudioPlayback::playingFrom(double startTime) const {
+std::unique_ptr<audio::Playing> AudioPlayback::playingFrom(double startTime) {
     auto playing = std::make_unique<audio::Playing>();
-    playing->tracks = readyTracks();
+    m_placed.clear();
+    playing->tracks = readyTracks({}, &m_placed);
+    // They begin where they are, rather than on their way there.
+    m_places = soundsInSpace() ? std::make_shared<audio::Placement>(placesNow()) : nullptr;
+    playing->places = m_places;
     const TimeRange frames = playbackFrames(m_stage->playbackRange());
     playing->timeline = {.startTime = startTime,
                          .timeCodesPerSecond = timeCodesPerSecond(m_stage->usdStage()),

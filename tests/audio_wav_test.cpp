@@ -92,3 +92,32 @@ USDCC_TEST(audio_wav_ends) {
     const std::shared_ptr<const Sound> read = decode(File({loud, loud}, timeline, 1000).bytes, "wav", problem);
     CHECK(read && read->samples.front() == -32768 && read->samples.back() == 32767, "too loud is as loud as can be");
 }
+
+USDCC_TEST(audio_wav_places) {
+    auto sound = std::make_shared<Sound>();
+    sound->samples.assign(std::size_t{48000} * 6, 16384);
+    Track track;
+    track.sound = sound;
+    const auto levels = [&](double rate, std::int64_t samples, const std::vector<std::vector<Place>>& places) {
+        const Timeline timeline{.startTime = 0.0, .timeCodesPerSecond = rate, .firstFrame = 0.0, .lastFrame = 10.0, .loops = false};
+        std::vector<std::byte> bytes;
+        const std::vector<Track> tracks = {track};
+        writeWav(tracks, timeline, samples, [&](std::span<const std::byte> piece) {
+            bytes.insert(bytes.end(), piece.begin(), piece.end());
+            return true; }, places);
+        std::string problem;
+        return decode(bytes, "wav", problem)->samples;
+    };
+    const std::vector<std::vector<Place>> across = {{{1.0f, 0.0f}}, {{0.0f, 1.0f}}, {{0.0f, 0.5f}}};
+    const std::vector<std::int16_t> out = levels(24.0, 6000, across);
+    const auto isNear = [](int a, int b) { return std::abs(a - b) <= 20; };
+    CHECK(out.size() == 12000 && out[0] == 16384 && out[1] == 0, "the first frame's place at its start");
+    CHECK(isNear(out[2000], 8192) && isNear(out[2001], 8192), "halfway in its middle");
+    CHECK(isNear(out[4000], 0) && isNear(out[4001], 16384), "the second's at its start");
+    CHECK(isNear(out[8001], 8192) && isNear(out[11999], 8192), "the last one's stays");
+    // A frame that takes two seconds is written in pieces, and moves evenly all the same.
+    const std::vector<std::int16_t> slow = levels(0.5, 144000, across);
+    int step = 0;
+    for (std::size_t i = 2; i < std::size_t{96000} * 2; i += 2) step = std::max(step, std::abs(slow[i] - slow[i - 2]));
+    CHECK(isNear(slow[96000], 8192) && step <= 1, "slow frames too (%d)", step);
+}

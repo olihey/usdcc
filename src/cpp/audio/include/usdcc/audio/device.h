@@ -20,6 +20,8 @@ using SteadyTime = std::chrono::steady_clock::time_point;
 struct Playing {
     std::vector<Track> tracks;  // none: silence
     Timeline timeline;
+    // Where each track is heard from, which can change while it plays. None: as they are.
+    std::shared_ptr<Placement> places;
     float volume = 1.0f;
     // One with the run of the one before goes on from the same sample. A new run begins at
     // sample 0, or where it would be by now had it been heard from `began` on.

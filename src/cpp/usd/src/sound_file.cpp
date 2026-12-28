@@ -3,6 +3,8 @@
 #include <pxr/usd/ar/asset.h>
 #include <pxr/usd/ar/resolver.h>
 #include <pxr/usd/ar/resolverContextBinder.h>
+#include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usdGeom/metrics.h>
 
 #include <span>
 #include <utility>
@@ -34,6 +36,13 @@ audio::Track trackToMix(const AudioTrack& track, double gainStart, std::shared_p
     mixed.gain.assign(track.gain.begin(), track.gain.end());
     mixed.gainStart = gainStart;
     return mixed;
+}
+
+audio::Place placeOf(const PXR_NS::UsdPrim& prim, PXR_NS::UsdGeomXformCache& places, const PXR_NS::GfMatrix4d& toCamera) {
+    if (!prim) return {};
+    const PXR_NS::GfVec3d at = toCamera.Transform(places.GetLocalToWorldTransform(prim).ExtractTranslation()) *
+                               PXR_NS::UsdGeomGetStageMetersPerUnit(prim.GetStage());
+    return audio::placeAt(at[0], at[1], at[2]);
 }
 
 }  // namespace usdcc::usd

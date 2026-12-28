@@ -12,7 +12,7 @@ void mixPlaying(const Playing& playing, std::int64_t from, std::span<float> ster
         std::fill(stereo.begin(), stereo.end(), 0.0f);
         return;
     }
-    mix(playing.tracks, playing.timeline, from, stereo);
+    mix(playing.tracks, playing.timeline, from, stereo, playing.places ? playing.places->advance(stereo.size() / 2) : PlaceStep{});
     for (float& value : stereo) value *= playing.volume;
     if (!playing.length) return;
     constexpr auto fade = static_cast<std::int64_t>(kFadeFrames);

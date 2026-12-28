@@ -15,10 +15,15 @@
 #include "usdcc/usd/timeline_bar.h"
 #include "usdcc/usd/undo_manager.h"
 
+#include <pxr/base/gf/matrix4d.h>
+#include <pxr/base/gf/rotation.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usdGeom/metrics.h>
+#include <pxr/usd/usdGeom/xformable.h>
 #include <pxr/usd/usdMedia/spatialAudio.h>
+#include <pxr/usd/usdMedia/tokens.h>
 
 #include <QAction>
 #include <QApplication>
@@ -587,4 +592,60 @@ USDCC_TEST(audio_playback_panel_scrubs) {
     scrubTo(shown, 200.0);
     CHECK(shown->time() == 200.0 && f.speaker.playing->run == run, "a stage that isn't the current one: silent");
     scrubTo(nullptr, 1.0);
+}
+
+// Sounds from their prims' places (docs/in-progress/AUDIO.md §6).
+USDCC_TEST(audio_playback_in_space) {
+    Fixture f;
+    UsdGeomSetStageMetersPerUnit(f.stage->usdStage(), 0.01);
+    const UsdMediaSpatialAudio car = f.add("/Car", "burst_48000.flac");
+    // Four metres ahead of a camera at the origin, from left to right over the first 101 frames.
+    const UsdGeomXformOp move = UsdGeomXformable(car).AddTranslateOp();
+    move.Set(GfVec3d(-300.0, 0.0, -400.0), UsdTimeCode(1.0));
+    move.Set(GfVec3d(300.0, 0.0, -400.0), UsdTimeCode(101.0));
+    f.stage->usdStage()->GetPrimAtPath(SdfPath("/Sound")).GetAttribute(UsdMediaTokens->auralMode).Set(UsdMediaTokens->nonSpatial);
+    std::optional<GfMatrix4d> camera = GfMatrix4d(1.0);
+    f.sounds->setListener([&camera](const StageRefPtr&) { return camera; });
+    CHECK(f.loaded(), "read");
+    f.playback.play();
+    f.speaker.state = audio::Device::State::Open;
+    CHECK(f.speaker.tracks() == 2 && f.speaker.playing->places && f.speaker.playing->places->size() == 2, "each sound has a place");
+    if (!f.speaker.playing->places) return;
+    const auto place = [&](std::size_t track) { return f.speaker.playing->places->wanted(track); };
+    const auto goesTo = [&](const std::function<bool(audio::Place)>& there) { return QTest::qWaitFor([&]() { return there(place(0)); }, 5000); };
+    const auto isNear = [](float a, double b) { return std::abs(a - b) < 0.01; };
+    CHECK(isNear(place(0).left, 0.2) && place(0).right < 0.12f, "/Car begins five metres away on the left (%g, %g)", place(0).left, place(0).right);
+    CHECK(place(1) == audio::Place{}, "the nonSpatial one stays as it is in the file");
+    const std::uint64_t run = f.speaker.playing->run;
+    f.speaker.hears(middle(50));
+    CHECK(f.shows(51.0) && goesTo([&](audio::Place at) { return isNear(at.left, 0.25) && isNear(at.right, 0.25); }), "in the middle it is four metres ahead");
+    f.speaker.hears(middle(100));
+    CHECK(f.shows(101.0) && goesTo([&](audio::Place at) { return isNear(at.right, 0.2) && at.left < 0.12f; }), "then on the right");
+    CHECK(f.speaker.playing->run == run, "all of it without a new start");
+
+    // The camera turns round, with the same frame shown.
+    camera = GfMatrix4d().SetRotate(GfRotation(GfVec3d(0.0, 1.0, 0.0), 180.0));
+    f.sounds->listenerMoved();
+    CHECK(goesTo([&](audio::Place at) { return isNear(at.left, 0.2) && at.right < 0.12f; }), "it is on the camera's other side");
+    camera.reset();
+    f.sounds->listenerMoved();
+    CHECK(goesTo([](audio::Place at) { return at == audio::Place{}; }), "without a camera it is the same on both sides");
+
+    // The switch in the timeline's menu.
+    TimelineBar bar(&f.playback, std::make_shared<UndoManager>());
+    bar.setAudioPlayback(f.sounds.get());
+    QMenu menu;
+    bar.populateMenu(&menu);
+    auto* action = menu.findChild<QAction*>(QStringLiteral("timelineSoundInSpace"));
+    CHECK(action && action->isChecked(), "Sound in Space, on");
+    if (!action) return;
+    action->trigger();
+    CHECK(!soundsInSpace() && !f.speaker.playing->places && f.speaker.playing->run == run, "off: at once, without a new start");
+    setSoundsInSpace(true);
+    CHECK(f.speaker.playing->places, "and on again");
+
+    // A frame that is scrubbed to is heard from where it is there.
+    camera = GfMatrix4d(1.0);
+    f.playback.setTime(1.0);
+    CHECK(f.speaker.playing->length && isNear(place(0).left, 0.2) && place(0).right < 0.12f, "scrubbing too");
 }
