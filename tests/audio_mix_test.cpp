@@ -267,3 +267,64 @@ USDCC_TEST(audio_mix_odd_input) {
     CHECK_NUMBER((std::vector<Track>{{.sound = sound, .start = 5.0}}), frames(5.0, 1.0), 1, 2, "a range the wrong way round: one frame");
     CHECK(silent(mixed({{.sound = sound}}, timeline, std::numeric_limits<std::int64_t>::max() - 5, 100)), "past any playback");
 }
+
+// Where a sound is heard from (docs/in-progress/AUDIO.md §6).
+USDCC_TEST(audio_place_of_a_sound) {
+    const auto is = [](Place place, double left, double right) { return std::abs(place.left - left) < 1e-3 && std::abs(place.right - right) < 1e-3; };
+    CHECK(is(placeAt(0.0, 0.0, -1.0), 1.0, 1.0), "straight ahead, a metre away: as it is in the file");
+    CHECK(is(placeAt(0.0, 0.0, -2.0), 0.5, 0.5) && is(placeAt(0.0, 8.0, 0.0), 0.125, 0.125), "half as loud at twice the distance");
+    CHECK(is(placeAt(0.0, 0.0, 3.0), 1.0 / 3.0, 1.0 / 3.0), "behind as in front");
+    CHECK(is(placeAt(1.0, 0.0, 0.0), 0.0, 1.0) && is(placeAt(-4.0, 0.0, 0.0), 0.25, 0.0), "to the side: on that side alone");
+    const Place halfRight = placeAt(0.5, 0.0, -std::sqrt(0.75));
+    CHECK(halfRight.right == 1.0f && halfRight.left > 0.5f && halfRight.left < 0.6f, "between: the far side is quieter (%g)", halfRight.left);
+    CHECK(is(placeAt(0.0, 0.0, 0.0), 1.0, 1.0), "at the camera: on both sides");
+    // Through the camera from left to right: no jump.
+    float most = 0.0f;
+    Place last = placeAt(-1.0, 0.0, 0.0);
+    for (int i = -99; i <= 100; ++i) {
+        const Place next = placeAt(i / 100.0, 0.0, 0.0);
+        most = std::max({most, std::abs(next.left - last.left), std::abs(next.right - last.right)});
+        last = next;
+    }
+    CHECK(most < 0.1f, "through the camera without a jump (%g)", most);
+    CHECK(is(placeAt(std::nan(""), 0.0, 0.0), 0.0, 0.0), "no place at all: silent");
+}
+
+USDCC_TEST(audio_mix_moves_between_places) {
+    auto sound = std::make_shared<Sound>();
+    sound->samples.assign(96000, 16384);
+    Track track;
+    track.sound = sound;
+    const Timeline timeline{.startTime = 0.0, .timeCodesPerSecond = 24.0, .firstFrame = 0.0, .lastFrame = 100.0, .loops = false};
+    const std::vector<Track> tracks = {track, track};
+    const std::vector<Place> left = {{1.0f, 0.0f}};
+    const std::vector<Place> right = {{0.0f, 1.0f}};
+    std::vector<float> out(2000);
+    mix(std::span(tracks).first(1), timeline, 5000, out, {left, right});
+    CHECK(out[0] == 0.5f && out[1] == 0.0f && std::abs(out[1000] - 0.25f) < 1e-4f && std::abs(out[1001] - 0.25f) < 1e-4f && out[1999] > 0.499f,
+          "from the one side to the other over the block");
+    mix(tracks, timeline, 5000, out, {left, left});
+    CHECK(out[0] == 1.0f && out[1] == 0.5f, "a track without a place is as it is");
+    std::vector<float> plain(2000);
+    mix(tracks, timeline, 5000, plain);
+    CHECK(plain[0] == 1.0f && plain[1] == 1.0f, "and all of them without any");
+}
+
+USDCC_TEST(audio_placement_follows) {
+    Placement places({{1.0f, 0.0f}, {}});
+    PlaceStep step = places.advance(480);
+    CHECK(step.from[0] == step.to[0] && step.to[0] == (Place{1.0f, 0.0f}), "it begins where it is");
+    places.set(0, {0.0f, 1.0f});
+    Place at = step.to[0];
+    float most = 0.0f;
+    int blocks = 0;
+    while (std::abs(at.right - 1.0f) > 0.05f && blocks < 100) {
+        step = places.advance(480);
+        CHECK(step.from[0] == at, "each block goes on from the one before");
+        most = std::max(most, step.to[0].right - at.right);
+        at = step.to[0];
+        ++blocks;
+    }
+    CHECK(blocks > 5 && blocks <= 10 && most < 0.3f, "there within 0.1 s, in steps (%d blocks, %g at most)", blocks, most);
+    CHECK(step.to[1] == Place{}, "the other one stays");
+}

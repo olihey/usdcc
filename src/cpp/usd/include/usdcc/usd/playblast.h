@@ -27,7 +27,8 @@ struct PlayblastOptions {
     // else ".<frame>" before the extension. PNG, JPEG or TIFF, by the extension.
     QString pattern;
     // Also writes the stage's sound (stage_sound.h) to playblastSoundFile(), as long as the frames
-    // written. None with a step other than 1, which it wouldn't fit, or for a stage without one.
+    // written and heard from the viewport's camera. None with a step other than 1, which it
+    // wouldn't fit, or for a stage without one.
     bool sound = false;
     // Longest per frame for a renderer to converge before the frame is taken as it is (ms).
     int convergeTimeoutMs = 30000;

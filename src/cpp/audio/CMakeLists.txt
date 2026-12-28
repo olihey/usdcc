@@ -26,6 +26,7 @@ add_library(usdcc_audio STATIC
     include/usdcc/audio/device.h
     include/usdcc/audio/mix.h
     include/usdcc/audio/peaks.h
+    include/usdcc/audio/place.h
     include/usdcc/audio/sound.h
     include/usdcc/audio/wav.h
     src/decode.cpp
@@ -34,6 +35,7 @@ add_library(usdcc_audio STATIC
     src/mp4.cpp
     src/mp4.h
     src/peaks.cpp
+    src/place.cpp
     src/renderer.cpp
     src/renderer.h
     src/resample.cpp

@@ -600,6 +600,12 @@ void TimelineBar::populateMenu(QMenu* menu) {
         scrub->setChecked(soundsWhileScrubbing());
         scrub->setStatusTip(tr("Play the sound of each frame that is scrubbed or stepped to"));
         connect(scrub, &QAction::triggered, this, [](bool on) { setSoundsWhileScrubbing(on); });
+        QAction* space = menu->addAction(tr("Sound in Space"));
+        space->setObjectName(QStringLiteral("timelineSoundInSpace"));
+        space->setCheckable(true);
+        space->setChecked(soundsInSpace());
+        space->setStatusTip(tr("Hear a sound from its place in the scene, by the viewport's camera, unless its auralMode is nonSpatial"));
+        connect(space, &QAction::triggered, this, [](bool on) { setSoundsInSpace(on); });
     }
 
     // How the stage reads between keys: a stage-wide choice in OpenUSD, not saved.

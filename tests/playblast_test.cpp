@@ -11,7 +11,10 @@
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/stage_sound.h"
 
+#include <pxr/base/gf/matrix4d.h>
 #include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usdGeom/metrics.h>
+#include <pxr/usd/usdGeom/xformable.h>
 #include <pxr/usd/usdMedia/spatialAudio.h>
 #include <pxr/usd/usdMedia/tokens.h>
 
@@ -24,8 +27,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace usdcc::usd;
@@ -192,4 +197,33 @@ USDCC_TEST(playblast_sound_problems) {
     QString error;
     CHECK(!writeStageSound(*stage, 1.0, 10, folder.filePath(QStringLiteral("taken.wav")), &error) && error.contains(QStringLiteral("taken.wav")),
           "one that can't be written: %s", qPrintable(error));
+}
+
+USDCC_TEST(playblast_sound_in_space) {
+    const TestSettings settings;
+    const QTemporaryDir folder;
+    const QString file = folder.filePath(QStringLiteral("shot.wav"));
+    const std::string burst = USDCC_TEST_DATA_DIR "/audio/burst_48000.flac";
+    StageManager stages;
+    const StageRefPtr stage = stages.createStage();
+    UsdGeomSetStageMetersPerUnit(stage->usdStage(), 1.0);
+    // The first, by its path, has no file: the places are still those of the second.
+    addSound(stage, "/A", folder.filePath(QStringLiteral("missing.wav")).toStdString(), 1.0).GetAuralModeAttr().Set(UsdMediaTokens->spatial);
+    const UsdMediaSpatialAudio sound = addSound(stage, "/B", burst, 1.0);
+    sound.GetAuralModeAttr().Set(UsdMediaTokens->spatial);
+    UsdGeomXformable(sound).AddTranslateOp().Set(GfVec3d(2.0, 0.0, 0.0));
+    const auto loudest = [&](const std::vector<std::optional<GfMatrix4d>>& listeners) {
+        writeStageSound(*stage, 1.0, 24, file, nullptr, listeners);
+        const std::shared_ptr<const audio::Sound> read = readBack(file);
+        std::pair<int, int> most;
+        for (std::size_t i = 0; read && i < read->samples.size(); i += 2) {
+            most.first = std::max(most.first, std::abs(int{read->samples[i]}));
+            most.second = std::max(most.second, std::abs(int{read->samples[i + 1]}));
+        }
+        return most;
+    };
+    const auto [left, right] = loudest({});
+    CHECK(left > 1000 && left == right, "without a camera: the same on both sides (%d, %d)", left, right);
+    const auto [farLeft, farRight] = loudest(std::vector<std::optional<GfMatrix4d>>(24, GfMatrix4d(1.0)));
+    CHECK(farLeft <= 1 && std::abs(farRight * 2 - right) <= 2, "two metres to the right: there alone, half as loud (%d, %d)", farLeft, farRight);
 }

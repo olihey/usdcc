@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 
 namespace usdcc::audio {
 namespace {
@@ -57,8 +58,26 @@ private:
     bool m_loops;
 };
 
+// A track's place across the block, which begins at the sample `begin`.
+struct Way {
+    Place from;
+    Place step;  // with each sample
+    std::int64_t begin = 0;
+
+    Way(const PlaceStep& places, std::size_t track, std::int64_t first, std::int64_t count) : step{0.0f, 0.0f}, begin(first) {
+        if (track >= places.from.size() || track >= places.to.size()) return;
+        from = places.from[track];
+        const Place to = places.to[track];
+        step = {(to.left - from.left) / static_cast<float>(count), (to.right - from.right) / static_cast<float>(count)};
+    }
+    Place at(std::int64_t sample) const {
+        const auto gone = static_cast<float>(sample - begin);
+        return {from.left + step.left * gone, from.right + step.right * gone};
+    }
+};
+
 // Adds `count` frames of the sound from `position` on, which sound from `sample` on.
-void addRun(const Track& track, const Rounds& rounds, std::int64_t round, std::int64_t sample, std::int64_t position,
+void addRun(const Track& track, const Way& way, const Rounds& rounds, std::int64_t round, std::int64_t sample, std::int64_t position,
             std::int64_t count, float* out) {
     constexpr float scale = 1.0f / 32768.0f;
     const std::int16_t* in = track.sound->samples.data() + position * 2;
@@ -69,16 +88,17 @@ void addRun(const Track& track, const Rounds& rounds, std::int64_t round, std::i
         float left = static_cast<float>(in[i * 2]) * scale;
         float right = static_cast<float>(in[i * 2 + 1]) * scale;
         if (track.mono) left = right = (left + right) * 0.5f;
-        out[i * 2] += left * gain;
-        out[i * 2 + 1] += right * gain;
+        const Place place = way.at(sample + i);
+        out[i * 2] += left * gain * place.left;
+        out[i * 2 + 1] += right * gain * place.right;
     }
 }
 
 // Adds what sounds of `track` from `from` to `to`, all of it in `round`.
-void addTrack(const Track& track, const Rounds& rounds, std::int64_t round, std::int64_t from, std::int64_t to, float* out) {
+void addTrack(const Track& track, const Way& way, const Rounds& rounds, std::int64_t round, std::int64_t from, std::int64_t to, float* out) {
     forEachRun(track, rounds.sampleOf(track.start, round), rounds.sampleOf(track.end, round), from, to,
                [&](std::int64_t sample, std::int64_t position, std::int64_t count) {
-                   addRun(track, rounds, round, sample, position, count, out + (sample - from) * 2);
+                   addRun(track, way, rounds, round, sample, position, count, out + (sample - from) * 2);
                });
 }
 
@@ -101,7 +121,7 @@ std::optional<double> timeAt(const Timeline& timeline, std::int64_t sample) {
     return std::min(frame + std::max(0.0, played - whole), std::nextafter(frame + 1.0, frame));
 }
 
-void mix(std::span<const Track> tracks, const Timeline& timeline, std::int64_t from, std::span<float> stereo) {
+void mix(std::span<const Track> tracks, const Timeline& timeline, std::int64_t from, std::span<float> stereo, const PlaceStep& places) {
     std::fill(stereo.begin(), stereo.end(), 0.0f);
     const Rounds rounds(timeline);
     if (!rounds.valid() || from >= kFar) return;
@@ -111,7 +131,10 @@ void mix(std::span<const Track> tracks, const Timeline& timeline, std::int64_t f
         const std::int64_t round = rounds.loops() ? rounds.roundAt(sample) : 0;
         const std::int64_t end = std::min(to, rounds.end(round));
         if (sample >= end) break;  // played once, and over
-        for (const Track& track : tracks) addTrack(track, rounds, round, sample, end, stereo.data() + (sample - from) * 2);
+        for (std::size_t i = 0; i < tracks.size(); ++i) {
+            const Way way(places, i, from, to - from);
+            addTrack(tracks[i], way, rounds, round, sample, end, stereo.data() + (sample - from) * 2);
+        }
         sample = end;
     }
     // A gain that is no number, or endless, is silence rather than noise.

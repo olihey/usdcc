@@ -5,11 +5,22 @@
 
 #include "usdcc/core/export.h"
 
+#include <pxr/base/gf/matrix4d.h>
+
 #include <QString>
+
+#include <optional>
+#include <vector>
 
 namespace usdcc::usd {
 
+class HydraViewportWindow;
 class Stage;
+
+// From the world into the space of the camera that `window` looks through now: who listens there
+// hears the stage's `spatial` sounds from their places (docs/in-progress/AUDIO.md §6). Nothing for
+// a view without perspective, whose camera is nowhere in particular.
+USDCC_USD_UI_API std::optional<PXR_NS::GfMatrix4d> listenerIn(const HydraViewportWindow& window);
 
 // Whether the stage has a sound, one that can't be played too.
 USDCC_USD_UI_API bool hasSound(const Stage& stage);
@@ -21,6 +32,10 @@ USDCC_USD_UI_API bool playsFile(const Stage& stage, const QString& file);
 // file exactly as long as they are. Returns once it is written; the event loop runs
 // meanwhile, without the user's input. A sound that can't be found or read is named in a
 // toast and is missing in the file. False when it wrote none, with `error` set.
-USDCC_USD_UI_API bool writeStageSound(const Stage& stage, double first, int frames, const QString& file, QString* error = nullptr);
+//
+// `listeners` has listenerIn() for each frame. At a frame without one, the `spatial` sounds are
+// the same on both sides.
+USDCC_USD_UI_API bool writeStageSound(const Stage& stage, double first, int frames, const QString& file, QString* error = nullptr,
+                                      const std::vector<std::optional<PXR_NS::GfMatrix4d>>& listeners = {});
 
 }  // namespace usdcc::usd

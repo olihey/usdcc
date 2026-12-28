@@ -1,14 +1,14 @@
 # Audio: implementation plan
 
 How [AUDIO.md](AUDIO.md) gets built: what reading the code added to it, then phases 1 and 2 as pull
-requests with their files, rules and tests, phase 3, and phases 4 and 5 in outline. The design isn't repeated
+requests with their files, rules and tests, phases 3 and 4, and phase 5 in outline. The design isn't repeated
 here; "the design's §n" is a section of that page.
 
 **Status:** written 2026-12-27. PRs 1 to 10 are built (§3.1 to §3.5, §4.1 to §4.5), the numbers of PRs 3 and 4
-measured in the app (§2.1, §3.4). Phase 3 is built (§5.1). Phase 1 still needs its check by eye and ear on
-three systems (§3.5). "Checked" means read that day in this repository at `7beb3d76` or in OpenUSD 26.11.
-"Measured" means a small program ran it that day on one Apple silicon Mac. "Computed" means arithmetic, not a
-run. Everything else is an assumption until it's tried.
+measured in the app (§2.1, §3.4). Phases 3 and 4 are built (§5.1, §5.2). Phase 1 still needs its check by eye
+and ear on three systems (§3.5). "Checked" means read that day in this repository at `7beb3d76` or in OpenUSD
+26.11. "Measured" means a small program ran it that day on one Apple silicon Mac. "Computed" means arithmetic,
+not a run. Everything else is an assumption until it's tried.
 
 ## 1. The order
 
@@ -538,13 +538,33 @@ refusal; files that aren't there.
 frames as the flash, 1 and 48; the dialog; cancelled after 20 frames, a sound of 20 frames. Not tried: Windows,
 Linux, a sound on a server, and the images and the sound put together by another program.
 
-### 5.2 Phases 4 and 5, in outline
+### 5.2 Phase 4: sound in space
 
-Each is planned in detail when it's next.
+Built, as one pull request. The design's §6. **New:** `place.h` and `place.cpp` in `usdcc_audio`. **Changed:** `mix.h`,
+`device.h`, `renderer.cpp`, `wav.h`; `audio_playback.h`, `stage_sound.h`, `sound_file.h`, `playblast.cpp`, `timeline_bar.cpp`.
+
+- **`placeAt()`** gives a factor for left and one for right from a place in the camera's space. Nearer than 0.2 m a
+  sound comes to both sides, so that one going through the camera doesn't jump from ear to ear.
+- **`mix()` takes a step,** each track's place at the start and at the end of the block, and moves evenly between them.
+- **Playing:** the camera isn't known ahead, as someone may be turning it. The UI thread writes each track's place
+  into a `Placement`, two floats in one atomic, and the callback goes after it, 63 % of the way in 30 ms. Asked for
+  with each frame, and when the viewport's camera moves.
+- **A playblast** knows every frame's camera, so its file goes evenly from one frame's place to the next one's. It is the
+  same each time.
+- **`Audio/space`** is on by default. Off, there are no places, and the mix is that of phase 1.
+
+**Tests:** the arithmetic, all round and through the camera; the steps; that a place is followed without a jump; the
+file, with frames longer than its blocks; a moving prim, a turning camera, none, the switch, and scrubbing; the
+threads, under ThreadSanitizer once by hand.
+
+**Tried in the app** on one Mac, at volume 0: a ball that crosses a still camera from left to right, playblasted. Its
+sound was as loud on each side as the ball's place in the scene says, to three digits. Playing it skipped
+no frame. **Not tried:** listening to it, Windows, Linux.
+
+### 5.3 Phase 5, in outline
 
 | Phase | What there is to build on | What to find out first |
 |---|---|---|
-| **4. In space** (one or two PRs) | `mono` becomes a left and a right gain per block | Whether left and right are enough, or headphones need more. Which viewport is the listener when none is active |
 | **5. Video** (a plan of its own) | Phase 3's samples | Whether `AVAssetWriter` and Media Foundation's sink writer do what the design's §7.2 says: a spike, before the plan |
 
 ## 6. Risks

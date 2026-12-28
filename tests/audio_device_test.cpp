@@ -279,11 +279,16 @@ USDCC_TEST(audio_device_changes) {
     std::uint64_t run = 0;
     bool forward = true;
     std::optional<Position> last;
+    std::shared_ptr<Placement> places;
     for (int i = 0; i < 1000; ++i) {
         if (i % 3 == 0) ++run;
         auto next = playing(run, i % 5 == 0 ? nullptr : steadySound(), 0.5f);
         if (i % 7 == 0) next->began = std::chrono::steady_clock::now() - 1s;
+        if (places) places->set(0, placeAt(i % 11 - 5.0, 0.0, -1.0));
+        if (i % 4 == 0) places = std::make_shared<Placement>(std::vector<Place>(1));
+        next->places = places;
         device->play(std::move(next));
+        places->set(0, placeAt(i % 13 - 6.0, 0.0, -1.0));
         const std::optional<Position> at = device->position();
         if (at && last) forward = forward && at->run >= last->run && at->asked >= last->asked && (at->run != last->run || at->sample >= last->sample);
         last = at;

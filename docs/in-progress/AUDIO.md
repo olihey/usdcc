@@ -9,10 +9,11 @@ speaker button, the messages and Python (§2, §3.1, §4, §5, §8.1). Nobody ha
 by eye and ear yet, on any system, so phase 1 isn't done (§8.2). Phase 2 is built too: sound files can be
 dropped (§3.2), the rulers show a waveform and scrubbing is heard (§3.3), M4A files play on macOS and
 Windows (§4.1), and the output and its delay can be set (§3.4). So is phase 3: a playblast writes the sound
-beside its images (§7.1). Phases 4 and 5 aren't built. "Checked" below means read that day in this
-repository at `c1cb49d0` or in OpenUSD 26.11's source. "Measured" means a small test program ran it that
-day, on one Mac (§4); Windows and Linux aren't tried. Everything else is an assumption until it is. How it
-gets built, pull request by pull request, is in [AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md).
+beside its images (§7.1). Phase 4 is built: a sound is heard from its prim's place (§6). Phase 5 isn't
+built. "Checked" below means read that day in this repository at `c1cb49d0` or in OpenUSD 26.11's source.
+"Measured" means a small test program ran it that day, on one Mac (§4); Windows and Linux aren't tried.
+Everything else is an assumption until it is. How it gets built, pull request by pull request, is in
+[AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md).
 
 ## 1. Decisions
 
@@ -140,7 +141,7 @@ changed: a song longer than the shot stays longer.
 
 ### 3.4 Settings
 
-Settings > Audio: **Volume**, **Mute**, **Show Waveform**, **Sound While Scrubbing**, **Output device**
+Settings > Audio: **Volume**, **Mute**, **Show Waveform**, **Sound While Scrubbing**, **Sound in Space**, **Output device**
 (the system's by default), and **Delay** in milliseconds, for headphones and speakers that play later
 than they say. Bluetooth does. While the chosen output isn't connected, the system's is used.
 
@@ -267,14 +268,26 @@ can always be made to play as it does today.
 
 ## 6. Sound in space (phase 4)
 
-- **The listener is the camera of the active viewport:** its place and direction at the frame shown.
+Built.
+
+- **The listener is the camera of a viewport:** the active one when it shows the stage, else the oldest open one
+  that does. Its place and direction at the frame shown. With none, or in a view without perspective, whose
+  camera is nowhere in particular, a sound is the same on both sides.
 - **The source is the prim's place** at that frame, animation included. Read on the UI thread with each
   frame and moved smoothly between.
 - **A stereo file becomes mono** before it is placed. That is what a sound from one point is.
+- **Left and right only.** Straight ahead at one metre a sound is as in its file. To the side, the near side
+  stays as loud and the far one gets quieter, down to silence. Behind sounds as in front: telling them apart
+  takes filters for the shape of a head, which is a library's work and fits headphones alone.
 - **How it fades with distance** isn't in the schema: no reference distance, no cone. usdcc takes the usual
   rule, half as loud at twice the distance, from one metre on by the stage's `metersPerUnit`. It is
   the same for every sound, and other applications will differ.
-- **No Doppler effect, echo or occlusion.** A preview of where a sound is, not of how a room sounds.
+- **Sound in Space** in the timeline's menu and in Settings > Audio switches all of it off. `spatial` is what a prim is
+  that doesn't say, so a song written without `auralMode` would be quiet and to one side. `nonSpatial` on the
+  prim is the lasting answer (§2).
+- **A playblast's `.wav`** (§7.1) is heard from the camera it was drawn with.
+- **No Doppler effect, echo or occlusion.** A preview of where a sound is, not of how a room sounds. A prim that
+  Simulate moves is heard from where the stage has it.
 
 ## 7. Sound in what is written
 
