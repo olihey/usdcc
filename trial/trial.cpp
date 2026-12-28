@@ -29,7 +29,7 @@ int main(int argc, char** argv) {
             }
             const auto from = frameTime(format.rate, f, kSampleRate), to = frameTime(format.rate, f + 1, kSampleRate);
             std::vector<std::int16_t> sound(c.sound ? std::size_t(to - from) * 2 : 0);
-            if (flash) for (std::size_t i = 0; i < std::min<std::size_t>(480, sound.size() / 2); ++i) { sound[i * 2] = std::int16_t(20000 * std::sin(double(i) * 2 * 3.14159265 * 1000 / 48000)); if (!f) sound[i * 2 + 1] = sound[i * 2]; }
+            if (flash) for (std::size_t i = 0; i < std::min<std::size_t>(f ? 480 : 2000, sound.size() / 2); ++i) { sound[i * 2] = std::int16_t(20000 * std::sin(double(i) * 2 * 3.14159265 * 1000 / 48000)); if (!f) sound[i * 2 + 1] = sound[i * 2]; }
             good = writer->add({pixels.data(), std::ptrdiff_t(c.w) * 4}, sound);
         }
         good = good && writer->finish();

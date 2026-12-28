@@ -11,4 +11,5 @@ for f in sorted(glob.glob(sys.argv[1]+"/*.mp4")):
         hot=[i for i in range(len(s)//2) if abs(s[i*2])>6000]; on=[hot[0]]+[y for x,y in zip(hot,hot[1:]) if y-x>2000]
         flash=[i for i,x in enumerate(fr) if x>200]
         out+=["| sound",a[0]["codec_name"],a[0]["sample_rate"],"start",a[0]["start_time"],"samples",len(s)//2,"of",round(len(fr)*per),"click late by samples",[round(o-i*per) for o,i in zip(on,flash)]]
+    if a: out+=["first ms peaks",[max(abs(x) for x in s[i*96:(i+4)*96]) for i in range(0,40,4)]]
     print(*out)

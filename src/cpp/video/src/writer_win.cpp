@@ -123,12 +123,20 @@ private:
     bool addVideo() {
         ComPtr<IMFMediaType> encoded;
         ComPtr<IMFMediaType> given;
+        // A type is a list of attributes, as the encoder takes them.
+        ComPtr<IMFMediaType> encoder;
+        // Pictures in their order: with others between them they would begin late, and the file
+        // doesn't say so.
+        if (!check(m_functions.createMediaType(&encoder), "describe the picture") ||
+            !check(encoder->SetUINT32(CODECAPI_AVEncMPVDefaultBPictureCount, 0), "describe the picture")) {
+            return false;
+        }
         return describePicture(MFVideoFormat_H264, encoded) &&
                check(encoded->SetUINT32(MF_MT_AVG_BITRATE, static_cast<UINT32>(bitsPerSecond(m_format))), "describe the picture") &&
                check(encoded->SetUINT32(MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_High), "describe the picture") &&
                check(m_writer->AddStream(encoded.Get(), &m_video), "encode a picture of this size") && describePicture(MFVideoFormat_NV12, given) &&
                check(given->SetUINT32(MF_MT_DEFAULT_STRIDE, static_cast<UINT32>(m_format.width)), "describe the picture") &&
-               check(m_writer->SetInputMediaType(m_video, given.Get(), nullptr), "encode a picture of this size");
+               check(m_writer->SetInputMediaType(m_video, given.Get(), encoder.Get()), "encode a picture of this size");
     }
 
     bool describeSound(const GUID& kind, UINT32 bytesPerSecond, ComPtr<IMFMediaType>& type) {
