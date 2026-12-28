@@ -2486,8 +2486,10 @@ void HydraViewportWindow::renderNow() {
         }
     }
     PXR_NS::GlfSimpleMaterial material;
-    const PXR_NS::GfVec4f sceneAmbient = m_previewMode ? PXR_NS::GfVec4f(0.0f, 0.0f, 0.0f, 1.0f)
-                                                       : PXR_NS::GfVec4f(0.15f, 0.15f, 0.15f, 1.0f);
+    // The fill light goes with the default lights. The stage's own get usdview's, next to nothing.
+    float ambient = lights.empty() ? 0.01f : 0.15f;
+    if (m_previewMode) ambient = 0.0f;
+    const PXR_NS::GfVec4f sceneAmbient(ambient, ambient, ambient, 1.0f);
     m_engine->setLightingState(lights, material, sceneAmbient);
     m_engine->setRenderPass(shownRenderPass());
 
