@@ -443,6 +443,10 @@ pages (`HostOptions::pageDirectory`, [PEERS.md](../done/PEERS.md) §6.1).
   machine doesn't share `usdcc.ini`, sessions or peers identity with the app.
 - **Settings > Renderers' values** (VIEWPORT_DISPLAY.md §7) and Settings > Final Render's come
   from that profile's `usdcc.ini`. A farm copies one in, or passes `--set`.
+- **The optional packs are the app's,** whatever the node's profile: it loads those in the app's
+  data folder ([USD_PLUGINS.md](USD_PLUGINS.md) §10.2), and never deletes one. Where
+  nobody uses the app, `usdcc --install-packs` gets them. Whether one is turned off, and the Arnold and
+  RenderMan folders, are settings, so the node's profile has them.
 
 ## 5. A machine without a screen
 

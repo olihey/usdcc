@@ -191,9 +191,10 @@ int main(int argc, char** argv) {
     usdcc::app::installSettings();
 
     // The plugins' manifests and USD files before any stage, then the renderers.
-    // With the packs the app downloaded (docs/in-progress/USD_PLUGINS.md §10): a node renders with
-    // them too.
-    usdcc::scripting::PackStore packs(usdcc::scripting::PackStore::defaultOptions());
+    // With the packs the app downloaded (docs/in-progress/USD_PLUGINS.md §10), from the app's data
+    // folder, whatever the node's profile: a node renders with them too.
+    usdcc::scripting::PackStore packs(
+        usdcc::scripting::PackStore::nodeOptions(usdcc::app::profileName(QStringLiteral("usdcc"))));
     usdcc::scripting::PluginManager plugins(usdcc::app::pluginOptions(parser.values(QStringLiteral("plugin-path")),
                                                                       !parser.isSet(QStringLiteral("no-plugins")), packs));
     plugins.scan();

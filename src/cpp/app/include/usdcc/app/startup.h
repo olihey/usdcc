@@ -32,8 +32,12 @@ void configureLogLevels(const char* source);
 // 4.5 compatibility profile (USDCC_GL_DEBUG=1: a debug context).
 void setDefaultSurfaceFormat();
 
+// The name one of usdcc's programs runs under, which its folders are named after:
+// `applicationName`, or "<applicationName>-test-<profile>" in a test profile.
+QString profileName(const QString& applicationName);
+
 // After the application object: a test profile (USDCC_TEST_PROFILE) isolates the user's
-// folders and settings, under the name "<applicationName>-test-<profile>". False with none.
+// folders and settings, under profileName(). False with none.
 bool applyTestProfile(QCoreApplication& app, const QString& applicationName);
 
 // A log sink attached to the hub while this exists. Declared right after the application
@@ -80,7 +84,8 @@ std::vector<std::filesystem::path> pluginFolders(const QStringList& values);
 
 // What the plugin manager is made with: PluginManager::defaultOptions() with the
 // --plugin-path folders first, and the downloaded packs of this version
-// (docs/in-progress/USD_PLUGINS.md §10) made loadable by `packs` before anything is scanned.
+// (docs/in-progress/USD_PLUGINS.md §10) made loadable by `packs` before anything is scanned,
+// from the store it is on.
 // `packs` holds them in use from here on, so it is declared before the plugin manager. Not
 // `enabled` (--no-plugins): no pack is touched or loaded either. Also turns Arnold on
 // from its pack, where Settings names an Arnold folder (usd::enableArnoldPack()) and the

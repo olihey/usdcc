@@ -208,6 +208,13 @@ PackStore::Options PackStore::defaultOptions() {
     return options;
 }
 
+PackStore::Options PackStore::nodeOptions(const QString& appName) {
+    Options options = defaultOptions();
+    options.root = toPath(usdcc::ui::userDataFolder(appName) + QStringLiteral("/packs"));
+    options.tidies = false;
+    return options;
+}
+
 PackStore::PackStore(Options options) : m_options(std::move(options)) {}
 
 PackStore::~PackStore() = default;
@@ -325,7 +332,7 @@ std::vector<InstalledPack> PackStore::prepare(const std::set<std::string>& keepV
     // Nothing is deleted while another usdcc installs: it may be filling a folder.
     QLockFile lock(toQString(m_options.root / kLockFile));
     lock.setStaleLockTime(kStaleLockMs);
-    const bool mayDelete = lock.tryLock(0);
+    const bool mayDelete = m_options.tidies && lock.tryLock(0);
 
     if (mayDelete) {
         // Other versions' packs, once this one is the newer: an update leaves the old

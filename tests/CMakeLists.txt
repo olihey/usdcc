@@ -324,6 +324,9 @@ add_executable(usdcc_python_tests
 target_link_libraries(usdcc_python_tests PRIVATE usdcc_send_to)
 # What a start does with the packs before there is a plugin manager (pack_store_test.cpp).
 target_link_libraries(usdcc_python_tests PRIVATE usdcc_app_core)
+# And with usdcc_node, which loads the app's packs.
+target_compile_definitions(usdcc_python_tests PRIVATE USDCC_NODE_EXE="$<TARGET_FILE:usdcc_node>")
+add_dependencies(usdcc_python_tests usdcc_node)
 target_compile_definitions(usdcc_python_tests PRIVATE USDCC_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/test_data" USDCC_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 # Installing an optional pack (docs/in-progress/USD_PLUGINS.md §10): the app's installer, here
 # because it unpacks with usdcc's Python.
@@ -587,6 +590,8 @@ if(USDCC_PYTHON_EXECUTABLE)
     add_test(NAME usdcc_deploy_gpl_qt COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/deploy_gpl_qt_test.py")
     # A Linux deploy's libraries come from itself or the system, but for a graphics driver's.
     add_test(NAME usdcc_deploy_linux_libraries COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/deploy_linux_libraries_test.py")
+    # What a macOS deploy asks otool, once per state of a file.
+    add_test(NAME usdcc_macho_answers COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/macho_answers_test.py")
 endif()
 
 # The app itself, started and told to quit (docs/in-progress/STABILITY.md §4): what no test program

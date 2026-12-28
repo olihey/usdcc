@@ -1445,12 +1445,13 @@ def deploy_linux(args):
 
     # site-packages by hand, as the app adds it: Debian's own Python (the build's,
     # when OpenUSD was built with Ubuntu's) only ever puts dist-packages on sys.path.
+    # -s: not the user's site-packages, whose PySide6 would come before the deploy's.
     python = bin_dir / f"python{python_version}"
     pyside_import = "import usdcc.ui; " if has_pyside else ""
     check = subprocess.run(
-        [str(python), "-c", f"import sys; sys.path.insert(0, {str(site_packages)!r}); {pyside_import}"
-                            "import json, math, pxr, usdcc; from pxr import Usd, UsdImagingGL; "
-                            "print(json.dumps([sys.prefix, pxr.__file__, usdcc.__file__]))"],
+        [str(python), "-s", "-c", f"import sys; sys.path.insert(0, {str(site_packages)!r}); {pyside_import}"
+                                  "import json, math, pxr, usdcc; from pxr import Usd, UsdImagingGL; "
+                                  "print(json.dumps([sys.prefix, pxr.__file__, usdcc.__file__]))"],
         env=clean, capture_output=True, text=True)
     if check.returncode != 0:
         fail(f"The deploy's Python can't import pxr and usdcc: {check.stderr.strip()}")
@@ -1890,11 +1891,12 @@ def deploy_macos(args):
 
     # --- checks, on the signed bundle -----------------------------------------
 
+    # -s: not the user's site-packages, whose PySide6 would come before the deploy's.
     pyside_import = "import usdcc.ui; " if has_pyside else ""
     check = subprocess.run(
-        [str(python), "-B", "-c", f"import sys; {pyside_import}"
-                                  "import json, math, ssl, sqlite3, pxr, usdcc; from pxr import Usd, UsdImagingGL; "
-                                  "print(json.dumps([sys.prefix, pxr.__file__, usdcc.__file__]))"],
+        [str(python), "-s", "-B", "-c", f"import sys; {pyside_import}"
+                                        "import json, math, ssl, sqlite3, pxr, usdcc; from pxr import Usd, UsdImagingGL; "
+                                        "print(json.dumps([sys.prefix, pxr.__file__, usdcc.__file__]))"],
         env=clean, capture_output=True, text=True)
     if check.returncode != 0:
         fail(f"The deploy's Python can't import pxr and usdcc: {check.stderr.strip()}")

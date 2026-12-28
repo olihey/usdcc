@@ -33,6 +33,8 @@
 #include <QStandardPaths>
 #include <QSurfaceFormat>
 
+#include <algorithm>
+
 namespace usdcc::app {
 
 void configureLogLevels(const char* source) {
@@ -77,13 +79,27 @@ void setDefaultSurfaceFormat() {
     QSurfaceFormat::setDefaultFormat(format);
 }
 
+namespace {
+
+// USDCC_TEST_PROFILE, or empty when it isn't set or can't be part of a folder's name.
+QString testProfile() {
+    const QString profile = qEnvironmentVariable("USDCC_TEST_PROFILE");
+    return profile.contains('/') || profile.contains('\\') ? QString() : profile;
+}
+
+}  // namespace
+
+QString profileName(const QString& applicationName) {
+    const QString profile = testProfile();
+    return profile.isEmpty() ? applicationName : applicationName + "-test-" + profile;
+}
+
 bool applyTestProfile(QCoreApplication& app, const QString& applicationName) {
     // Integration tests need isolation before settings, plugins, Python and layouts
     // load. APPDATA alone does not redirect Qt's Windows known folders.
-    const QString testProfile = qEnvironmentVariable("USDCC_TEST_PROFILE");
-    if (testProfile.isEmpty() || testProfile.contains('/') || testProfile.contains('\\')) return false;
+    if (testProfile().isEmpty()) return false;
     QStandardPaths::setTestModeEnabled(true);
-    app.setApplicationName(applicationName + "-test-" + testProfile);
+    app.setApplicationName(profileName(applicationName));
     return true;
 }
 
@@ -203,6 +219,11 @@ usdcc::scripting::PluginManager::Options pluginOptions(const QStringList& plugin
                                                        usdcc::scripting::PackStore& packs) {
     usdcc::scripting::PluginManager::Options options =
         usdcc::scripting::PluginManager::defaultOptions(pluginFolders(pluginPaths), enabled);
+    if (!options.packsFolder.empty()) {
+        // The store's folder, which isn't this profile's in usdcc_node.
+        std::replace(options.folders.begin(), options.folders.end(), options.packsFolder, packs.folder());
+        options.packsFolder = packs.folder();
+    }
     std::string arnoldPack;
     bool arnoldPackOff = false;
     std::string rendermanPack;
