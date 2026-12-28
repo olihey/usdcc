@@ -111,7 +111,7 @@ public:
     QColor borderColor() const;
 
     // Fit to View: moves the camera so the selected prims fill the view, or the whole
-    // stage when nothing is selected (sceneBounds()). Selected prims without bounds are
+    // stage when nothing is selected (measuredBounds()). Selected prims without bounds are
     // left out; when none of them has any (or the stage is empty), a warning toast says
     // so and the camera stays. Returns whether it moved the camera.
     bool fitToView();

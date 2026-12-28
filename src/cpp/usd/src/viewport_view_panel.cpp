@@ -1433,9 +1433,9 @@ bool ViewportViewPanel::fitNow(const QString& what, bool quiet) {
     const std::vector<PXR_NS::SdfPath> selection =
         what == QLatin1String("stage") ? std::vector<PXR_NS::SdfPath>() : stageManager()->selectedPaths(stage);
     const PXR_NS::TfTokenVector purposes = viewportPurposes(displayOptions());
-    std::optional<PXR_NS::GfRange3d> bounds = sceneBounds(stage->usdStage(), selection, stage->timeCode(), purposes);
+    std::optional<PXR_NS::GfRange3d> bounds = measuredBounds(stage->usdStage(), selection, stage->timeCode(), purposes);
     // A selected light or camera where they are drawn: its shape, or round its symbol, which
-    // sceneBounds() has nothing for (a distant or dome light, or a camera, has no extent).
+    // measuredBounds() has nothing for (a distant or dome light, or a camera, has no extent).
     if (!selection.empty()) {
         const auto add = [&bounds](const std::optional<PXR_NS::GfRange3d>& more) {
             if (more) bounds = bounds ? PXR_NS::GfRange3d::GetUnion(*bounds, *more) : *more;
@@ -1445,7 +1445,7 @@ bool ViewportViewPanel::fitNow(const QString& what, bool quiet) {
         if (displayOptions().cameraGizmos != GizmoDisplay::Off) add(cameraBounds(stage->usdStage(), selection, stage->timeCode(), purposes));
     }
     // Quietly, a selection with no bounds fits the stage instead.
-    if (!bounds && quiet && !selection.empty()) bounds = sceneBounds(stage->usdStage(), {}, stage->timeCode(), purposes);
+    if (!bounds && quiet && !selection.empty()) bounds = measuredBounds(stage->usdStage(), {}, stage->timeCode(), purposes);
     if (!bounds) {
         if (quiet) return false;
         const usdcc::core::ToastRequest toast{.kind = usdcc::core::ToastKind::Warning, .title = "Nothing to fit to view"};

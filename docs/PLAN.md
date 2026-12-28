@@ -979,7 +979,11 @@ things that will bite later if not addressed early:
 45. **Fit to View (F).** Frames the active viewport on the selected prims, or on the whole
     stage when nothing is selected. Also in the viewport's context menu, next to Reset Camera.
     - **What it frames** (`scene_bounds.h`, Qt-free): the world bounds the viewport draws,
-      from `UsdGeomBBoxCache` with the default and proxy purposes. Invisible prims, and
+      with the default and proxy purposes. Meshes are measured (`measuredBounds()`): the box
+      round their points at the stage's time, posed by their skeleton, not the authored
+      extent, which may be far too large and is at best a skinned mesh's rest pose. The rest
+      comes from `UsdGeomBBoxCache`, as everything does past 50,000 prims or 10 million
+      points, so that F doesn't wait on a huge stage. Invisible prims, and
       prims with no bounds (scopes, materials, cameras, lights), add nothing.
     - **Nothing to frame:** when every selected prim lacks bounds, or the stage has no
       geometry, a warning toast says so and the camera stays.

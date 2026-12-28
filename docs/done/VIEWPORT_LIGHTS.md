@@ -70,7 +70,7 @@ the HUD's prim under the cursor all work on lights.
 
 ## 4. Fit to View
 
-`sceneBounds()` already has a box for the lights that have an extent (sphere, disk, rect,
+`measuredBounds()` already has a box for the lights that have an extent (sphere, disk, rect,
 cylinder, portal). For a selection, `lightBounds()` adds each selected light's shape, and
 for a symbol a box half a metre each way round it (by the stage's `metersPerUnit`), so a
 selected distant or dome light is framed instead of "has no bounds". Fit to the whole stage

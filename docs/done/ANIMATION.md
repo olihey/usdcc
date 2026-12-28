@@ -170,7 +170,7 @@ is driven from the UI thread everywhere in this app, and a playback thread would
 
 | Group | Sites | Change |
 |---|---|---|
-| **Display** | viewport and `SelectionOverlay` render params, `sceneBounds` and Fit to View, HUD, gizmo frame (`ComputeLocalToWorldTransform`), Render View camera, `xform_math` | Take the stage's time |
+| **Display** | viewport and `SelectionOverlay` render params, `sceneBounds`, `measuredBounds` and Fit to View, HUD, gizmo frame (`ComputeLocalToWorldTransform`), Render View camera, `xform_math` | Take the stage's time |
 | **Authoring** | `AttributeBinding`, `TransformGizmoTool` and the three tools, `xform_stack`, `shade_actions`, reparent | Go through `anim_edit` |
 | **Leave** | `scene_counts`, `dependencies`, `shading_preview` (its own stage), `value_type_info` | Not about the stage's time |
 

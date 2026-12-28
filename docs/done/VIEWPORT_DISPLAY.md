@@ -68,7 +68,7 @@ blank `UsdImagingGLRenderParams`, and Fit to View's bounds hard-coded default + 
      complexity, culling); Hidden Line picks its surfaces, which hide what's behind them.
    - `SelectionOverlay` draws the selection with the frame's purposes, complexity and
      culling, in its own draw mode and colors.
-   - `sceneBounds()` (Fit to View) takes the purposes the viewport draws (`viewportPurposes()`).
+   - `measuredBounds()` (Fit to View) takes the purposes the viewport draws (`viewportPurposes()`).
 2. **Lights: Scene Lights, Camera Light, Dome Light**, usdview's three, with its defaults.
    - **Scene Lights** is `params.enableSceneLights`. With it off and both default lights off
      the frame is black, as in usdview: it's what was asked for.
