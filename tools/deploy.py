@@ -437,6 +437,19 @@ def _pack_folder(pack, source_root, names, target, version, windows):
     return target
 
 
+def windows_built_pack(pack, source, manifest, target):
+    """Writes `target`, the folder usdcc installs for a pack, on Windows: from the files under
+    `source`, an OpenUSD install or a pack's own build, that `manifest` lists. They are laid out
+    as a deploy has them first, by the same function, in a folder beside `target`."""
+    staging = Path(target).parent / ".staging"
+    if staging.exists():
+        remove_tree(staging)
+    _deploy_usd_pack(pack, manifest, Path(source), staging, [])
+    record = json.loads((staging / USD_PACKS_DIR / f"{pack}.json").read_text(encoding="utf-8"))
+    _pack_folder(pack, staging, [*record["files"], f"{USD_PACKS_DIR}/{pack}.json"], target, manifest.get("version", ""), windows=True)
+    remove_tree(staging)
+
+
 def _usd_notices(usd_install, licenses_dir):
     target = licenses_dir / "OpenUSD"
     target.mkdir(parents=True, exist_ok=True)
@@ -809,20 +822,11 @@ def main(argv=None):
         print(f"  USD plugin pack: {pack} {manifest.get('version', '')}".rstrip(), flush=True)
         _deploy_usd_pack(pack, manifest, usd_install, deploy_dir, sources)
     # The optional set, as folders usdcc installs when it downloads one: not in the deploy.
-    # Laid out first as a deploy has them, in a folder of their own, by the same function.
     pack_folders = Path(_full(args.pack_folders)) if args.pack_folders else None
     optional_packs = {} if not pack_folders or args.with_blender_mesh_tools else _download_packs(usd_packs, app_only=True)
     for pack, manifest in optional_packs.items():
         print(f"  USD plugin pack, a download of its own: {pack} {manifest.get('version', '')}".rstrip(), flush=True)
-        staging = pack_folders / ".staging" / pack
-        if staging.exists():
-            remove_tree(staging)
-        _deploy_usd_pack(pack, manifest, usd_install, staging, [])
-        record = json.loads((staging / USD_PACKS_DIR / f"{pack}.json").read_text(encoding="utf-8"))
-        _pack_folder(pack, staging, [*record["files"], f"{USD_PACKS_DIR}/{pack}.json"], pack_folders / pack,
-                     manifest.get("version", ""), windows=True)
-    if pack_folders and (pack_folders / ".staging").exists():
-        remove_tree(pack_folders / ".staging")
+        windows_built_pack(pack, usd_install, manifest, pack_folders / pack)
     for pack in sorted(set(usd_packs) - set(shipped_packs) - set(optional_packs)):
         print(f"  USD plugin pack left out: {pack} (set: {usd_packs[pack].get('set')})", flush=True)
 
