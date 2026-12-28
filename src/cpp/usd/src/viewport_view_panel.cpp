@@ -1235,6 +1235,14 @@ void ViewportViewPanel::onStageChanged(const StageRefPtr& stage) {
     // The HUD names the edit target when it isn't the root layer.
     m_editTargetConnection = stage->editTargetChanged.connect([this]() { m_viewport->refreshHud(); });
     syncTarget();
+    // A stage is first seen through the camera its render settings name
+    // (docs/done/VIEWPORT_CAMERA.md §3). A workspace's camera stands instead, and a session's,
+    // restored after this, replaces it.
+    if (m_cameraSpec.isEmpty()) {
+        if (const PXR_NS::SdfPath camera = renderSettingsCamera(stage->usdStage()); !camera.IsEmpty()) {
+            m_viewport->setStageCamera(camera);
+        }
+    }
     // A view following the current stage frames each stage it's given (§3.5.4).
     if (followsCurrentStage() && !m_cameraSpec.isEmpty() && !lookThroughSpecCamera()) {
         const QString fit = m_cameraSpec.value(QStringLiteral("fit")).toString(QStringLiteral("stage"));

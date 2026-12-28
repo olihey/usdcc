@@ -115,6 +115,18 @@ The orbit camera is target, distance, yaw and pitch. A stage camera is a matrix 
   doesn't get in the way of its own view.
 - **Gone**: a camera deleted, deactivated or no longer a camera switches the viewport to Persp at
   its last view, with a toast.
+- **The render settings' camera**: a viewport given a stage looks through the camera the stage's
+  render settings name in `camera` (the `UsdRenderSettings` prim `renderSettingsPrimPath` names,
+  else the first one), the camera a final render goes through
+  ([FINAL_RENDER.md](FINAL_RENDER.md) §2). It is only where the viewport starts: Persp is one pick
+  away, with the orbit camera where it was.
+  - **What comes before it**: a session's viewport is restored as it was saved, in Persp too, and
+    a viewport a workspace gave a camera (a view, a `"path"`) keeps the workspace's.
+  - **Persp as before** when the stage has no render settings, they name no camera, or what they
+    name isn't an active camera. No toast: nothing was asked for.
+  - **Each time the viewport gets a stage**: a new viewport, another stage picked in its
+    dropdown, a view following the current stage. Not when the render settings change later.
+  - A `RenderProduct`'s own camera isn't looked at.
 - **Sessions and workspaces**: the camera path and mode are in the session JSON
   ([SESSIONS.md](SESSIONS.md) §2.4). A path missing on restore falls back to Persp, with a toast.
   A workspace's `"path"` (a prim path or `"first"`, [WORKSPACES.md](WORKSPACES.md) §3.5.1) is
@@ -332,6 +344,18 @@ view through it, and undone; an animated camera refused, detached with the reaso
 Where it differs from the plan: **Drive on an animated camera** is still refused (§8 question 5),
 though keyframing now exists (ANIMATION.md phase 2): keying a camera's ops as it's driven is a
 follow-up. Not checked in the app by hand: a mouse drag in Drive.
+
+### The render settings' camera (2026-12-28)
+
+| Piece | Where |
+|---|---|
+| The camera | `renderSettingsCamera()` in `usdcc/usd/camera_framing.h`, beside `renderSettingsResolution()`: the same prim's `camera` |
+| Looking through it | `ViewportViewPanel::onStageChanged()`, for a viewport without a workspace camera. A session's state is restored after it (`restoreSessionState()` sets the orbit camera, which leaves a stage camera, then the session's own), as are Duplicate's and Save As's |
+
+Tests: `viewport_opens_in_the_render_settings_camera` (usdcc_python_tests: the named settings'
+camera over the first settings'; a session in Persp and one in another camera restored as saved; a
+workspace's top view kept, on the next stage too; a viewport switched to a stage; no settings, no
+camera, a cube named as the camera). Not checked in the app.
 
 ## 11. Cameras in the viewport
 

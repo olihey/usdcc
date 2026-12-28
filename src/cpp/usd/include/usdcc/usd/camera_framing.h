@@ -98,6 +98,10 @@ std::string resolutionName(const Resolution& resolution);
 // The stage's render settings' resolution: its renderSettingsPrimPath's, else the first
 // UsdRenderSettings prim's. Nothing without one.
 std::optional<Resolution> renderSettingsResolution(const PXR_NS::UsdStagePtr& stage);
+// The camera the same prim names in its `camera`: the one a render of the stage goes through,
+// and a viewport opens in (docs/done/VIEWPORT_CAMERA.md §3). An empty path when it names none;
+// the path isn't checked to be a camera.
+PXR_NS::SdfPath renderSettingsCamera(const PXR_NS::UsdStagePtr& stage);
 
 // A rectangle in a window's pixels, from its top left.
 struct ViewRect {

@@ -522,6 +522,106 @@ USDCC_TEST(viewport_camera_in_sessions_and_workspaces) {
     viewport.reset();
 }
 
+namespace {
+// Two cameras and two RenderSettings prims, each naming one; the stage names the second prim
+// when `named`.
+std::string renderCameraScene(bool named) {
+    return std::string("#usda 1.0\n") + (named ? "(\n    renderSettingsPrimPath = \"/Render/Shots\"\n)\n" : "") + R"(
+def Camera "Other"
+{
+}
+
+def Cube "Box"
+{
+    double size = 2
+}
+
+def Xform "Rig"
+{
+    def Camera "Shot"
+    {
+        double3 xformOp:translate = (0, 0, 10)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}
+
+def Scope "Render"
+{
+    def RenderSettings "Preview"
+    {
+        rel camera = </Other>
+    }
+
+    def RenderSettings "Shots"
+    {
+        rel camera = </Rig/Shot>
+    }
+}
+)";
+}
+}  // namespace
+
+// A stage is first seen through its render settings' camera (docs/done/VIEWPORT_CAMERA.md §3),
+// unless a session or a workspace says what the viewport looks through.
+USDCC_TEST(viewport_opens_in_the_render_settings_camera) {
+    auto& app = pythonTestApp();
+    const AppContextScope scope({&app.stages, &app.undo, &app.tools});
+    const PXR_NS::SdfPath shot("/Rig/Shot");
+    OpenStage open("render_camera", renderCameraScene(true));
+    CHECK(usdcc::usd::renderSettingsCamera(open.stage->usdStage()) == shot, "the camera of the settings the stage names");
+
+    auto viewport = makeViewport(open.stage);
+    HydraViewportWindow* window = viewport->hydraWindow();
+    CHECK(window->stageCamera() == shot, "a viewport of the stage looks through it: %s", window->stageCamera().GetText());
+    CHECK(window->hudInput().camera == QStringLiteral("Shot"), "which the HUD names");
+
+    // A session saved in Persp stays in Persp, and one saved in another camera in that.
+    viewport->lookThrough({});
+    const QJsonObject persp = viewport->saveSessionState();
+    viewport->lookThrough(PXR_NS::SdfPath("/Other"));
+    const QJsonObject other = viewport->saveSessionState();
+    auto restored = makeViewport(open.stage);
+    restored->restoreSessionState(persp);
+    // A viewport that hasn't drawn applies the session once it has renderers.
+    if (!restored->hydraWindow()->stageCamera().IsEmpty()) Q_EMIT restored->hydraWindow()->rendererPluginsChanged();
+    CHECK(restored->hydraWindow()->stageCamera().IsEmpty(), "a session in Persp is restored in Persp");
+    auto restoredOther = makeViewport(open.stage);
+    restoredOther->restoreSessionState(other);
+    if (restoredOther->hydraWindow()->stageCamera() == shot) Q_EMIT restoredOther->hydraWindow()->rendererPluginsChanged();
+    CHECK(restoredOther->hydraWindow()->stageCamera() == PXR_NS::SdfPath("/Other"), "a session's camera is restored");
+
+    // A workspace's camera stands, on the stage it's made with and on the next one.
+    auto top = makeViewport(open.stage);
+    top->applyWorkspaceCamera(QJsonObject{{QStringLiteral("view"), QStringLiteral("top")}});
+    CHECK(top->hydraWindow()->stageCamera().IsEmpty() && top->hydraWindow()->view() == usdcc::usd::CameraView::Top,
+          "a workspace's top view stays the top view");
+
+    // Without a name, the first RenderSettings prim's.
+    OpenStage unnamed("render_camera_unnamed", renderCameraScene(false));
+    CHECK(usdcc::usd::renderSettingsCamera(unnamed.stage->usdStage()) == PXR_NS::SdfPath("/Other"), "the first settings' camera");
+    top->setStage(unnamed.stage);
+    CHECK(top->hydraWindow()->stageCamera().IsEmpty(), "the workspace's view on another stage too");
+    restored->setStage(unnamed.stage);
+    CHECK(restored->hydraWindow()->stageCamera() == PXR_NS::SdfPath("/Other"), "a viewport given the stage looks through it");
+
+    // Nothing to look through: no settings, settings without a camera, a camera that isn't one.
+    OpenStage plain("render_camera_none", kCameraScene);
+    CHECK(usdcc::usd::renderSettingsCamera(plain.stage->usdStage()).IsEmpty(), "no settings, no camera");
+    restored->setStage(plain.stage);
+    CHECK(restored->hydraWindow()->stageCamera().IsEmpty(), "a stage without render settings shows Persp");
+    const PXR_NS::UsdPrim preview = unnamed.stage->usdStage()->GetPrimAtPath(PXR_NS::SdfPath("/Render/Preview"));
+    preview.GetRelationship(PXR_NS::TfToken("camera")).SetTargets({PXR_NS::SdfPath("/Box")});
+    restored->setStage(unnamed.stage);
+    CHECK(restored->hydraWindow()->stageCamera().IsEmpty(), "a cube named as the camera shows Persp");
+    preview.GetRelationship(PXR_NS::TfToken("camera")).ClearTargets(true);
+    CHECK(usdcc::usd::renderSettingsCamera(unnamed.stage->usdStage()).IsEmpty(), "settings that name no camera");
+
+    top.reset();
+    restoredOther.reset();
+    restored.reset();
+    viewport.reset();
+}
+
 // The resolution gate (docs/done/VIEWPORT_CAMERA.md §4): the viewport sees the gate's shape, and
 // the window around it more; the camera's field of view goes to the gate.
 USDCC_TEST(viewport_resolution_gate) {
