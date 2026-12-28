@@ -17,7 +17,9 @@
 #include <QOpenGLVertexArrayObject>
 
 #include <algorithm>
+#include <chrono>
 #include <exception>
+#include <thread>
 #include <utility>
 
 namespace usdcc::usd {
@@ -309,6 +311,8 @@ void ViewportLayers::render(Engine& engine, const ViewportLayer& layer, const Fr
     wanted.shading = shading;
     wanted.mirrorLinesApart = frame.mirrorLinesTaken && hydra.tellsMirrorLines();
     if (!engine.redrawDue && engine.picture.stands(wanted, hydra)) return;
+    // A picture that only refines isn't waited for again.
+    const bool waits = layer.waitForPicture && m_running && !engine.picture.isOf(wanted);
     engine.picture.drop();  // whatever happens to it below
 
     hydra.requestColorAov();
@@ -332,17 +336,31 @@ void ViewportLayers::render(Engine& engine, const ViewportLayer& layer, const Fr
             format.setInternalTextureFormat(GL_RGBA8);
             engine.framebuffer = std::make_unique<QOpenGLFramebufferObject>(size, format);
         }
-        engine.framebuffer->bind();
-        clearToNothing(size, true);
     }
     engine.redrawDue = false;
     const PXR_NS::UsdPrim root = frame.stage->GetPseudoRoot();
-    if (shading == ShadingMode::HiddenLine) {
-        renderHiddenLineSurfaces(hydra, root, params, frame.view, frame.projection);
+    const auto drawOnce = [&]() {
         if (engine.framebuffer) engine.framebuffer->bind();
-        clearToNothing(size, false);
+        clearToNothing(size, true);
+        if (shading == ShadingMode::HiddenLine) {
+            renderHiddenLineSurfaces(hydra, root, params, frame.view, frame.projection);
+            if (engine.framebuffer) engine.framebuffer->bind();
+            clearToNothing(size, false);
+        }
+        hydra.render(root, params);
+    };
+    drawOnce();
+    if (waits) {
+        // Drawn again until it's done: a frame pass finds out about its buffers only as it draws,
+        // and a renderer may start on what changed only when it's asked again. Each pause is a
+        // tenth of the time so far, so that drawing doesn't take the time the renderer needs.
+        using Clock = std::chrono::steady_clock;
+        const Clock::time_point start = Clock::now();
+        for (Clock::duration waited{}; !hydra.isConverged() && waited < m_longestWait; waited = Clock::now() - start) {
+            std::this_thread::sleep_for(std::clamp<Clock::duration>(waited / 10, std::chrono::milliseconds(1), std::chrono::milliseconds(20)));
+            drawOnce();
+        }
     }
-    hydra.render(root, params);
     engine.picture.drawn(std::move(wanted), hydra);
     const PXR_NS::HdFormat format = hydra.colorBufferFormat();
     if (format == PXR_NS::HdFormatInvalid || isDisplayReferred(format) == engine.displayReferred) return;

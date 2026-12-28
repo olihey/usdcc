@@ -7,6 +7,7 @@
 #include "usdcc/usd/viewport_view_panel.h"
 
 #include <QAbstractItemModel>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -108,6 +109,11 @@ public:
         m_pass->setObjectName(QStringLiteral("layerPass"));
         m_pass->setToolTip(tr("The RenderPass prim it's drawn as"));
         m_pass->fill = [this]() { fillPasses(); };
+        m_wait = new QCheckBox(tr("Wait for its picture"), this);
+        m_wait->setObjectName(QStringLiteral("layerWait"));
+        m_wait->setToolTip(
+            tr("Shows a frame only once this renderer has drawn it too, so that it isn't behind the others while something "
+               "moves.\nThe viewport is then as slow as this renderer. It waits for half a second a frame at most."));
         m_settings = new QPushButton(tr("Renderer Settings..."), this);
         m_settings->setObjectName(QStringLiteral("layerSettings"));
         m_settings->setAutoDefault(false);
@@ -118,6 +124,7 @@ public:
         form->addRow(tr("Blend:"), m_blend);
         form->addRow(tr("Opacity:"), m_opacity);
         form->addRow(tr("Render Scale:"), m_scale);
+        form->addRow(QString(), m_wait);
         form->addRow(QString(), m_settings);
         layout->addLayout(form);
 
@@ -166,6 +173,9 @@ public:
             m_viewport->editLayer(picked(), [scale](ViewportLayer& layer) {
                 layer.renderScale = scale ? std::optional<int>(scale) : std::nullopt;
             });
+        });
+        connect(m_wait, &QCheckBox::clicked, this, [this](bool on) {
+            m_viewport->editLayer(picked(), [on](ViewportLayer& layer) { layer.waitForPicture = on; });
         });
         connect(m_settings, &QPushButton::clicked, this, [this]() { m_panel->showLayerSettingsDialog(picked()); });
 
@@ -259,7 +269,7 @@ private:
     // The picked layer in the fields.
     void showPicked() {
         const ViewportLayer* layer = m_viewport->layer(picked());
-        for (QWidget* widget : std::initializer_list<QWidget*>{m_remove, m_name, m_renderer, m_shading, m_pass, m_blend, m_opacity, m_scale, m_settings}) {
+        for (QWidget* widget : std::initializer_list<QWidget*>{m_remove, m_name, m_renderer, m_shading, m_pass, m_blend, m_opacity, m_scale, m_wait, m_settings}) {
             widget->setEnabled(layer != nullptr);
         }
         const int row = m_list->currentRow();
@@ -271,6 +281,7 @@ private:
         if (!layer) {
             m_name->clear();
             m_name->setPlaceholderText(QString());
+            m_wait->setChecked(false);
             return;
         }
         // Not while it's typed in, where a space at the end isn't the name's yet.
@@ -290,6 +301,7 @@ private:
         m_blend->setCurrentIndex(m_blend->findData(static_cast<int>(layer->blend)));
         m_opacity->setValue(layer->opacity * 100.0);
         m_scale->setCurrentIndex(m_scale->findData(layer->renderScale.value_or(0)));
+        m_wait->setChecked(layer->waitForPicture);
     }
 
     ViewportViewPanel* m_panel;
@@ -305,6 +317,7 @@ private:
     QComboBox* m_blend = nullptr;
     QDoubleSpinBox* m_opacity = nullptr;
     QComboBox* m_scale = nullptr;
+    QCheckBox* m_wait = nullptr;
     QPushButton* m_settings = nullptr;
 };
 

@@ -163,6 +163,9 @@ USDCC_TEST(python_viewport_layers) {
     CHECK(raises("lines.render_scale = 60", "ValueError") && evaluated("lines.render_scale") == "50" &&
               run("lines.render_scale = None\n") && !edited.renderScale,
           "one of the viewport's scales, or its own");
+    CHECK(evaluated("lines.wait_for_picture") == "False" && run("lines.wait_for_picture = True\n") && edited.waitForPicture &&
+              evaluated("(lines.wait_for_picture, look.wait_for_picture)") == "(True, False)",
+          "waited for");
     CHECK(raises("lines.opacity = 2", "ValueError") && raises("lines.shading = 'sparkly'", "ValueError") &&
               raises("lines.blend = 'sideways'", "ValueError") && raises("lines.render_pass = 'not a path'", "ValueError") &&
               raises("lines.renderer = 'HdNoSuchRendererPlugin'", "ValueError") && edited.opacity == 0.25,
