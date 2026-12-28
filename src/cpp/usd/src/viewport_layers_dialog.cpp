@@ -58,7 +58,9 @@ public:
         m_list = new QListWidget(this);
         m_list->setObjectName(QStringLiteral("layersList"));
         m_list->setDragDropMode(QAbstractItemView::InternalMove);
-        m_list->setToolTip(tr("The layers over the viewport's renderer, the one on top first. Drag one to move it."));
+        m_list->setToolTip(tr(
+            "The layers over the viewport's renderer, the one on top first. Drag one to move it.\n"
+            "The viewport's own renderer, the base, is always at the bottom."));
         listRow->addWidget(m_list, 1);
         auto* side = new QVBoxLayout();
         const auto addButton = [&](const QString& text, const char* name) {
@@ -136,6 +138,10 @@ public:
         connect(m_list, &QListWidget::currentItemChanged, this, [this]() { showPicked(); });
         connect(m_list, &QListWidget::itemChanged, this, [this](QListWidgetItem* item) {
             const bool on = item->checkState() == Qt::Checked;
+            if (isBase(item)) {
+                m_viewport->setBaseShown(on);
+                return;
+            }
             m_viewport->editLayer(idOf(item), [on](ViewportLayer& layer) { layer.enabled = on; });
         });
         // Once the drop is over: the list is filled again by what this changes.
@@ -177,10 +183,17 @@ public:
         connect(m_wait, &QCheckBox::clicked, this, [this](bool on) {
             m_viewport->editLayer(picked(), [on](ViewportLayer& layer) { layer.waitForPicture = on; });
         });
-        connect(m_settings, &QPushButton::clicked, this, [this]() { m_panel->showLayerSettingsDialog(picked()); });
+        connect(m_settings, &QPushButton::clicked, this, [this]() {
+            if (isBase(m_list->currentItem())) {
+                m_panel->showRendererSettingsDialog();
+            } else {
+                m_panel->showLayerSettingsDialog(picked());
+            }
+        });
 
         // The names of the renderers are there once the viewport has drawn.
         connect(m_viewport, &HydraViewportWindow::rendererPluginsChanged, this, [this]() { refresh(); });
+        connect(m_viewport, &HydraViewportWindow::rendererChanged, this, [this]() { refresh(); });
         connect(m_viewport, &HydraViewportWindow::layersChanged, this, [this]() { refresh(); });
         refresh();
     }
@@ -189,7 +202,17 @@ private:
     static std::string idOf(const QListWidgetItem* item) {
         return item ? item->data(kIdRole).toString().toStdString() : std::string();
     }
+    // The picked layer's id, empty with the base picked.
     std::string picked() const { return idOf(m_list->currentItem()); }
+    // The viewport's own renderer has the last row, without an id.
+    static bool isBase(const QListWidgetItem* item) { return item && idOf(item).empty(); }
+
+    QString baseTitle() const {
+        const PXR_NS::TfToken renderer = m_viewport->currentRendererPlugin();
+        const QString name = m_viewport->rendererDisplayName(renderer);
+        if (!name.isEmpty()) return tr("%1 (base)").arg(name);
+        return renderer.IsEmpty() ? tr("Base") : tr("%1 (base)").arg(QString::fromStdString(renderer.GetString()));
+    }
 
     void fillAddMenu(QMenu* menu) {
         menu->clear();
@@ -223,6 +246,7 @@ private:
         }
         // One that came or went since: the next refresh() has the list right again.
         if (layers.size() == m_viewport->layers().size()) m_viewport->setLayers(layers);
+        refresh();  // also when the order is as it was: one may have been dropped under the base
     }
 
     void refresh() {
@@ -230,17 +254,25 @@ private:
         {
             const QSignalBlocker block(m_list);
             const std::string kept = picked();
+            const bool keptBase = isBase(m_list->currentItem());
             const int row = std::max(0, m_list->currentRow());
-            while (m_list->count() > static_cast<int>(layers.size())) delete m_list->takeItem(m_list->count() - 1);
-            while (m_list->count() < static_cast<int>(layers.size())) m_list->addItem(QString());
-            int current = std::min(row, m_list->count() - 1);
-            for (int i = 0; i < m_list->count(); ++i) {
+            const int count = static_cast<int>(layers.size());
+            while (m_list->count() > count + 1) delete m_list->takeItem(m_list->count() - 1);
+            while (m_list->count() < count + 1) m_list->addItem(QString());
+            QListWidgetItem* base = m_list->item(count);
+            base->setData(kIdRole, QString());
+            base->setText(baseTitle());
+            // Without layers it's always shown.
+            base->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | (count > 0 ? Qt::ItemIsUserCheckable : Qt::NoItemFlags));
+            base->setCheckState(m_viewport->isBaseShown() ? Qt::Checked : Qt::Unchecked);
+            int current = keptBase ? count : std::min(row, std::max(0, count - 1));
+            for (int i = 0; i < count; ++i) {
                 const ViewportLayer& layer = layers[layers.size() - 1 - static_cast<std::size_t>(i)];
                 QListWidgetItem* item = m_list->item(i);
                 item->setData(kIdRole, QString::fromStdString(layer.id));
                 item->setText(m_viewport->layerTitle(layer));
                 // Dropped between two others, never onto one, which would replace it.
-                item->setFlags((item->flags() | Qt::ItemIsUserCheckable) & ~Qt::ItemIsDropEnabled);
+                item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable | Qt::ItemIsDragEnabled);
                 item->setCheckState(layer.enabled ? Qt::Checked : Qt::Unchecked);
                 if (layer.id == kept) current = i;
             }
@@ -274,7 +306,8 @@ private:
         }
         const int row = m_list->currentRow();
         m_up->setEnabled(layer && row > 0);
-        m_down->setEnabled(layer && row + 1 < m_list->count());
+        m_down->setEnabled(layer && row + 2 < m_list->count());  // the base stays below
+        if (isBase(m_list->currentItem())) m_settings->setEnabled(true);
         fillPasses();
         const QSignalBlocker blockName(m_name), blockOpacity(m_opacity);
         m_renderer->clear();

@@ -1316,6 +1316,16 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             return ids;
         },
         py::arg("id"));
+    // Whether its own renderer is drawn under them.
+    m.def("viewport_base_shown", [](int id) { return viewportWithId(id).hydraWindow()->isBaseShown(); }, py::arg("id"));
+    m.def(
+        "set_viewport_base_shown",
+        [](int id, bool shown) {
+            usdcc::usd::HydraViewportWindow* window = viewportWithId(id).hydraWindow();
+            if (!shown && window->layers().empty()) throw py::value_error("a viewport without layers always shows its renderer");
+            window->setBaseShown(shown);
+        },
+        py::arg("id"), py::arg("shown"));
     m.def(
         "viewport_layer",
         [](int id, const std::string& layer) {

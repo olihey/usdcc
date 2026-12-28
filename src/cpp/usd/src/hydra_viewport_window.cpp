@@ -649,6 +649,14 @@ void HydraViewportWindow::applyRendererSettings() {
 void HydraViewportWindow::setLayers(const std::vector<ViewportLayer>& layers) {
     if (layers == m_layers) return;
     m_layers = layers;
+    if (m_layers.empty()) m_baseShown = true;
+    scheduleFrame();
+    Q_EMIT layersChanged();
+}
+
+void HydraViewportWindow::setBaseShown(bool shown) {
+    if (shown == m_baseShown || m_layers.empty()) return;
+    m_baseShown = shown;
     scheduleFrame();
     Q_EMIT layersChanged();
 }
@@ -726,6 +734,10 @@ bool HydraViewportWindow::layersShown() const {
            std::any_of(m_layers.begin(), m_layers.end(), [](const ViewportLayer& layer) { return layer.enabled; });
 }
 
+bool HydraViewportWindow::drawsBase() const {
+    return m_baseShown || m_previewMode || shownAov() != PXR_NS::HdAovTokens->color;
+}
+
 std::vector<MirrorLinesLayer> HydraViewportWindow::prepareLayers(
     const usdcc::tools::ToolContext& ctx, const PXR_NS::GlfSimpleLightVector& lights,
     const PXR_NS::GlfSimpleMaterial& material, const PXR_NS::GfVec4f& ambient, const QSize& renderSize, const QSize& size) {
@@ -745,7 +757,8 @@ std::vector<MirrorLinesLayer> HydraViewportWindow::prepareLayers(
     frame.size = renderSize;
     frame.target = m_framebuffer->handle();
     frame.targetSize = size;
-    frame.mirrorLinesTaken = m_engine->takesMirrorLines();
+    frame.alone = !drawsBase();
+    frame.mirrorLinesTaken = !frame.alone && m_engine->takesMirrorLines();
     return m_layerRenderers->drawMirrorLines(m_layers, frame);
 }
 
@@ -858,8 +871,9 @@ void HydraViewportWindow::watchTopLevel() {
 
 void HydraViewportWindow::updateRendererActivity() {
     if (!m_engine) return;
-    const bool run = !m_paused && isOnScreen();
-    m_layerRenderers->setRunning(run && m_stage && layersShown());
+    const bool shown = !m_paused && isOnScreen();
+    m_layerRenderers->setRunning(shown && m_stage && layersShown());
+    const bool run = shown && drawsBase();
     if (run == (m_rendererHalt == RendererHalt::None)) return;
     const auto rendererName = [this]() { return viewportRendererDisplayName(m_engine->rendererId()); };
     if (run) {
@@ -875,7 +889,7 @@ void HydraViewportWindow::updateRendererActivity() {
     if (m_rendererHalt == RendererHalt::None) return;  // nothing runs between frames (Storm)
     USDCC_LOG_DEBUG("usdcc.viewport", "Viewport renderer {} {} ({})", rendererName(),
                     m_rendererHalt == RendererHalt::Paused ? "paused" : "stopped",
-                    m_paused ? "the viewport is paused" : "the viewport is off screen");
+                    m_paused ? "the viewport is paused" : (shown ? "its picture is hidden" : "the viewport is off screen"));
 }
 
 void HydraViewportWindow::showLastFrame(int width, int height) {
@@ -964,6 +978,7 @@ HudInput HydraViewportWindow::hudInput() const {
 
     const PXR_NS::TfToken renderer = currentRendererPlugin();
     input.renderer = rendererDisplayName(renderer);
+    if (!drawsBase() && !input.renderer.isEmpty()) input.renderer += QStringLiteral(" (off)");
     if (layersShown()) {
         for (const ViewportLayer& layer : m_layers) {
             if (layer.enabled) input.layers << layerTitle(layer);
@@ -1793,14 +1808,14 @@ std::optional<HydraViewportWindow::SurfaceHit> HydraViewportWindow::pickSurface(
 
     bindFramebuffer(w, h);  // as for rendering, see renderNow()
     std::optional<ViewportHydra::Hit> hit;
-    try {
-        hit = m_engine->pick(pickFrustum.ComputeViewMatrix(), pickFrustum.ComputeProjectionMatrix(),
-                             m_stage->GetPseudoRoot(), params);
-    } catch (const std::exception& error) {
-        QOpenGLFramebufferObject::bindDefault();
-        recoverFromEngineError("picking", error);  // nothing picked: the next click works
-        return std::nullopt;
-    }
+    if (drawsBase()) try {
+            hit = m_engine->pick(pickFrustum.ComputeViewMatrix(), pickFrustum.ComputeProjectionMatrix(),
+                                 m_stage->GetPseudoRoot(), params);
+        } catch (const std::exception& error) {
+            QOpenGLFramebufferObject::bindDefault();
+            recoverFromEngineError("picking", error);  // nothing picked: the next click works
+            return std::nullopt;
+        }
     // Then the layers: a pass can have prims that the viewport's leaves out, in front of what it
     // has (docs/in-progress/VIEWPORT_LAYERS.md §5).
     if (layersShown()) {
@@ -2417,8 +2432,9 @@ void HydraViewportWindow::renderNow() {
     const auto [hw, hh] = scaledBufferSize(w, h, scale);
     QOpenGLFramebufferObject* hydraTarget = m_framebuffer.get();
     const bool keepsPicture = m_stage && layersShown();
-    if (!keepsPicture) m_caches->picture.drop();
-    if (scale < 100 || keepsPicture) {
+    const bool withBase = drawsBase();
+    if (!keepsPicture || !withBase) m_caches->picture.drop();
+    if (withBase && (scale < 100 || keepsPicture)) {
         hydraTarget = bindHydraFramebuffer(hw, hh);
     } else {
         m_scaledFramebuffer.reset();
@@ -2528,7 +2544,7 @@ void HydraViewportWindow::renderNow() {
     // the overlay's, in Hydra's pixels (render scale). Over an AOV other than color it's
     // SelectionOverlay's, and with layers, which would cover one in the frame.
     m_outlineInFrame = !m_previewMode && m_display.hvtOutline && m_display.selectionStyle == SelectionStyle::Outline &&
-                       aov == PXR_NS::HdAovTokens->color && m_engine->drawsOutline() && !layersShown();
+                       aov == PXR_NS::HdAovTokens->color && m_engine->drawsOutline() && withBase && !layersShown();
     ViewportHydra::Outline outline;
     auto opaque = [](const QColor& color) {
         return PXR_NS::GfVec4f(static_cast<float>(color.redF()), static_cast<float>(color.greenF()),
@@ -2579,10 +2595,10 @@ void HydraViewportWindow::renderNow() {
     if (!pictureStands) {
         m_caches->picture.drop();  // whatever happens to it below
         hydraTarget->bind();  // leaving a shared scene frees GL objects
-        clearTo(hw, hh);
+        clearTo(hydraTarget->width(), hydraTarget->height());
     }
 
-    if (m_stage && !pictureStands) try {
+    if (m_stage && withBase && !pictureStands) try {
             if (shading == ShadingMode::HiddenLine) {
                 // The surfaces first, for their depth only; their color is cleared to the
                 // background again, then come the edges.
@@ -2658,7 +2674,7 @@ void HydraViewportWindow::renderNow() {
     }
 
     // How far a progressive renderer has got, for the HUD's performance line.
-    const bool engineConverged = m_engine->isConverged() && (!keepsPicture || m_caches->picture.finished());
+    const bool engineConverged = !withBase || (m_engine->isConverged() && (!keepsPicture || m_caches->picture.finished()));
     const bool converged = engineConverged && m_layerRenderers->isConverged();
     m_converging = m_stage && !converged;
     m_engineConverging = m_stage && !engineConverged;

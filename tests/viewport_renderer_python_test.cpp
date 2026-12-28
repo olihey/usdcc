@@ -136,6 +136,7 @@ USDCC_TEST(python_viewport_layers) {
     auto viewport = makeViewport();
     const usdcc::usd::HydraViewportWindow* window = viewport->hydraWindow();
     CHECK(run("import builtins, usdcc.app\nbuiltins.v = usdcc.app.active_viewport()\n") && evaluated("v.layers()") == "[]", "none at first");
+    CHECK(evaluated("v.base_shown") == "True" && raises("v.base_shown = False", "ValueError"), "without layers the viewport shows its renderer");
 
     CHECK(run("import builtins\n"
               "builtins.lines = v.add_layer('HdStormRendererPlugin', name='Lines')\n"
@@ -185,6 +186,8 @@ USDCC_TEST(python_viewport_layers) {
               evaluated("(look.renderer, look.renderer_setting_overrides())") == "('HdStormRendererPlugin', {})",
           "another renderer has none of them");
 
+    CHECK(evaluated("v.base_shown") == "True" && run("v.base_shown = False\n") && !window->isBaseShown() && evaluated("v.base_shown") == "False",
+          "the viewport's own renderer hidden");
     CHECK(run("v.remove_layer(lines)\n") && evaluated("lines.exists()") == "False" && evaluated("look.exists()") == "True", "removed");
     CHECK(raises("lines.name", "ValueError") && raises("lines.index", "ValueError") && raises("v.remove_layer('1')", "ValueError"), "and gone");
     viewport.reset();
