@@ -758,14 +758,14 @@ Written on 2026-12-11, on top of PR 3, and merged on 2026-12-12 (#273; its issue
 
 ### 6.3 PR 6: metadata, search, `library.json`
 
-- **The index gains `items`:** what [ASSET_BROWSER.md](../planned/ASSET_BROWSER.md) §8.2 calls an item, its
+- **The index gains `items`:** what [ASSET_BROWSER.md](ASSET_BROWSER.md) §8.2 calls an item, its
   kind, name and tags, read from each `.asset_info/assets.json` when its event comes.
 - **`GET` and `PATCH …/meta/<path>`:** the patch is a JSON Merge Patch. The server reads the
   file, applies it, writes with `If-Match`, and does it again on a `412`.
 - **`GET …/search`:** by text, tag, kind and folder, with SQLite's full-text index where the
   Python has it (an assumption) and `LIKE` where it doesn't.
 - **`/tree` entries gain** kind, name, tags and thumbnail for an item.
-- **`GET …/library.json`:** [ASSET_BROWSER.md](../planned/ASSET_BROWSER.md) §8.6 describes it in words only.
+- **`GET …/library.json`:** [ASSET_BROWSER.md](ASSET_BROWSER.md) §8.6 describes it in words only.
   Its format is fixed here, in that page, before it's answered.
 - **Tests:** two taggers at once, both kept; a tag from a folder above; an `assets.json` edited
   with an S3 tool is in the index.
@@ -796,7 +796,7 @@ One or two pull requests each, planned in detail when the one before is merged.
 |---|---|---|---|
 | **3. Revisions** | `revisions.py`: a manifest per published file (per item as first written, per file since [FILE_REVISIONS.md](../done/FILE_REVISIONS.md)), in `.asset_info/revisions/`; labels; `@<n>` and `@<label>` resolved in `/files`, `/tree`, `/urls`; what's kept. Written 2026-12-12 but for what's kept (below) | `@<n>` kept in a path; a pinned file is never asked about again; an item's files fetched together with `POST /urls` | How `@` is written (below); #263's `Versioning`, which is where the plugin says how a pin sits in a path; the design's §16 #1 |
 | **4. Events** | `events.py`: the log (not derived, so its own table), `/changes`, `/events`, rules, hooks, webhooks | A listener per server; answers forgotten from outside the resolver; the offer to reload; a studio's CA in settings and the studio config | Whether the listener is in `usdcc_assets` (no Qt) or in `usdcc_usd` |
-| **5. Tasks** | `queue/`: jobs in the SQLite file, leases, retries, a job's name (the design's §8.6) | `usdcc_node worker` in [src/cpp/node](../../src/cpp/node): `hash` first (needs no USD), then `thumbnail`, `describe`, `convert` | The Asset Browser's thumbnail generator ([ASSET_BROWSER.md](../planned/ASSET_BROWSER.md) §4.2), which the worker shares; the design's §16 #2, #11 |
+| **5. Tasks** | `queue/`: jobs in the SQLite file, leases, retries, a job's name (the design's §8.6) | `usdcc_node worker` in [src/cpp/node](../../src/cpp/node): `hash` first (needs no USD), then `thumbnail`, `describe`, `convert` | The Asset Browser's thumbnail generator ([ASSET_BROWSER.md](ASSET_BROWSER.md) §4.2), which the worker shares; the design's §16 #2, #11 |
 | **6. Virtual assets** | `providers.py`, their bucket, made at the first `stat` | Nothing | [PYTHON_RESOLVER.md](../planned/PYTHON_RESOLVER.md) §4, for the shape both share |
 | **7. Other tools** | `client.py` and its command line, on `urllib` alone, and which Pythons it runs on (§3.2); the design's §11 tried on the three systems | Nothing | The design's §16 #3 |
 | **8. In a cloud** | The store's test against a cloud's S3; the other envelope of its events | Nothing | An account to try it in |

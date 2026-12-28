@@ -140,6 +140,7 @@ Step by step, in [guides](guides/README.md):
 | [REVISION_LABELS.md](done/REVISION_LABELS.md) | A list of labels per library on the asset server, unique and shared ones, and labels in the Open dialog with a filter |
 | [ASSET_PATH_ACTIONS.md](done/ASSET_PATH_ACTIONS.md) | A resolver's own actions on asset paths, in every menu of a path: picking a revision, labels, its other commands |
 | [ASSET_PICKER.md](in-progress/ASSET_PICKER.md) | The dialog that browses local files and servers |
+| [ASSET_BROWSER.md](in-progress/ASSET_BROWSER.md) | Thumbnails in that dialog; a panel of models, materials, textures, HDRIs and sounds with libraries is planned |
 | [ASSET_SOURCES.md](in-progress/ASSET_SOURCES.md) | Several asset configurations at once, one per studio |
 
 ### The application
@@ -218,6 +219,7 @@ What isn't built yet of the pages in [in-progress](in-progress):
 | Page | What is missing |
 |---|---|
 | [ARNOLD_CI.md](in-progress/ARNOLD_CI.md) | The question to Autodesk (phase 4); the workflow copying its packs to the OpenUSD release (phase 5) |
+| [ASSET_BROWSER.md](in-progress/ASSET_BROWSER.md) | Thumbnails of USD files, the panel, libraries, materials, online sources (phases 3 to 9) |
 | [ASSET_PICKER.md](in-progress/ASSET_PICKER.md) | Dragging, completion while typing, and the Python API (§9) |
 | [ASSET_SERVER.md](in-progress/ASSET_SERVER.md) | Metadata and search, events, tasks, virtual assets, other tools, a cloud's store (§15) |
 | [ASSET_SERVER_IMPLEMENTATION.md](in-progress/ASSET_SERVER_IMPLEMENTATION.md) | The same, as pull requests |
@@ -248,7 +250,6 @@ next to Houdini, Maya and Blender, in the order to add it.
 
 | Page | What it plans |
 |---|---|
-| [ASSET_BROWSER.md](planned/ASSET_BROWSER.md) | A panel of models, materials, textures and HDRIs, with thumbnails and libraries |
 | [BLENDER_IMPORT.md](planned/BLENDER_IMPORT.md) | Importing `.blend` files |
 | [PYTHON_RESOLVER.md](planned/PYTHON_RESOLVER.md) | Answering asset paths from a studio's own system, in Python |
 | [ACCOUNTS.md](planned/ACCOUNTS.md) | One sign-in per studio for its servers |

@@ -11,6 +11,7 @@
 #include "usdcc/assets/disk_cache.h"
 #include "usdcc/assets/lookup.h"
 #include "usdcc/assets/transport.h"
+#include "usdcc/usd/asset_browser_view.h"
 #include "usdcc/usd/asset_picker.h"
 #include "usdcc/usd/layer_actions.h"
 #include "usdcc/usd/save_stage_as.h"
@@ -37,7 +38,6 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolButton>
-#include <QTreeWidget>
 
 #include <chrono>
 #include <filesystem>
@@ -431,7 +431,7 @@ USDCC_TEST(save_stage_as_sees_a_server_added_since_the_stage_opened) {
         [](AssetPickerDialog* dialog) {
             dialog->navigate(QStringLiteral("webdav://"));
             waitForListing(*dialog);
-            CHECK(!dialog->entriesView()->findItems(QStringLiteral("late"), Qt::MatchExactly).isEmpty(),
+            CHECK(dialog->entriesView()->model()->find(QStringLiteral("late")).isValid(),
                   "the server added since is among the servers");
             dialog->navigate(QStringLiteral("webdav://late/shots/"));
             waitForListing(*dialog);

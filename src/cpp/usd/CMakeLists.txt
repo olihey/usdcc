@@ -59,6 +59,8 @@ add_library(usdcc_usd SHARED
     include/usdcc/usd/stage_manager.h
     include/usdcc/usd/asset_servers.h
     include/usdcc/usd/asset_sources.h
+    include/usdcc/usd/thumbnail_sources.h
+    src/thumbnail_sources.cpp
     include/usdcc/usd/stage_names.h
     include/usdcc/usd/tf_diagnostic_bridge.h
     include/usdcc/usd/time_range.h
@@ -241,6 +243,16 @@ add_library(usdcc_usd_ui SHARED
     src/asset_source_refresh.cpp
     include/usdcc/usd/asset_picker.h
     src/asset_picker.cpp
+    include/usdcc/usd/asset_browser_view.h
+    src/asset_browser_view.cpp
+    include/usdcc/usd/asset_entry_model.h
+    src/asset_entry_model.cpp
+    include/usdcc/usd/thumbnail_cache.h
+    src/thumbnail_cache.cpp
+    include/usdcc/usd/thumbnail_picture.h
+    src/thumbnail_picture.cpp
+    include/usdcc/usd/thumbnail_service.h
+    src/thumbnail_service.cpp
     include/usdcc/usd/asset_servers_editor.h
     src/asset_servers_editor.cpp
     include/usdcc/usd/asset_settings.h

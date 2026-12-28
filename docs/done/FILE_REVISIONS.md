@@ -15,7 +15,7 @@ now say what was built; §8 here says where it differs from the plan.
 
 - **A revision is a file's.** Each file has its own numbers from 1, its own labels and its own
   history. There are no items in the revision sense any more: no folder has revisions, and no
-  path pins a folder. (Items stay what the Asset Browser shows, [ASSET_BROWSER.md](../planned/ASSET_BROWSER.md)
+  path pins a folder. (Items stay what the Asset Browser shows, [ASSET_BROWSER.md](../in-progress/ASSET_BROWSER.md)
   §8.2: a kind, a name, tags, a thumbnail. They just don't carry revisions.)
 - **Made on Publish,** as now: a deliberate step with a note. A save changes the newest only.
   Publishing one file, or several at once, makes a revision of each that changed since its last

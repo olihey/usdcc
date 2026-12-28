@@ -16,7 +16,7 @@ from that day. "Checked" means read in this repository.
 ## 1. Decisions
 
 - **The word stays "label".** The API, the right and the docs use it. "Tags" are the Asset
-  Browser's free text on an item ([ASSET_BROWSER.md](../planned/ASSET_BROWSER.md) §8.2), another thing.
+  Browser's words on an item ([ASSET_BROWSER.md](../in-progress/ASSET_BROWSER.md) §8.2), another thing.
 - **A library has a list of labels, kept by the server.** A label that isn't on it can't be put on
   a revision, and usdcc offers only those of the list: nobody types a new one. A show is a
   library here (`usdcc://show/...`), so the list is the show's.

@@ -1,4 +1,4 @@
-# Asset Browser (plan)
+# Asset Browser
 
 One panel to find and use models, materials, textures and HDRIs: from folders, from libraries (the
 user's own, a studio's, one on a server, an online one), with thumbnails. It works on whatever
@@ -8,17 +8,19 @@ Open Asset / Stage dialog an icons mode. A "material library" is this panel filt
 
 **Status:** planned 2026-12-06, and the same day revised: metadata and generated files in a hidden
 `.asset_info` folder (§8.2). Revised 2026-12-18, with the asset server
-([ASSET_SERVER.md](../in-progress/ASSET_SERVER.md)) running: the browser stands on what every source has, and a
+([ASSET_SERVER.md](ASSET_SERVER.md)) running: the browser stands on what every source has, and a
 server's own abilities are extras (§3.1, §8.8); a library is a folder at any address (§8.1); and
 item folders follow rules that can be set (§8.7). The same day: thumbnails are made on request and
-kept on the user's machine unless a setting or the library says otherwise (§4.6). Nothing is
-built. "Checked" below means read in
-this repository; "checked online" means read on the live site or API on 2026-12-06; everything else
-is an assumption until it's tried.
+kept on the user's machine unless a setting or the library says otherwise (§4.6). Revised
+2026-12-28: the open questions gone through and decided, but for those that need measuring (§14).
+Phases 1 and 2 of §13 were built the same day: thumbnails of images, and the Open dialog's icons
+(§16). The rest is a plan. "Checked" below means read in this repository; "checked online" means
+read on the live site or API on 2026-12-06; everything else is an assumption until it's tried.
 
 ## 1. Decisions
 
-- **One panel, the Asset Browser,** with kind filters (All, Models, Materials, Textures, HDRIs).
+- **One panel, the Asset Browser,** with kind filters (All, Models, Materials, Textures, HDRIs,
+  Sounds).
   No separate material library panel. Other places open it filtered: the Material Editor on
   Materials.
 - **Three layers,** each usable without the next (§3): a thumbnail service, a browser view with a
@@ -55,19 +57,21 @@ is an assumption until it's tried.
   render context. The browser reads which contexts an item has, and shows and filters by them.
 - **Adding to a stage** (§7.3): a reference for an item every machine reads by the same path (a
   studio's library, a folder on a share, a library on a server); a copy, with its textures next
-  to the stage, for an item of a personal library on this machine or an online source. No stage
-  references a file in `.asset_info`.
-- **A category is the folder path inside the library.** Tags are free text, and a folder's tags
-  apply to everything in it. No catalog file, no database (§8.4).
-- **Your tags on a library you can't write to** go in a file of your own (§8.4).
+  to the stage, for one of an online source. For an item of a personal library on this machine
+  usdcc asks which, and can remember the answer. No stage references a file in `.asset_info`.
+- **A category is the folder path inside the library.** Tags come from the library's own list,
+  which is edited in Manage Libraries, and a folder's tags apply to everything in it. No catalog
+  file, no database (§8.4).
+- **Your tags on a library you can't write to** go in a file of your own, from the same list
+  (§8.4).
 - **Online sources are on by default,** and a studio config can turn them off (§10).
 - **Peers:** first Send To for one item; a library shared in a room later (§11).
 - **The order** (§13): thumbnails and the icons view in the Open dialog first, the panel next,
   libraries and materials after that.
 
-## 2. What exists today
+## 2. What existed before
 
-All checked.
+All checked, before phase 1.
 
 - **No library of assets, materials or HDRIs, no thumbnail grid, no thumbnail renderer.**
   [MATERIAL_EDITOR.md](../done/MATERIAL_EDITOR.md) §1 and §7 say "not planned: thumbnails or swatches",
@@ -76,10 +80,10 @@ All checked.
   ([workspace_library.h](../../src/cpp/ui/include/usdcc/ui/workspace_library.h)), validation profiles
   and themes each implement the same stack: the user's folder, a folder list in the settings, the
   studio config's folders, an environment variable, plugins, what's shipped.
-- **Asset Sources is the one with a link** ([ASSET_SOURCES.md](../in-progress/ASSET_SOURCES.md)): a source from a
+- **Asset Sources is the one with a link** ([ASSET_SOURCES.md](ASSET_SOURCES.md)): a source from a
   path or an `https://` URL, a kept copy with its ETag, a refresh at start and hourly, studio
   sources that can't be removed, and Copy to Mine in its dialog.
-- **The Open dialog** ([ASSET_PICKER.md](../in-progress/ASSET_PICKER.md),
+- **The Open dialog** ([ASSET_PICKER.md](ASSET_PICKER.md),
   [asset_picker.cpp](../../src/cpp/usd/src/asset_picker.cpp)) lists folders on disk and on servers
   through `AssetSource`. An entry has a name, a size, a modified time and where it came from. Its
   list is a `QTreeWidget` of hand-built items, so a second view of the same entries needs a model
@@ -92,8 +96,10 @@ All checked.
   shapes (a shader ball among them) and 14 HDRIs in `resources/preview`.
 - **A stage opened on a worker, without payloads:** `loadPreviewStage()`
   ([preview_stage.h](../../src/cpp/usd/include/usdcc/usd/preview_stage.h)).
-- **EXR:** [linear_exr.h](../../src/cpp/usd/include/usdcc/usd/linear_exr.h) reads and writes. No
-  reader for `.hdr` was found outside Hydra.
+- **EXR:** [linear_exr.h](../../src/cpp/usd/include/usdcc/usd/linear_exr.h) reads and writes.
+- **`.hdr`, and what else Qt can't read:** OpenUSD's `HioImage`. Tried 2026-12-28 on macOS, in a
+  program of its own, on a worker thread: a 1024 x 512 `.hdr`, a 2048 x 2048 `.exr` and a PNG were
+  read, whole and scaled down to 512, in 7 to 66 ms. `.hdr` needs none of its plugins.
 - **Peers:** `PeersController::SendItem` and `registerReceiver()`
   ([peers_controller.h](../../src/cpp/ui/include/usdcc/ui/peers_controller.h)) send a kind of thing
   with its files and say what the receiver does with it.
@@ -103,17 +109,19 @@ All checked.
   that's refused when the file changed in between. A file's revisions and labels are a protocol's
   own to offer, through `Versioning`
   ([versioning.h](../../src/cpp/assets/include/usdcc/assets/versioning.h)).
-- **An asset server runs** ([ASSET_SERVER.md](../in-progress/ASSET_SERVER.md)): listings, files, uploads,
+- **An asset server runs** ([ASSET_SERVER.md](ASSET_SERVER.md)): listings, files, uploads,
   revisions and labels. No metadata, search, thumbnails in a listing, feed or jobs yet.
 - **What real libraries look like** (read on that server, 2026-12-18): loose `.usdz` files; item
   folders whose main file is `asset.usda`, `scene.usdc` or `robot.usdc`, not named as the
   folder; thumbnails other tools left, in Omniverse's `.thumbs` and as `preview_thumb.png`.
 - **A plugin can register a source only in C++,** against the registry itself:
   `Host::addAssetSource()` and Python's `usdcc.usd.register_asset_source()` aren't built
-  ([ASSET_PICKER.md](../in-progress/ASSET_PICKER.md) §9).
+  ([ASSET_PICKER.md](ASSET_PICKER.md) §9).
+- **Drops** onto a viewport, the Outliner, the Attribute Editor, the Layer Editor and the
+  timeline's ruler ([FILE_DROP.md](../done/FILE_DROP.md)), for files dragged from the file manager,
+  sounds among them.
 - **What a browser needs and isn't there:** a New Material or Assign Material command (a binding
-  is only a relationship row in the Attribute Editor), and drops onto the viewport and the
-  Outliner ([FILE_DROP.md](../done/FILE_DROP.md): built since for files dragged from the file manager).
+  is only a relationship row in the Attribute Editor), and a material dropped on a prim.
 
 ## 3. The layers
 
@@ -168,22 +176,23 @@ In this order, the first that exists:
 
 | Kind | How | Notes |
 |---|---|---|
-| **Texture** | The image scaled down. EXR and HDR are tone-mapped with the view transform | `.hdr` needs a reader (§14 #1). Formats Qt can't read get an icon |
+| **Texture** | The image scaled down. EXR and HDR are tone-mapped with the view transform | Read by `HioImage` where Qt can't (§2). A format neither reads gets an icon |
 | **HDRI** | As a texture; a lat-long map is recognised by a 2:1 size and an HDR format | |
 | **Model** (a USD file) | Opened without payloads on a worker, framed by its bounds, lit by one shipped HDRI, rendered with Storm off screen | A file over a size limit, or one that takes too long, gets an icon and **Render Thumbnail** |
 | **Model** (glTF, FBX, OBJ) | Converted by the mesh import ([MESH_IMPORT.md](../done/MESH_IMPORT.md)), then as a USD file | In a library the converted file is kept in `.asset_info` (§8.2), for the preview pane and for copies into a stage |
 | **Material** | On the shader ball under one fixed HDRI, with Storm | The same shape and light for every material, so a library looks uniform |
+| **Sound** | An icon at first, its waveform later | The timeline's rulers draw one already ([AUDIO.md](AUDIO.md)) |
 | **Anything else** | An icon by file type | |
 
 - **One size, 512 px, PNG.** It covers the largest tile (about 256 logical pixels) on a high-DPI
-  screen. Smaller tiles are scaled down from it, and the local cache keeps the scaled copy at the
-  size the view shows. PNG, because a model's thumbnail has a transparent background and sits on
+  screen. Smaller tiles are scaled down from it, and the scaled copies are kept in memory (§16).
+  PNG, because a model's thumbnail has a transparent background and sits on
   the tile's own colour in both themes.
 - **More sizes can come later without a change of format:** `<file name>.128.png` beside
   `<file name>.png`. A reader takes the smallest size at least as large as the tile and falls back
   to `<file name>.png`, so libraries with and without them work in either version. Square, so one
   number. Worth it only for linked libraries over the internet, where 1,000 thumbnails at 512 px
-  are a few hundred MB (§14 #13).
+  are a few hundred MB (§14.2).
 - **A material Storm can't evaluate** (only `outputs:vray:surface`, MDL, RenderMan) gets an icon
   with its context badges, and **Render Thumbnail with <renderer>** for the current renderer.
 - **One render at a time:** Storm's offscreen context is one for the process, and final renders
@@ -200,13 +209,13 @@ In this order, the first that exists:
 
 - **Outside libraries nothing is written beside the files.** Browsing Downloads or a project
   folder in the Open dialog mustn't leave hidden folders on the disk and the shares.
-- **The local cache** is in the user's data folder, as the asset cache is, and has the same
+- **The local cache** is in the user's cache folder, as the asset cache is, and has the same
   layout: `<cache>/<host and path>/.asset_info/<file name>.png`. One reader serves both.
 - **Each generated file records what it was made from:** the source's size and modified time, and
   the generator's version. `AssetListEntry` already has size and time, so a listing needs no
   request more to tell that one is stale.
-- **The local cache has a size limit,** oldest out first, and **Clear Thumbnail Cache** in the
-  settings.
+- **The local cache has a size limit,** 1 GB, those made longest ago out first, and
+  **Clear Thumbnail Cache** in the settings.
 
 ### 4.4 The queue
 
@@ -222,7 +231,8 @@ For thumbnails usdcc makes by itself (§4.6). One that's asked for goes first.
 Rendering a USD file from WebDAV or S3 means downloading it and what it references.
 
 - **By default only what comes with the file:** one in `.asset_info` or the index (§8.2,
-  §8.6), one another tool left beside it (one small request), or one already in the local cache.
+  §8.6), one another tool left beside it, or one already in the local cache. Two listings per
+  folder, of `.asset_info` and `.thumbs/256x256`, say which files have one, not a request each.
 - **Render Thumbnail,** for the selection or the folder, does the rest on request.
 - **In a library that stores them and can be written, what it renders is saved into
   `.asset_info`,** so one person's rendering is everyone's thumbnail. No server has to make
@@ -237,7 +247,10 @@ Two settings:
 | Setting | Values | Default |
 |---|---|---|
 | `Thumbnails/create` | `never`, `request`, `local`, `always` | `request` |
-| `Thumbnails/storeInLibraries` | on, off | off |
+| `Thumbnails/storeInLibraries` | `on`, `off`, `never` | `off` |
+
+`local` comes with phase 3 and `Thumbnails/storeInLibraries` with phase 5: before there are models
+to render and libraries to store in, neither would change anything.
 
 - **`never`:** usdcc makes none, with any generator of §4.2, and Render Thumbnail is disabled.
   What's there already is still shown: the first four of §4.1.
@@ -252,8 +265,8 @@ Two settings:
 - **`always`:** by itself for files on servers too, which downloads each one and what it
   references (§4.5).
 - **Stored in libraries, off:** everything usdcc makes is kept in the local cache (§4.3), and
-  nothing of it is written into a library. **On:** into the `.asset_info` of a library that can
-  be written.
+  nothing of it is written into a library, unless the library asks for it (below). **On:** into
+  the `.asset_info` of a library that can be written. **Never:** as off, and no library can ask.
 - **Converted files go where thumbnails go** (§8.2): one rule for everything usdcc generates.
 - **A studio** locks either, or gives it another default, as it does any setting
   ([STUDIO_CONFIG.md](../done/STUDIO_CONFIG.md) §5).
@@ -286,9 +299,9 @@ Two settings:
 | The library's entry in a studio config (§8.5) | A library the studio can't write to |
 | The two settings, locked or defaulted by a studio or neither | A library that says nothing, and every other folder |
 
-- **`store` is the first one found.** A library turns it on for a user who left it off, and off
-  for one who turned it on. Outside libraries nothing is stored beside the files, whatever is
-  set (§4.3).
+- **`store` is the first one found,** except that a user's `never` holds everywhere. A library turns
+  it on for a user who left it off, and off for one who turned it on. Outside libraries nothing is
+  stored beside the files, whatever is set (§4.3).
 - **`create` is the lowest of all that say it,** in the order `never`, `request`, `local`,
   `always`. A library can hold usdcc back and can't make a user's machine render: a user's
   `never` holds everywhere, and so does a library's.
@@ -297,7 +310,7 @@ Two settings:
 
 ## 5. The view
 
-One widget, `AssetBrowserView`, over a `QAbstractItemModel`.
+One widget, `AssetBrowserView`, over an `AssetEntryModel`.
 
 - **Details:** the columns the Open dialog has today (Name, Size, Modified, From), sorted by a
   click.
@@ -305,24 +318,25 @@ One widget, `AssetBrowserView`, over a `QAbstractItemModel`.
   read-only). A slider sets the size.
 - **Both keep** the selection, the sort order and the position when switching.
 - **It asks the thumbnail service** for the rows on screen, nothing else.
-- **Roles** a model gives: name, kind, size, modified, origin, path or URL, version, badges,
-  whether it's a folder.
+- **An entry** of the model has a name, a kind, a size, a modified time, an origin, labels and a
+  path or URL. Badges join them with materials.
 - **Dragging out** carries the path and the kind, for the drops in [FILE_DROP.md](../done/FILE_DROP.md).
 - **Its mode, size and sort order are kept per host:** the dialog's aren't the panel's.
 
 ## 6. The Open dialog
 
-- **Its entry list becomes a model** (`AssetEntryModel`): the same listings, `..`, the busy row,
+- **Its entry list is a model** (`AssetEntryModel`): the same listings, `..`, the busy row,
   Show More, an error in place of the list, Log In. Nothing else about the dialog changes: Places,
   favourites, the path bar, filters, the save mode.
 - **A Details / Icons button** beside the path bar.
 - **Thumbnails follow §4.5,** so a server's folder isn't downloaded for being looked at.
 - **Later: a preview pane** on the right for the chosen file (§7.4), which answers
-  [ASSET_PICKER.md](../in-progress/ASSET_PICKER.md) §8 #2.
-- **Later: libraries in Places,** so a texture for `inputs:file` can be picked from one (§14 #2).
+  [ASSET_PICKER.md](ASSET_PICKER.md) §8 #2.
+- **Later: libraries in Places,** so a texture for `inputs:file` can be picked from one. An item
+  other machines can't read is copied or asked about as §7.3 says.
 
 The dialog's tests ([asset_picker_test.cpp](../../tests/asset_picker_test.cpp)) go through
-`entriesView()`, a `QTreeWidget` today, and change with it.
+`entriesView()`, the `AssetBrowserView`.
 
 ## 7. The panel
 
@@ -332,7 +346,7 @@ A side panel, not bound to a stage; it acts on the current one.
 
 ```
 +--------------------------------------------------------------------------+
-| [ search                    ] (All)(Models)(Materials)(Textures)(HDRIs)  |
+| [ search            ] (All)(Models)(Materials)(Textures)(HDRIs)(Sounds)  |
 |                               [Renders in Storm] [Favourites] [= | ::] * |
 +----------------+---------------------------------------------------------+
 | Libraries      |  [ ]      [ ]      [ ]      [ ]      [ ]                |
@@ -369,28 +383,33 @@ A side panel, not bound to a stage; it acts on the current one.
 | **Material** | A USD file whose default prim is a Material, `.mtlx`, a texture set (§9.3) | Assign to the selection | Add to Stage, Open in the Material Editor |
 | **Texture** | An image format | Set on the asset field that has the focus | Build a material from the set |
 | **HDRI** | §4.2 | Create a dome light, or set the selected one's | Use for the Material Editor's preview |
+| **Sound** | An audio format usdcc plays | Add a `SpatialAudio` that plays it, as a drop onto a viewport does | |
 
 - **`.asset_info` says the kind** where it's known (§8.2). Otherwise it's the extension, and for a
-  USD file its default prim, read once and kept with the thumbnail (§14 #3).
+  USD file its default prim, read once and kept with the thumbnail (§14.3).
 - **A selection of several kinds** offers only what they share.
 - **Every action is one undo step.**
 - **Dragging** onto the viewport or the Outliner does what [FILE_DROP.md](../done/FILE_DROP.md) says for
-  the file; a material dropped on a prim is bound to it. Until that's built, the buttons and the
-  context menu are the way.
+  the file; a material dropped on a prim is bound to it.
 
 ### 7.3 Adding to a stage
 
 | The item is from | What's written |
 |---|---|
 | A library every machine reads by the same path: a studio's, a folder on a share, one on a server (`webdav://`, `s3://`, `usdcc://`); Places | A **reference** to the file, by the path the Open dialog would give (relative or logical) |
-| A personal library on this machine, an online source, a peer | A **copy**: the material's network or the model's file next to the stage, its textures in a folder beside it |
+| An online source, a peer | A **copy**: the material's network or the model's file next to the stage, its textures in a folder beside it |
+| A personal library on this machine | What the user answers: a **copy**, or the file's path as it is. The question says that no other machine can read the path, and has a box to remember the answer (`Libraries/personalItems`: `ask`, `copy`, `path`; `ask` by default) |
 
 - **Why:** a studio's library is where everyone can read it, and a reference follows its
   updates. A personal folder and a download cache exist on one machine only, and a stage that
   points there breaks everywhere else.
-- **A stage that was never saved** has nowhere for a copy: the item is referenced from where it
-  is, with a note, and collected on the first save (§14 #4).
-- **A modifier or the context menu** chooses the other one.
+- **The same holds in the Open dialog** (§6), when an item is picked for a path that goes into a
+  layer: the same question, the same answer remembered. The copy goes next to that layer.
+- **A stage that was never saved** has nowhere for a copy: usdcc asks to save it first, and
+  Cancel there adds nothing.
+- **A `.usdz`** is copied as the one file it is when it's a model, and unpacked when it's a
+  material, whose network goes into the stage. A reference reads it in place.
+- **A modifier or the context menu** chooses the other one, without a question.
 - **Where the source has revisions** (§8.8), Add to Stage offers the newest or the revision or
   label the strip shows, as [ASSET_PATH_ACTIONS.md](../done/ASSET_PATH_ACTIONS.md) writes them in a path.
 - **No stage references a file in `.asset_info`.** It's usdcc's working space, and sooner or
@@ -423,9 +442,9 @@ Later. A larger, live view of what's selected, in the panel and in the Open dial
 
 - **An address is what the Open dialog shows for the folder:** `usdcc://show/Props`,
   `webdav://studio/library`. Its server, login and environment are the Asset Servers editor's
-  ([REMOTE_ASSETS.md](../in-progress/REMOTE_ASSETS.md) §4), not the browser's.
+  ([REMOTE_ASSETS.md](REMOTE_ASSETS.md) §4), not the browser's.
 - **Every server of a protocol that lists is offered as a library** in Manage Libraries (§8.3),
-  so a library added with Add from Server ([ASSET_SERVER.md](../in-progress/ASSET_SERVER.md) §15.1) is one
+  so a library added with Add from Server ([ASSET_SERVER.md](ASSET_SERVER.md) §15.1) is one
   click away. None is made a library unasked.
 - **Whether it can be changed** is asked of the resolver for the library's root when it's read,
   and again when a write is refused.
@@ -524,8 +543,9 @@ and in an item folder:
 ```
 
 - **A folder's tags apply to everything below it;** an item's own tags add to them.
-- **The root's `assets.json` has what's for the whole library:** `"thumbnails"` (§4.6), and the
-  item rules every folder below starts from (§8.7).
+- **The root's `assets.json` has what's for the whole library:** `"thumbnails"` (§4.6), the list
+  of its tags (`"tagList": ["glossy", "metal", "plastic"]`, §8.4), and the item rules every folder
+  below starts from (§8.7).
 - **Unknown keys are ignored.**
 - **An entry whose file is gone** is ignored and listed among the library's problems, not deleted:
   a share half synced or a checkout in progress may bring the file back. **Clean Up** removes such
@@ -546,7 +566,8 @@ and in an item folder:
 ### 8.3 Managing them
 
 - **Save to Library...** on a Material prim (the Outliner, the Material Editor), on a prim with
-  a model under it, on a file in Places: asks for the library, the category, the name and tags;
+  a model under it, on a file in Places: asks for the library, the category, the name and tags
+  (from the library's list);
   copies the files; writes its `assets.json`. **Render Thumbnail** is a box in the dialog, on
   unless thumbnails are never made there (§4.6): rendered on a worker, with a placeholder until
   it's there, and kept where that library's thumbnails are kept.
@@ -563,10 +584,10 @@ and in an item folder:
   explicit entry; **Subfolders Are Items When They Contain...** edits its item rules (§8.7).
 - **Clean Up** and **Clear Generated Files** (§8.2), per library.
 - **In any other:** **Copy to Mine**.
-- **Manage Libraries,** as the Asset Servers dialog is built: the list on the left with what
-  each is (personal, folder, server, studio, link), Add Folder, Add Address (with the Open
-  dialog to choose the folder, on a server too), Add Link, New Library, Remove, Reload, the
-  library's item rules, and its thumbnails: when they're made and whether they're stored in it
+- **Manage Libraries,** as the Asset Servers dialog is built: the list on the left with what each is
+  (personal, folder, server, studio, link), Add Folder, Add Address (with the Open dialog to choose
+  the folder, on a server too), Add Link, New Library, Remove, Reload, the library's item rules, its
+  list of tags (§8.4), and its thumbnails: when they're made and whether they're stored in it
   (§4.6), with who said so when it isn't the library. A studio's can't be removed and says which
   config it's from.
 
@@ -574,19 +595,25 @@ and in an item folder:
 
 - **A category is the item's folder path** inside the library: `Metal`, `Props/Crates`. It works
   on any share and needs no file of its own. Moving an item to another category moves its folder.
-- **Tags** are free text. A folder's, in its `assets.json`, apply to everything below it; an
-  item's own add to them (§8.2).
+- **Tags come from the library's list,** `"tagList"` in the `assets.json` of its root. A folder's
+  tags apply to everything below it; an item's own add to them (§8.2).
+  - **The list is edited in Manage Libraries only** (§8.3), by whoever may write to the library.
+    Tagging offers what's in it and takes nothing else. Where there's no list there's nothing to
+    choose from, and the tag field says where one is made.
+  - **A tag that isn't in the list** can still be in a file: another tool wrote it, or it was
+    taken off the list. It's kept, shown and found, and listed among the library's problems, where
+    it can be added to the list or removed from the items.
 - **Your tags on a library you can't write to** go in a file in the user's data folder, keyed by
-  library and item id, beside favourites and recently used items. The browser shows them with the
-  library's, marked as yours. An online source's tags come from its API, with yours added the same
-  way.
+  library and item id, beside favourites and recently used items. They're from that library's list
+  too, so one without a list can't be tagged by those who only read it. The browser shows them with
+  the library's, marked as yours. An online source's list is the tags its API has.
 - **Search runs on a local index** of each library, in the user's data folder: every item's
   name, kind, tags and category, built in the background from the listings and the `assets.json`
   files, and read again where a folder's modified time or ETag changed. It needs nothing from
   the source but listing and reading. A source that searches itself is asked in its place
   (§8.8).
-- **A library on a server is indexed up to a limit** of items (§14 #14); beyond it, search is
-  over the folder shown and what's been visited.
+- **A library on a server is indexed up to 20,000 items,** in the background. Beyond that, search
+  is over the folder shown and what's been visited, and says so.
 - **What the browser works out itself:** the kind, a material's render contexts and shading model
   (OpenPBR, Standard Surface, UsdPreviewSurface, MDL), whether it has textures and at what
   size, the licence, the library.
@@ -637,14 +664,14 @@ can't be listed, plain `https://` first of all.
 - **What it holds:** every folder's `assets.json`, every item's files with their size and
   SHA-256, and the `.asset_info` files.
 
-- **The URL's rules are an asset source's** ([ASSET_SOURCES.md](../in-progress/ASSET_SOURCES.md) §7): `https://`
+- **The URL's rules are an asset source's** ([ASSET_SOURCES.md](ASSET_SOURCES.md) §7): `https://`
   only, no login in it, redirects on the same host, a kept copy with its ETag, a refresh at
   start and hourly, a login asked for when the server refuses.
 - **Thumbnails are fetched for what's on screen; an item's files when it's used,** into the
   asset cache, checked against the index's hashes.
 - **Read-only.** An item used from one is a copy (§7.3).
 - **A library that's written to over the network** is a folder on a protocol that writes (§8.1):
-  WebDAV, S3, or an asset server's ([ASSET_SERVER.md](../in-progress/ASSET_SERVER.md)).
+  WebDAV, S3, or an asset server's ([ASSET_SERVER.md](ASSET_SERVER.md)).
 
 ### 8.7 Item rules
 
@@ -695,7 +722,7 @@ That list is the one shipped.
   the default (§8.3).
 - **Telling costs a listing of each subfolder.** They're asked for the tiles on screen first and
   kept in the local index (§8.4) until the folder changes; a source that says what's an item in
-  its own listing is believed (§8.8). What a folder of 100,000 subfolders does: §14 #15.
+  its own listing is believed (§8.8). What a folder of 100,000 subfolders does: §14.2.
 
 ### 8.8 What a source can add
 
@@ -712,7 +739,7 @@ the browser does without where it has nothing.
 | **Thumbnails, conversions and descriptions made by the source** | Made by usdcc when asked or set to (§4.6) | There already, and the source says that usdcc makes and stores none |
 | **Revisions and labels** (`Versioning`, built) | Not shown | In the item's strip, and in Add to Stage (§7.3) |
 
-- **The asset server is the first that would have them** ([ASSET_SERVER.md](../in-progress/ASSET_SERVER.md)
+- **The asset server is the first that would have them** ([ASSET_SERVER.md](ASSET_SERVER.md)
   §5, §8), as its own phases come. Nothing here waits for one of them, and a plugin's protocol
   can have the same.
 - **A source never has to write `assets.json` for the browser.** usdcc writes it as a file
@@ -811,12 +838,14 @@ Checked online on 2026-12-06 unless it says otherwise.
 |---|---|---|
 | `.asset_info` and `assets.json`, `library.json`, a library, the stack of libraries, the user's own tags | `usdcc_usd`, beside `asset_sources.h` | No |
 | An online source | An interface there; Poly Haven and ambientCG as its first two, on `usdcc::assets::httpRequest()` | No |
-| The thumbnail service: cache, queue, generators | `usdcc_usd`; the generators that render, beside `HydraFinalRenderer` | Images as bytes below, `QImage` at the view |
+| Finding a thumbnail that comes with a file (`thumbnail_sources.h`) | `usdcc_usd` | No |
+| The thumbnail service: cache, queue, the image generator (`thumbnail_service.h`, `thumbnail_cache.h`, `thumbnail_picture.h`) | `usdcc_usd`'s UI | Yes: `QImage` reads and scales |
+| The generators that render | Beside `HydraFinalRenderer` | Images as bytes, `QImage` in the service |
 | `AssetBrowserView`, `AssetEntryModel`, `LibraryItemModel` | `usdcc_usd`'s UI, beside `asset_picker.h` | Yes |
 | The panel | A `SidePanel`, registered in `panel_types.cpp` | Yes |
 | Item rules (§8.7) and the local index (§8.4) | `usdcc_usd`, with the library | No |
 | What a source can add (§8.8) | Interfaces in `usdcc_assets`, beside `versioning.h`; a protocol's plugin registers what it has | No |
-| A plugin's own source | `Host::addAssetSource()`, and Python's `usdcc.usd.register_asset_source()` ([ASSET_PICKER.md](../in-progress/ASSET_PICKER.md) §6) | No |
+| A plugin's own source | `Host::addAssetSource()`, and Python's `usdcc.usd.register_asset_source()` ([ASSET_PICKER.md](ASSET_PICKER.md) §6) | No |
 | The studio config's section | `StudioConfig`'s `parse()` and `merge()` | No |
 | Python | `usdcc.libraries`: list, find, add an item, build an index | |
 
@@ -824,11 +853,11 @@ Checked online on 2026-12-06 unless it says otherwise.
 
 | Phase | Work | Tests |
 |---|---|---|
-| **1. Thumbnails of images** | The service, its local cache and queue (§4.3, §4.4); the two settings (§4.6); reading `.asset_info`'s, other tools' and `AssetPreviewsAPI` thumbnails through the resolver; the texture generator with EXR and HDR | A cache hit and a miss; a changed file renders again; a failure isn't retried; the order of the queue; nothing written beside a folder that isn't a library; a thumbnail read from a test server's `.asset_info` and from `.thumbs` |
-| **2. The view in the Open dialog** | `AssetEntryModel` in place of the `QTreeWidget`; `AssetBrowserView` with details and icons (§5, §6) | The dialog's tests on the model; switching modes keeps the selection and the order; nothing fetched for a server's folder |
-| **3. Thumbnails of USD files** | The model and material generators with Storm (§4.2); glTF, FBX and OBJ through the mesh import; Render Thumbnail, saved into `.asset_info` where the folder is a library that stores them and can be written, on a server too; the limits | A cube's thumbnail isn't empty; a material's differs from the plain ball's; a final render goes first; a rendered thumbnail is on the test server afterwards |
-| **4. The panel over folders** | §7.1 with Places only; kinds; the actions of §7.2 by button and menu; Assign Material and Add as Reference as commands; `Host::addAssetSource()` and Python's `register_asset_source()`, so a plugin's resolver is browsed | Each action and its undo; a mixed selection; a source registered from Python is listed |
-| **5. Libraries** | §8: a library at an address; `.asset_info` and `assets.json` through the resolver; item folders and their rules (§8.7); the local index and search (§8.4); Mine, tags and the user's own, Save to Library, Manage Libraries, a library's own `thumbnails` (§4.6), Copy to Mine, Clean Up and Clear Generated Files, converted files kept, the studio config's section, the Python command | The same tests on a folder on disk and on a test server: a file without an entry is listed; an item folder's files aren't; each shipped rule, a folder's own list, an empty one, and an explicit entry over a rule; a missing file's entry is kept; two writers to one `assets.json`, on disk and with a conditional save; read-only refused; a studio's can't be removed; reference or copy by library (§7.3), never into `.asset_info` |
+| **1. Thumbnails of images** (built, §16) | The service, its local cache and queue (§4.3, §4.4); `Thumbnails/create` (§4.6); reading `.asset_info`'s, other tools' and `AssetPreviewsAPI` thumbnails through the resolver; the texture generator with EXR and HDR | A cache hit and a miss; a changed file renders again; a failure isn't retried; the order of the queue; nothing written beside a folder that isn't a library; a thumbnail read from a test server's `.asset_info` and from `.thumbs` |
+| **2. The view in the Open dialog** (built, §16) | `AssetEntryModel` in place of the `QTreeWidget`; `AssetBrowserView` with details and icons (§5, §6) | The dialog's tests on the model; switching modes keeps the selection and the order; nothing fetched for a server's folder |
+| **3. Thumbnails of USD files** | The model and material generators with Storm (§4.2); glTF, FBX and OBJ through the mesh import; Render Thumbnail; `local` in `Thumbnails/create` (§4.6); the limits | A cube's thumbnail isn't empty; a material's differs from the plain ball's; a final render goes first |
+| **4. The panel over folders** | §7.1 with Places only; kinds; the actions of §7.2 by button and menu; dragging out of it, and a material dropped on a prim; Assign Material and Add as Reference as commands; `Host::addAssetSource()` and Python's `register_asset_source()`, so a plugin's resolver is browsed | Each action and its undo; a mixed selection; a source registered from Python is listed |
+| **5. Libraries** | §8: a library at an address; `.asset_info` and `assets.json` through the resolver; `Thumbnails/storeInLibraries`, and thumbnails saved into the `.asset_info` of a library that stores them and can be written, on a server too; item folders, their rules (§8.7) and their thumbnails (§4.1); the local index and search (§8.4); Mine, tags and the user's own, Save to Library, Manage Libraries with the list of tags, a library's own `thumbnails` (§4.6), Copy to Mine, Clean Up and Clear Generated Files, converted files kept, the studio config's section, the Python command | The same tests on a folder on disk and on a test server: a rendered thumbnail is there afterwards; a file without an entry is listed; an item folder's files aren't; each shipped rule, a folder's own list, an empty one, and an explicit entry over a rule; a missing file's entry is kept; two writers to one `assets.json`, on disk and with a conditional save; read-only refused; a tag outside the list refused, and one found in a file kept; a studio's can't be removed; reference, copy or the question by library (§7.3), and the answer remembered; a stage never saved asked for first; nothing stored under `never`; nothing referenced in `.asset_info` |
 | **6. What a source can add** | §8.8's interfaces; revisions and labels in the strip and in Add to Stage, from `Versioning`; the others used where a protocol has them | A source with none behaves as phase 5 left it; one made up for the test is asked for its search and its listing's metadata |
 | **7. Materials** | §9.3's texture sets; the context badges and filter; the UsdPreviewSurface offered on saving | Each naming convention builds the same material; a packed map |
 | **8. Linked and online** | §8.6; Poly Haven and ambientCG; the shipped libraries; `online: false` | On a local test server: a listing, a fetch checked by hash, a failure showing the cache; nothing requested when off |
@@ -837,55 +866,57 @@ Checked online on 2026-12-06 unless it says otherwise.
 No phase needs an asset server. Phases 1 to 5 use only §3.1.
 
 Phases 1 and 2 give the Open dialog its icons and are useful alone. [FILE_DROP.md](../done/FILE_DROP.md)
-phase 1 gives the panel its drags whenever it comes.
+is built, so the panel has its drags from phase 4 on.
 
-## 14. Open questions
+## 14. Questions
 
-1. **Reading `.hdr`:** OpenUSD's Hio reads it for Hydra. Use Hio for every format Qt can't read,
-   or add a small reader? Hio, if its plugins are found off the render thread. To be tried.
-2. **A library's item picked in the Open dialog** for a path that goes into a layer: an online item,
-   or one of a personal library on this machine, has no path another machine can read. Copy it next
-   to the layer first, as §7.3 does? Recommended, with the dialog saying so.
-3. **Telling a model from a material in a plain folder** means opening each USD file's root
-   layer. Cheap for one, not for a folder of thousands on a server. Do it with the thumbnail,
-   only for what's on screen, and show "USD file" until then. In a library, `.asset_info` keeps
-   the answer.
-4. **A copy into a stage that was never saved** (§7.3): reference now and collect on the first
-   save, or ask to save first? The first, recommended.
-5. **How long a Storm thumbnail takes,** and whether one offscreen context can serve thumbnails
-   and a final render in turn without rebuilding. To be measured in phase 3, before its limits
-   are set.
-6. **The `library.json` of a very large linked library:** one file, or pages as Blender's remote
-   libraries have them? One file until a real library is too big for it.
-7. **The Material Editor's shape and HDRI folders** (`Materials/previewShapePaths`,
-   `Materials/previewHdriPaths`): keep as they are, or make them libraries of their kind? Later,
-   once libraries exist.
-8. **The shader ball's credit:** the shipped Standard USD Shader Ball is reported as CC BY 4.0.
-   Check that the credits name it before thumbnails of it are shipped in a library.
-9. **USDZ:** read in place as a package, or unpacked when an item is copied into a stage?
-   Unpacked for a copy, in place for a reference.
-10. **One spelling of a tag:** "grey", "gray" and "Grey" will all appear. Free tags, with an
-    optional list of known tags at a library's root for completion, which a studio may group
-    (colour: red, grey...)? Recommended.
-11. **Tags worked out from the file:** transparent from a material's opacity or transmission,
-    metal from its metalness, a dominant colour from the thumbnail. Shown as filters, not stored.
-    Later.
-12. **Writing tags into a USD file** on request, for a file leaving usdcc for another tool. Not
-    until someone asks.
-13. **Smaller thumbnails for linked libraries** (§4.2): measure what the grid of a real linked
-    library downloads in phase 8, and have the studio's command also write `<file name>.128.png`
-    if it's too much.
-14. **How much of a library on a server is indexed for search** (§8.4): every listing and
-    `assets.json` of it has to be read once. Up to 20,000 items in the background, and the folder
-    shown beyond that? Recommended. Or never, with search over what's been visited only.
-15. **Item rules in a folder of very many subfolders** (§8.7): a listing for each. Only for
-    what's on screen, and such a folder shown as folders until then? To be measured on a server.
-16. **A resolver that isn't one of usdcc's protocols** has no conditional save (§8.3): two people
-    tagging in the same second can lose one change. Accepted, and said in the plugin
-    documentation, unless such a resolver turns up with a way to ask.
-17. **A library that asks for `"store": true` on a user who'd rather write nothing anywhere**
-    (§4.6): the library wins as planned. A third value of the setting, "never, whatever a
-    library says", if someone needs it.
+### 14.1 Decided
+
+On 2026-12-28, but for the first, which was tried (§2).
+
+| Question | Decision |
+|---|---|
+| How `.hdr` is read | OpenUSD's `HioImage`, for every format Qt can't read (§4.2) |
+| An item only this machine can read, picked in the Open dialog or added to a stage | Ask: copy it, or use its path. The answer can be remembered (§7.3) |
+| A copy into a stage that was never saved | Ask to save it first (§7.3) |
+| A `.usdz` copied into a stage | A model stays one file, a material is unpacked (§7.3) |
+| Which tags there are | Only those of the library's list, edited in Manage Libraries; the user's own tags too (§8.4) |
+| How much of a library on a server is indexed for search | Up to 20,000 items, in the background (§8.4) |
+| A library that wants thumbnails stored, and a user who wants nothing written | The library decides, unless the user's setting is `never` (§4.6) |
+| Sounds | A fifth kind, with the panel in phase 4 (§7.2) |
+
+### 14.2 To be measured
+
+1. **How long a Storm thumbnail takes,** and whether one offscreen context can serve thumbnails
+   and a final render in turn without rebuilding. In phase 3, before its limits are set.
+2. **Item rules in a folder of very many subfolders** (§8.7): a listing for each. Only for
+   what's on screen, and such a folder shown as folders until then? In phase 5, on a server.
+3. **Smaller thumbnails for linked libraries** (§4.2): what the grid of a real linked library
+   downloads. In phase 8; the studio's command also writes `<file name>.128.png` if it's too much.
+
+### 14.3 As recommended, unless something speaks against it
+
+1. **Telling a model from a material in a plain folder** means opening each USD file's root
+   layer. Cheap for one, not for a folder of thousands on a server. It's done with the thumbnail,
+   only for what's on screen, and the tile says "USD file" until then. In a library, `.asset_info`
+   keeps the answer.
+2. **The `library.json` of a very large linked library:** one file, not pages as Blender's remote
+   libraries have them, until a real library is too big for it.
+3. **A resolver that isn't one of usdcc's protocols** has no conditional save (§8.3): two people
+   tagging in the same second can lose one change. Accepted, and said in the plugin
+   documentation, unless such a resolver turns up with a way to ask.
+4. **The shader ball's credit:** the shipped Standard USD Shader Ball is CC BY 4.0, by the licence
+   file beside it. Thumbnails of it that are shipped in a library name it (phase 8).
+
+### 14.4 Later
+
+1. **The Material Editor's shape and HDRI folders** (`Materials/previewShapePaths`,
+   `Materials/previewHdriPaths`): keep them as they are, or make them libraries of their kind?
+   Once libraries exist.
+2. **Tags worked out from the file:** transparent from a material's opacity or transmission,
+   metal from its metalness, a dominant colour from the thumbnail. Shown as filters, not stored.
+3. **Writing tags into a USD file** on request, for a file leaving usdcc for another tool. Not
+   until someone asks.
 
 ## 15. Not planned
 
@@ -900,3 +931,45 @@ phase 1 gives the panel its drags whenever it comes.
 - **Swatches in the Material Editor's node graph or palette:** as
   [MATERIAL_EDITOR.md](../done/MATERIAL_EDITOR.md) says.
 - **Uploading** to an online source.
+
+## 16. As built
+
+Phases 1 and 2, built 2026-12-28. The code: [thumbnail_service.h](../../src/cpp/usd/include/usdcc/usd/thumbnail_service.h),
+[thumbnail_sources.h](../../src/cpp/usd/include/usdcc/usd/thumbnail_sources.h),
+[asset_browser_view.h](../../src/cpp/usd/include/usdcc/usd/asset_browser_view.h) and
+[asset_entry_model.h](../../src/cpp/usd/include/usdcc/usd/asset_entry_model.h).
+
+### 16.1 Thumbnails
+
+- **`Thumbnails/create`** is `never`, `request` (the default) or `always`, on Settings > Assets
+  with **Clear Thumbnail Cache**.
+- **A picture `<name>.png` beside a file** isn't taken as its thumbnail when the file is an
+  everyday picture itself (PNG, JPEG, BMP, WebP): `wood.jpg` and `wood.png` are two pictures.
+- **`AssetPreviewsAPI`** is read from the file's root layer. On a server that needs the file, so
+  it's only looked for under `always`. A text layer over 32 MB isn't parsed for it.
+- **EXR and HDR** go through the default display and view (`Color/display`, `Color/view`), and are
+  made again when those change.
+- **Limits:** four files at once; 64 MB for an image on a server under `always`; 1.5 GB decoded
+  for one `HioImage` reads. What is over a limit has an icon.
+- **In memory,** up to 256 MB, are copies of 128, 256 or 512 px, by the size of the tiles.
+- **The record** of what a cached file was made from (path, size, modified time, generator) is a
+  text of the PNG itself, so there is no second file to lose.
+
+### 16.2 The view
+
+- **The button** right of the path bar's star switches to icons and back; a slider beside it, there
+  with icons only, sets their size, as Ctrl and the wheel do. The dialog keeps mode and size for
+  the next time.
+- **A long name** takes two lines and is shortened in the middle, as its end says what the file is.
+- **A tile's tooltip** says what the other columns of the details do.
+- **The busy bar, Show More, Log In and an error** have a line of their own among the icons.
+
+### 16.3 Checked
+
+By the tests ([thumbnails_test.cpp](../../tests/thumbnails_test.cpp),
+[thumbnails_server_test.cpp](../../tests/thumbnails_server_test.cpp),
+[asset_browser_view_test.cpp](../../tests/asset_browser_view_test.cpp)), the second on the
+tests' own WebDAV server. In the app on macOS, looked at in both built-in themes: a folder of 70
+files, with PNG, HDR, a broken PNG and a USD file with a thumbnail in `.asset_info`.
+
+**Not checked:** in the app, a folder on a real server; Windows and Linux.

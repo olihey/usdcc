@@ -1,6 +1,6 @@
 # Asset Server (plan)
 
-A small server for the libraries of [ASSET_BROWSER.md](../planned/ASSET_BROWSER.md): assets kept in an S3
+A small server for the libraries of [ASSET_BROWSER.md](ASSET_BROWSER.md): assets kept in an S3
 store and read and written through URLs the server signs, metadata edited through its API,
 revisions, a feed of changes, tasks that run when something changes, and assets that are made on
 request from other data. In a studio it's two programs on one machine, the store and the server.
@@ -35,7 +35,7 @@ it's the recommendation.
   whoever made it (§8.1). No watcher.
 - **The store keeps the versions.** The server keeps what they mean: revisions, labels, who and
   why (§6).
-- **A bucket is laid out like a library folder** ([ASSET_BROWSER.md](../planned/ASSET_BROWSER.md) §8.2): the
+- **A bucket is laid out like a library folder** ([ASSET_BROWSER.md](ASSET_BROWSER.md) §8.2): the
   same paths, with `.asset_info` beside the files. Copied out with any S3 tool it's a library on
   a disk, and a folder copied in is a library on the server.
 - **The server's index is derived:** one SQLite file, built again from the bucket when it's lost
@@ -146,7 +146,7 @@ the AWS SDK for Python and plain HTTP requests.
 
 | Part | Holds | In the studio | In a cloud (§13) |
 |---|---|---|---|
-| **Store** | The library as [ASSET_BROWSER.md](../planned/ASSET_BROWSER.md) §8.2 lays it out, every version of every file, and the revisions' manifests (§6) | RustFS, a bucket per library | The cloud's S3 |
+| **Store** | The library as [ASSET_BROWSER.md](ASSET_BROWSER.md) §8.2 lays it out, every version of every file, and the revisions' manifests (§6) | RustFS, a bucket per library | The cloud's S3 |
 | **Index** | What's in the library, for listings and search; the log of changes; logins | One SQLite file on the server's own disk | The same file, on a disk that stays |
 | **Queue** | Jobs waiting for a worker | In the process, kept in the SQLite file | The same |
 
@@ -178,7 +178,7 @@ usdcc-assetserver serve --store http://127.0.0.1:9000 --port 8443 --state /var/l
 - **A backup is the store's:** its replication, or a copy of the bucket with its versions. A
   plain copy out of the bucket is the newest of everything, as a library folder.
 - **Useful with no worker at all:** usdcc renders the thumbnail when an artist saves to a library
-  ([ASSET_BROWSER.md](../planned/ASSET_BROWSER.md) §8.3). A worker (§8.5) is for what arrives another way.
+  ([ASSET_BROWSER.md](ASSET_BROWSER.md) §8.3). A worker (§8.5) is for what arrives another way.
 - **A task can be a script on the same machine** (§8.4).
 - **Logins** are a file of users and tokens (§12).
 - **Several libraries:** one server, one store, a bucket each.
@@ -224,7 +224,7 @@ with their fields.
 | `GET /changes?since=<n>` | What changed after sequence `n` (§7) |
 | `GET /events` | The same as it happens, as server-sent events |
 | `POST /jobs/lease`, `POST /jobs/<id>/done` | A worker's (§8.5) |
-| `GET /library.json` | The index of [ASSET_BROWSER.md](../planned/ASSET_BROWSER.md) §8.6, made on request |
+| `GET /library.json` | The index of [ASSET_BROWSER.md](ASSET_BROWSER.md) §8.6, made on request |
 | `POST /store-events` | The store's, not a client's (§8.1) |
 
 - **A bearer token on every call** (§12), except the store's, which has one of its own.
@@ -274,16 +274,16 @@ with their fields.
   - A file that arrived around the API without one (§11) gets it from a job (§8.5).
 - **`assets.json` is a file like any other, and the server isn't its only writer** (2026-12-18).
   usdcc's Asset Browser needs no server of this kind
-  ([ASSET_BROWSER.md](../planned/ASSET_BROWSER.md) §3.1), so it writes `assets.json`, thumbnails and
+  ([ASSET_BROWSER.md](ASSET_BROWSER.md) §3.1), so it writes `assets.json`, thumbnails and
   converted files into `.asset_info` as files, on a disk and on any protocol alike. Here that's
   `/uploads`, whose condition ("only if it's still the version I read") is what keeps two people
   tagging at once from losing each other's change
-  ([ASSET_BROWSER.md](../planned/ASSET_BROWSER.md) §8.3). An S3 tool or a drive can write them too (§11).
+  ([ASSET_BROWSER.md](ASSET_BROWSER.md) §8.3). An S3 tool or a drive can write them too (§11).
   The server hears of each as of any write (§8.1) and reads an `assets.json` into its index.
 - **`PATCH /meta` is the same change made by the server,** for a script or a page that would
   rather send one tag than a file. It reads the file, applies the patch and writes with `If-Match`
   itself, again when it's refused. To the browser it's an extra
-  ([ASSET_BROWSER.md](../planned/ASSET_BROWSER.md) §8.8), not the way.
+  ([ASSET_BROWSER.md](ASSET_BROWSER.md) §8.8), not the way.
 - **What the server keeps for itself in `.asset_info`** is its revisions and labels only:
   `.asset_info/revisions/` and `.asset_info/labels.json` (§6). A client writes, removes and moves
   nothing there.
@@ -312,7 +312,7 @@ Decided 2026-12-12 (§16 #1): a revision is made when someone publishes. Decided
 revision is a file's, not a folder's ([FILE_REVISIONS.md](../done/FILE_REVISIONS.md), as built that day).
 
 - **A file has revisions,** numbered from 1, with its own labels and history. No folder has
-  revisions. Items stay what [ASSET_BROWSER.md](../planned/ASSET_BROWSER.md) §8.2 says, without revisions.
+  revisions. Items stay what [ASSET_BROWSER.md](ASSET_BROWSER.md) §8.2 says, without revisions.
 - **Publishing makes one:** `POST <library>/revisions/<file>`, with a note, by someone who may
   write: the file as it is now, unless it's what its last revision was (the same SHA-256). On a
   folder, `{"note", "files"?}`: each file directly in it that changed, or those named. The answer
@@ -470,7 +470,7 @@ A file beside the server says what follows from what:
   other way round, so it runs anywhere.
 - **`usdcc_node worker --server <url>`** is the one that has USD and the renderers
   ([RENDER_NODE.md](RENDER_NODE.md)). New there: rendering a thumbnail as
-  [ASSET_BROWSER.md](../planned/ASSET_BROWSER.md) §4.2 says, converting a mesh, describing a file.
+  [ASSET_BROWSER.md](ASSET_BROWSER.md) §4.2 says, converting a mesh, describing a file.
 - **Jobs to start with:**
   - `thumbnail`: renders `<file name>.png` into `.asset_info`.
   - `describe`: reads the asset and writes what it finds under `derived` in its metadata: a
@@ -547,11 +547,11 @@ class Products:
   protocol plugin says how `@<n>` and `@<label>` sit in a path, and usdcc builds the revision
   button, column and menus from that; Approve, Move Label and Show History are its commands,
   calling the server through the protocol so the token stays in C++.
-- **The Asset Browser** ([ASSET_BROWSER.md](../planned/ASSET_BROWSER.md)) asks nothing of this server that
+- **The Asset Browser** ([ASSET_BROWSER.md](ASSET_BROWSER.md)) asks nothing of this server that
   it doesn't ask of a folder on a disk: a library is a folder at an address, here
   `usdcc://show/Library`, listed, read and written through this protocol as through any other
   (§5.2). What the server has beyond that, the browser uses where it's there
-  ([ASSET_BROWSER.md](../planned/ASSET_BROWSER.md) §8.8): its search in place of the browser's own index,
+  ([ASSET_BROWSER.md](ASSET_BROWSER.md) §8.8): its search in place of the browser's own index,
   kind, tags and thumbnail in a listing, `/meta`, the feed, thumbnails a worker made (§8.5), and
   an item's revisions and labels in its strip, where Add to Stage offers the newest or the
   revision shown.
@@ -761,7 +761,7 @@ is plain http is refused, which no test asks. The app's own dialogs weren't trie
 12. **Permissions per folder,** or per library only? Per library first. Per folder is a check
     before signing; it wouldn't hold for the store's own accounts (§12).
 13. **Folders of 100,000 files in the Asset Browser** (§5.3): a thumbnail for each makes 100,000
-    files in one `.asset_info`, and [ASSET_BROWSER.md](../planned/ASSET_BROWSER.md) has no numbered sequence
+    files in one `.asset_info`, and [ASSET_BROWSER.md](ASSET_BROWSER.md) has no numbered sequence
     shown as one item. What these folders hold decides it.
 14. **A plain folder as the store, later?** For a studio that won't run a store, or wants its
     library on a share as it is. It would bring back what §17 lists. Not before someone asks.
@@ -791,7 +791,7 @@ is plain http is refused, which no test asks. The app's own dialogs weren't trie
 - **Locks.** A conflict is detected and reported, as today.
 - **Branches.** Revisions are a line, and labels point into it.
 - **Deltas of files,** or chunks shared between them: whole files, a version each.
-- **A database as the truth** ([ASSET_BROWSER.md](../planned/ASSET_BROWSER.md) §8.4).
+- **A database as the truth** ([ASSET_BROWSER.md](ASSET_BROWSER.md) §8.4).
 
 ## 18. Sources
 

@@ -55,7 +55,7 @@ All checked.
   | Dependencies, a file's menu (`populateFileMenu`) | Select Prims Using It, Open as Stage, Show USDA, Copy Path, Re-import |
   | The Open dialog, an item's menu ([asset_picker.cpp](../../src/cpp/usd/src/asset_picker.cpp)) | Add to Favourites, Copy Path |
   | The status bar's environment button ([ASSET_SOURCES.md](../in-progress/ASSET_SOURCES.md) §9) | Environments, Asset Servers… |
-  | The Asset Browser's strip ([ASSET_BROWSER.md](../planned/ASSET_BROWSER.md) §7) | Planned |
+  | The Asset Browser's strip ([ASSET_BROWSER.md](../in-progress/ASSET_BROWSER.md) §7) | Planned |
 
 - **`usdcc.assets` gives out no password or token** ([assets.py](../../src/python/usdcc/assets.py)).
   A Python plugin can't call a server's own API with the user's login.
@@ -141,7 +141,7 @@ std::shared_ptr<Versioning> versioningFor(const std::string& scheme);
 | **Layer Editor** | **Revision ▸** in a layer's menu, for a sublayer; the revision in its tooltip |
 | **Dependencies** | A **Revision** column, and in the file menu **Revision ▸**, **Pin to This Revision**, **Use Newest** |
 | **Composition arcs** | The same button as the asset field |
-| **Open dialog, Asset Browser** | Which revision a picked item is written with: Newest by default, or a label or a revision from its strip ([ASSET_BROWSER.md](../planned/ASSET_BROWSER.md) §7) |
+| **Open dialog, Asset Browser** | Which revision a picked item is written with: Newest by default, or a label or a revision from its strip ([ASSET_BROWSER.md](../in-progress/ASSET_BROWSER.md) §7) |
 | **The change feed** | "A new revision of Crate. Reload?" only for paths that aren't pinned to a number ([ASSET_SERVER.md](../in-progress/ASSET_SERVER.md) §7) |
 
 - **Changing a pin is rewriting the path** where it's written: the attribute's value, the arc's
@@ -350,7 +350,7 @@ host.addAssetPathAction(action);  // and AssetPathActions::instance().add() else
 | **Composition arcs** | The Outliner's Composition submenu: a reference's or payload's entry, its details, then the block (*built*, §5.7); in the Attribute Editor, the arc row's actions button (Remove, Re-import, then the block), its file field without a ⋮ of its own |
 | **The USDA view** | A file link's menu: Open Here, Open in New Panel, then the block (*built*, §5.7) |
 | **Open dialog** | A file's menu: the block, without Open as Stage (*built*, §5.7); `stage` empty, no `replace_path` |
-| **Asset Browser** | The strip's buttons and its menu ([ASSET_BROWSER.md](../planned/ASSET_BROWSER.md) §7.2) |
+| **Asset Browser** | The strip's buttons and its menu ([ASSET_BROWSER.md](../in-progress/ASSET_BROWSER.md) §7.2) |
 | **The status bar's environment menu** | Commands for a server, not a path (§5.5; *built*, §5.8) |
 | **The Asset Servers editor** | A server's row menu: Test, then commands for that server (*built*, §5.8) |
 

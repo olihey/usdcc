@@ -10,6 +10,8 @@
 #include "usdcc/ui/category_section.h"
 #include "usdcc/ui/file_manager.h"
 #include "usdcc/usd/asset_path_actions.h"
+#include "usdcc/usd/asset_browser_view.h"
+#include "usdcc/usd/asset_entry_model.h"
 #include "usdcc/usd/asset_picker.h"
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/asset_settings.h"
@@ -26,6 +28,7 @@
 #include <QEvent>
 #include <QFile>
 #include <QHeaderView>
+#include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -33,6 +36,7 @@
 #include <QRadioButton>
 #include <QTemporaryDir>
 #include <QToolButton>
+#include <QTreeView>
 #include <QTreeWidget>
 
 #include <atomic>
@@ -127,13 +131,24 @@ bool waitForListing(const AssetPickerDialog& dialog) {
     return !dialog.listing();
 }
 
-// The entries listed, without the ".." row above them.
-QStringList names(const QTreeWidget* view) {
+// The entries listed, without the ".." row above them and what isn't an entry.
+QStringList names(const AssetBrowserView* view) {
     QStringList out;
-    for (int i = 0; i < view->topLevelItemCount(); ++i) {
-        if (view->topLevelItem(i)->text(0) != "..") out << view->topLevelItem(i)->text(0);
+    for (const AssetEntry& entry : view->model()->entries()) {
+        if (entry.kind == AssetEntry::Kind::Folder || entry.kind == AssetEntry::Kind::File) out << entry.name;
     }
     return out;
+}
+
+QModelIndex findEntry(const AssetBrowserView* view, const QString& name) { return view->model()->find(name); }
+
+// What a column says of an entry.
+QString textOf(const AssetBrowserView* view, const QString& name, int column) {
+    return findEntry(view, name).siblingAtColumn(column).data().toString();
+}
+
+void addToSelection(const AssetBrowserView* view, const QString& name) {
+    view->selectionModel()->select(findEntry(view, name), QItemSelectionModel::Select | QItemSelectionModel::Rows);
 }
 
 QTreeWidgetItem* findTop(const QTreeWidget* view, const QString& text) {
@@ -253,7 +268,7 @@ USDCC_TEST(asset_picker_browses_a_source) {
     CHECK(dialog.location() == "pickertest://alpha/", "as a folder: %s", dialog.location().toStdString().c_str());
     CHECK(names(dialog.entriesView()) == QStringList({"chars", "shot.usda"}), "folders first, files filtered: %s",
           names(dialog.entriesView()).join(", ").toStdString().c_str());
-    CHECK(!dialog.entriesView()->isColumnHidden(3) && findTop(dialog.entriesView(), "shot.usda")->text(3) == "test",
+    CHECK(!dialog.entriesView()->details()->isColumnHidden(3) && textOf(dialog.entriesView(), "shot.usda", 3) == "test",
           "where each came from, when there's more than one server");
     dialog.filterBox()->setCurrentIndex(dialog.filterBox()->count() - 1);
     waitForListing(dialog);
@@ -282,7 +297,7 @@ USDCC_TEST(asset_picker_browses_a_source) {
               dialog.favoriteButton()->sizeHint().width() == dialog.favoriteButton()->sizeHint().height(),
           "the star is square");
 
-    dialog.entriesView()->setCurrentItem(findTop(dialog.entriesView(), "hero.usd"));
+    dialog.entriesView()->setCurrentIndex(findEntry(dialog.entriesView(), "hero.usd"));
     dialog.accept();
     CHECK(dialog.result() == dialog.chosenFile() && dialog.chosenFile() == "pickertest://alpha/chars/hero.usd",
           "a listed file is chosen by its path: %s", dialog.chosenFile().toStdString().c_str());
@@ -429,9 +444,9 @@ USDCC_TEST(asset_picker_several_files) {
     options.multiple = true;
     AssetPickerDialog dialog(options);
     waitForListing(dialog);
-    CHECK(dialog.entriesView()->selectionMode() == QAbstractItemView::ExtendedSelection, "the list takes several");
-    findTop(dialog.entriesView(), "c.usda")->setSelected(true);
-    findTop(dialog.entriesView(), "a.usda")->setSelected(true);
+    CHECK(dialog.entriesView()->view()->selectionMode() == QAbstractItemView::ExtendedSelection, "the list takes several");
+    addToSelection(dialog.entriesView(), "c.usda");
+    addToSelection(dialog.entriesView(), "a.usda");
     dialog.fileNameEdit()->clear();
     dialog.accept();
     CHECK(dialog.results() == QStringList({QDir::cleanPath(dir.filePath("assets/a.usda")),
@@ -441,7 +456,7 @@ USDCC_TEST(asset_picker_several_files) {
     // One selected is the usual single choice.
     AssetPickerDialog one(options);
     waitForListing(one);
-    one.entriesView()->setCurrentItem(findTop(one.entriesView(), "b.usda"));
+    one.entriesView()->setCurrentIndex(findEntry(one.entriesView(), "b.usda"));
     one.accept();
     CHECK(one.results() == QStringList({QDir::cleanPath(dir.filePath("assets/b.usda"))}), "one: %s",
           one.results().join(", ").toStdString().c_str());
@@ -449,7 +464,7 @@ USDCC_TEST(asset_picker_several_files) {
     options.multiple = false;
     AssetPickerDialog single(options);
     waitForListing(single);
-    CHECK(single.entriesView()->selectionMode() != QAbstractItemView::ExtendedSelection, "and not without the option");
+    CHECK(single.entriesView()->view()->selectionMode() != QAbstractItemView::ExtendedSelection, "and not without the option");
 }
 
 // The Options section (docs/in-progress/ASSET_PICKER.md §3.3): a caller's panel under the list,
@@ -482,11 +497,11 @@ USDCC_TEST(asset_picker_options_section) {
         CHECK(dialog.acceptButton()->text() == "Import", "the button says what it does");
         CHECK(panel.files.isEmpty(), "nothing chosen yet: %s", qPrintable(panel.files.join(", ")));
 
-        dialog.entriesView()->setCurrentItem(findTop(dialog.entriesView(), "a.usda"));
+        dialog.entriesView()->setCurrentIndex(findEntry(dialog.entriesView(), "a.usda"));
         CHECK(panel.files == QStringList({a}), "told the file chosen: %s", qPrintable(panel.files.join(", ")));
-        findTop(dialog.entriesView(), "b.usda")->setSelected(true);
+        addToSelection(dialog.entriesView(), "b.usda");
         CHECK(panel.files == QStringList({a, b}), "and several: %s", qPrintable(panel.files.join(", ")));
-        dialog.entriesView()->clearSelection();
+        dialog.entriesView()->selectionModel()->clearSelection();
         dialog.fileNameEdit()->setText("typed.usda");
         CHECK(panel.files == QStringList({QDir::cleanPath(dir.filePath("assets/typed.usda"))}), "or the name typed: %s",
               qPrintable(panel.files.join(", ")));
@@ -584,11 +599,12 @@ USDCC_TEST(asset_picker_parent_row_and_sorting) {
     options.start = dir.filePath("assets");
     AssetPickerDialog dialog(options);
     waitForListing(dialog);
-    QTreeWidget* list = dialog.entriesView();
-    CHECK(list->topLevelItemCount() > 0 && list->topLevelItem(0)->text(0) == "..", "a folder's list starts with ..");
+    const AssetBrowserView* list = dialog.entriesView();
+    const auto first = [list]() { return list->model()->entries().empty() ? QString() : list->model()->entries().front().name; };
+    CHECK(first() == "..", "a folder's list starts with ..");
     const QStringList all = [list]() {
         QStringList out;
-        for (int i = 0; i < list->topLevelItemCount(); ++i) out << list->topLevelItem(i)->text(0);
+        for (const AssetEntry& entry : list->model()->entries()) out << entry.name;
         return out;
     }();
     CHECK(all == QStringList({"..", "zeta", "a.usda", "b.usda", "c.usda"}), "by name: .., folders, files: %s",
@@ -596,22 +612,22 @@ USDCC_TEST(asset_picker_parent_row_and_sorting) {
     CHECK(dialog.parentLocation() == QDir::cleanPath(dir.path()), "its folder above: %s",
           dialog.parentLocation().toStdString().c_str());
 
-    list->sortByColumn(0, Qt::DescendingOrder);
-    CHECK(names(list) == QStringList({"zeta", "c.usda", "b.usda", "a.usda"}) && list->topLevelItem(0)->text(0) == "..",
+    list->details()->sortByColumn(0, Qt::DescendingOrder);
+    CHECK(names(list) == QStringList({"zeta", "c.usda", "b.usda", "a.usda"}) && first() == "..",
           "by name, descending: .. and folders still on top: %s", names(list).join(", ").toStdString().c_str());
-    list->sortByColumn(1, Qt::DescendingOrder);
+    list->details()->sortByColumn(1, Qt::DescendingOrder);
     CHECK(names(list).value(1) == "c.usda", "by size, biggest first: %s", names(list).join(", ").toStdString().c_str());
 
-    Q_EMIT list->itemDoubleClicked(list->topLevelItem(0), 0);
+    Q_EMIT list->details()->doubleClicked(list->model()->index(0, 0));
     waitForListing(dialog);
     CHECK(dialog.location() == QDir::cleanPath(dir.path()), "double-clicking .. goes up: %s", dialog.location().toStdString().c_str());
     CHECK(names(list).contains("assets"), "and lists it");
 
     dialog.navigate(QString());
-    CHECK(list->topLevelItemCount() > 0 && list->topLevelItem(0)->text(0) != "..", "This PC has no ..");
+    CHECK(!first().isEmpty() && first() != "..", "This PC has no ..");
     AssetPickerDialog again(options);
     waitForListing(again);
-    CHECK(again.entriesView()->sortColumn() == 1 && again.entriesView()->header()->sortIndicatorOrder() == Qt::DescendingOrder,
+    CHECK(again.entriesView()->model()->sortColumn() == 1 && again.entriesView()->details()->header()->sortIndicatorOrder() == Qt::DescendingOrder,
           "the next picker sorts as this one did");
 }
 
@@ -640,10 +656,10 @@ USDCC_TEST(asset_picker_item_menu_commands) {
     AssetPickerDialog dialog(options);
     dialog.navigate("pickertest://alpha");
     waitForListing(dialog);
-    QTreeWidgetItem* file = findTop(dialog.entriesView(), "shot.usda");
-    QTreeWidgetItem* folder = findTop(dialog.entriesView(), "chars");
-    CHECK(file && folder, "a file and a folder listed");
-    if (file && folder) {
+    const QModelIndex file = findEntry(dialog.entriesView(), "shot.usda");
+    const QModelIndex folder = findEntry(dialog.entriesView(), "chars");
+    CHECK(file.isValid() && folder.isValid(), "a file and a folder listed");
+    if (file.isValid() && folder.isValid()) {
         QMenu menu;
         dialog.populateEntryMenu(&menu, file);
         QStringList texts;
@@ -727,7 +743,7 @@ USDCC_TEST(asset_picker_labels) {
         // A server without labels: no column, no filter.
         AssetPickerDialog plain(options);
         waitForListing(plain);
-        CHECK(plain.labelBox() && !plain.labelBox()->isVisibleTo(&plain) && plain.entriesView()->isColumnHidden(4),
+        CHECK(plain.labelBox() && !plain.labelBox()->isVisibleTo(&plain) && plain.entriesView()->details()->isColumnHidden(4),
               "no labels: no filter, and no column");
         AssetPickerOptions saving = options;
         saving.save = true;
@@ -741,7 +757,7 @@ USDCC_TEST(asset_picker_labels) {
     options.start = "pickertest://alpha/props/";
     AssetPickerDialog dialog(options);
     QComboBox* filter = dialog.labelBox();
-    QTreeWidget* view = dialog.entriesView();
+    AssetBrowserView* view = dialog.entriesView();
     CHECK(waitUntil([&]() { return filter->count() == 3 && !dialog.listing(); }) && filter->isVisibleTo(&dialog),
           "the server's labels in the filter: %d", filter->count());
     CHECK(filter->itemText(0) == "Any Label" && filter->itemText(1) == "approved" && filter->itemText(2) == "review" &&
@@ -749,10 +765,10 @@ USDCC_TEST(asset_picker_labels) {
           "Any Label first, which it opens with, then the list in its order");
     CHECK(names(view) == QStringList({"tex", "crate.usd", "lamp.usd", "plain.usd"}), "everything listed: %s",
           names(view).join(',').toStdString().c_str());
-    CHECK(!view->isColumnHidden(4) && view->header()->visualIndex(4) == 3 &&
-              findTop(view, "crate.usd")->text(4) == QString::fromUtf8("approved → 7, review → 9") &&
-              findTop(view, "lamp.usd")->text(4) == QString::fromUtf8("review → 2") && findTop(view, "plain.usd")->text(4).isEmpty(),
-          "a Labels column after Modified, in the list's order: %s", findTop(view, "crate.usd")->text(4).toStdString().c_str());
+    CHECK(!view->details()->isColumnHidden(4) && view->details()->header()->visualIndex(4) == 3 &&
+              textOf(view, "crate.usd", 4) == QString::fromUtf8("approved → 7, review → 9") &&
+              textOf(view, "lamp.usd", 4) == QString::fromUtf8("review → 2") && textOf(view, "plain.usd", 4).isEmpty(),
+          "a Labels column after Modified, in the list's order: %s", textOf(view, "crate.usd", 4).toStdString().c_str());
 
     // Filtered: the files with the label, and the folders to go on from.
     filter->setCurrentIndex(2);
@@ -766,7 +782,7 @@ USDCC_TEST(asset_picker_labels) {
     CHECK(names(view) == QStringList({"tex", "crate.usd"}), "and with 'approved': %s", names(view).join(',').toStdString().c_str());
 
     // A file of the filtered list is written with the label, unless another revision is picked.
-    view->setCurrentItem(findTop(view, "crate.usd"));
+    view->setCurrentIndex(findEntry(view, "crate.usd"));
     QComboBox* revision = dialog.revisionBox();
     CHECK(revision->isVisibleTo(&dialog) && revision->currentData().toString() == "approved", "the Revision choice starts at the label: %s",
           revision->currentText().toStdString().c_str());
@@ -784,8 +800,8 @@ USDCC_TEST(asset_picker_labels) {
     waitUntil([&]() { return several.labelBox()->count() == 3 && !several.listing(); });
     several.labelBox()->setCurrentIndex(2);
     waitForListing(several);
-    findTop(several.entriesView(), "crate.usd")->setSelected(true);
-    findTop(several.entriesView(), "lamp.usd")->setSelected(true);
+    addToSelection(several.entriesView(), "crate.usd");
+    addToSelection(several.entriesView(), "lamp.usd");
     several.accept();
     CHECK(several.results() == QStringList({"pickertest://alpha/props/crate.usd@review", "pickertest://alpha/props/lamp.usd@review"}),
           "several, each with the label: %s", several.results().join(',').toStdString().c_str());
@@ -823,7 +839,7 @@ USDCC_TEST(asset_picker_revision_choice) {
         usdcc::assets::registerVersioning("pickertest", nullptr);
         return;
     }
-    dialog.entriesView()->setCurrentItem(findTop(dialog.entriesView(), "hero.usd"));
+    dialog.entriesView()->setCurrentIndex(findEntry(dialog.entriesView(), "hero.usd"));
     CHECK(revision->isVisibleTo(&dialog) && revision->currentText() == "Newest", "a file with revisions: Newest at first");
     QElapsedTimer timer;
     timer.start();

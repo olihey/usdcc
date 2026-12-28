@@ -14,6 +14,7 @@
 #include <pxr/usd/sdf/layer.h>
 
 #include <QDialog>
+#include <QElapsedTimer>
 #include <QPointer>
 #include <QString>
 #include <QStringList>
@@ -28,11 +29,11 @@ class QLabel;
 class QKeyEvent;
 class QLineEdit;
 class QMenu;
+class QModelIndex;
 class QPushButton;
 class QRadioButton;
 class QToolButton;
 class QTreeWidget;
-class QTreeWidgetItem;
 
 namespace usdcc::assets {
 class Cancel;
@@ -43,6 +44,9 @@ class CategorySection;
 }
 
 namespace usdcc::usd {
+
+class AssetBrowserView;
+struct AssetEntry;
 
 // A section of options under the picker's list (docs/in-progress/ASSET_PICKER.md §3.3): how the
 // file chosen is opened or imported. The caller makes one and keeps it: the picker shows it in
@@ -179,7 +183,7 @@ public:
     QLineEdit* pathEdit() const { return m_path; }
     QToolButton* favoriteButton() const { return m_favorite; }
     QTreeWidget* placesView() const { return m_places; }
-    QTreeWidget* entriesView() const { return m_entries; }
+    AssetBrowserView* entriesView() const { return m_entries; }
     QLineEdit* fileNameEdit() const { return m_fileName; }
     QComboBox* filterBox() const { return m_filter; }
     QRadioButton* relativeButton() const { return m_relative; }
@@ -221,7 +225,7 @@ public:
     // The right-click menu of an item of the list: Add to Favourites and Copy Path for a folder;
     // for a file the block and commands of its path (docs/done/ASSET_PATH_ACTIONS.md §5.4), which
     // have no stage to write in here. Nothing for the ".." row.
-    void populateEntryMenu(QMenu* menu, QTreeWidgetItem* item);
+    void populateEntryMenu(QMenu* menu, const QModelIndex& index);
 
 protected:
     // Enter goes through the accept button, which does nothing while it's disabled: the path
@@ -241,13 +245,15 @@ private:
     void pathEntered();
     void schemeChosen(int index);
     void goUp();
-    void addParentRow();
+    // The ".." row, where there is a folder above.
+    std::vector<AssetEntry> parentRow() const;
+    // The list's rows that are widgets: the busy bar, Log In and Show More.
+    QWidget* makeRowWidget(const QString& id, QWidget* parent);
     // Asks for a name, then makes `folder` a favourite under it.
     bool addFavoriteNamed(const QString& folder);
     void toggleFavorite();
     void updateFavoriteButton();
     void placesMenu(const QPoint& at);
-    void entriesMenu(const QPoint& at);
     void updateOptionFiles();
     // The Revision choice, for the file Open would take now: kept as picked while it's that file.
     void updateRevisionChoice();
@@ -283,6 +289,10 @@ private:
     QString m_chosen;
     QStringList m_chosenMany;  // AssetPickerOptions::multiple, when more than one was chosen
     bool m_listing = false;
+    QElapsedTimer m_listingSince;
+    // What a refused listing asks a login for.
+    QString m_loginCredential;
+    QString m_loginScheme;
     // A listing's answer counts while its folder is the one shown (its pages too).
     usdcc::core::Latest m_listings;
     usdcc::core::Latest::Ticket m_listingTicket;
@@ -295,7 +305,7 @@ private:
     QLineEdit* m_path = nullptr;
     QToolButton* m_favorite = nullptr;
     QTreeWidget* m_places = nullptr;
-    QTreeWidget* m_entries = nullptr;
+    AssetBrowserView* m_entries = nullptr;
     QLineEdit* m_fileName = nullptr;
     QComboBox* m_filter = nullptr;
     QRadioButton* m_relative = nullptr;

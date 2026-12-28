@@ -22,6 +22,7 @@
 #include "usdcc/usd/renderer_hints.h"
 #include "usdcc/usd/schema_libraries.h"
 #include "usdcc/usd/shader_node_catalog.h"
+#include "usdcc/usd/thumbnail_service.h"
 #include "usdcc/usd/prismrt_runtime.h"
 #include "usdcc/usd/usd_environment.h"
 
@@ -273,6 +274,7 @@ void configurePluginUsd(const usdcc::scripting::PluginManager& plugins) {
     // Settings > Assets (docs/in-progress/REMOTE_ASSETS.md §10): which servers a webdav:// path
     // means, before a stage can open one. After the scan, which registers the protocols.
     usdcc::usd::defineAssetSettings();
+    usdcc::usd::defineThumbnailSettings();
     // Settings > Import (docs/done/MESH_IMPORT.md §9).
     usdcc::usd::mesh_import::defineImportSettings();
     // The Material Editor's Cycles and MoonRay nodes, which their packs carry beside their
