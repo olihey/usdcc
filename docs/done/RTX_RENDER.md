@@ -41,6 +41,23 @@ package directory, not bin. Example runtime.json:
 {"ovrtx": "C:/sdk/ovrtx", "ovstage": "C:/sdk/ovstage"}
 ```
 
+### Libraries of the same name
+
+ovrtx brings libraries that usdcc has others of under the same name. Windows gives a library that
+asks for `openvdb.dll` the one the process already has, and ovrtx's needs functions only its own
+has: `ovrtx_initialize` then fails with "Failed to load CRenderApi shared library". Two are kept
+apart, each in its own way:
+
+| Library | How | Why not the other way |
+|---|---|---|
+| `openvdb.dll` | An activation context around the worker's ovrtx calls (`OwnLibraries` in [rtx_engine.cpp](../../src/plugins/rtx_render_native/src/rtx_engine.cpp)) names ovrtx's copy by its path. Both are loaded, and each side has its own | Cycles, usdcc Render, OpenImageIO and Hydra share one, so it can't be linked into them |
+| `draco.dll` | usdcc has none: on Windows [a patch](../../deps/patches/windows/build_usd-draco-static.patch) links Draco into OpenUSD's `usdDraco` and Adobe's `usdGltf` | `ov_25.11usd_ms.dll`, which asks for it, has a manifest inside, and Windows then uses that in place of the context |
+
+The other names in both (Alembic, Imath, oneTBB) are shared without harm.
+[tests/rtx_library_names_test.py](../../tests/rtx_library_names_test.py) fails when OpenUSD, a pack or
+a new ovrtx brings another. An OpenUSD older than the patch has a `draco.dll`, and RTX Render
+doesn't start with it.
+
 ## Using the view
 
 Open RTX Render from the stage view menu and press Render. Real-Time, Path Tracing

@@ -1,0 +1,15 @@
+diff --git a/build_scripts/build_usd.py b/build_scripts/build_usd.py
+--- a/build_scripts/build_usd.py
++++ b/build_scripts/build_usd.py
+@@ -1656,8 +1656,10 @@ DRACO_URL = "https://github.com/google/draco/archive/refs/tags/1.5.6.zip"
+ 
+ def InstallDraco(context, force, buildArgs):
+     with CurrentWorkingDirectory(DownloadURL(DRACO_URL, context, force)):
++        # A static library: NVIDIA's ovrtx needs a draco.dll of its own, and Windows
++        # gives it one of that name that is already loaded.
+         cmakeOptions = [
+-            '-DBUILD_SHARED_LIBS=ON',
++            '-DBUILD_SHARED_LIBS=OFF',
+         ]
+         cmakeOptions += buildArgs
+         RunCMake(context, force, cmakeOptions)
