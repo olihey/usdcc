@@ -7,6 +7,7 @@
 #include "usdcc/audio/device.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -177,7 +178,7 @@ USDCC_TEST(audio_renderer_frees) {
     sound.reset();
     CHECK(watched.expired(), "and all of them in the end");
 
-    // What the callback gave back is still there: it keeps what it has until that is gone.
+    // Let go of while nothing runs, but for what is still waiting.
     sound = steadySound();
     calls.ask();
     calls.renderer.play(playing(4, sound));
@@ -189,6 +190,37 @@ USDCC_TEST(audio_renderer_frees) {
     calls.renderer.clear();
     calls.ask();
     CHECK(isNear(calls.left(0), 0.5f), "what was given but not taken stays");
+}
+
+// Two handed over close together, so that the second one often comes while the callback takes the
+// first. Nothing follows it that would help it along.
+USDCC_TEST(audio_renderer_takes_the_last_one) {
+    Renderer renderer;
+    std::atomic<bool> ends{false};
+    std::thread callback([&] {
+        std::vector<float> block(std::size_t{480} * 2);
+        while (!ends) renderer.render(block, std::chrono::steady_clock::now(), 0.0);
+    });
+    const auto sound = steadySound();
+    std::uint64_t run = 0;
+    bool taken = true;
+    for (int i = 0; i < 2000 && taken; ++i) {
+        renderer.play(playing(++run, sound));
+        const auto until = std::chrono::steady_clock::now() + std::chrono::nanoseconds(i % 100 * 100);
+        while (std::chrono::steady_clock::now() < until) {
+        }
+        renderer.play(playing(++run, sound));
+        const auto limit = std::chrono::steady_clock::now() + 5s;
+        const auto isPlayed = [&] {
+            const std::optional<Position> at = renderer.position();
+            return at && at->run == run;
+        };
+        while (!isPlayed() && std::chrono::steady_clock::now() < limit) std::this_thread::yield();
+        taken = isPlayed();
+    }
+    ends = true;
+    callback.join();
+    CHECK(taken, "each last one is played (%d)", static_cast<int>(run));
 }
 
 USDCC_TEST(audio_device_runs) {

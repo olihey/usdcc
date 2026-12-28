@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace usdcc::audio {
 namespace {
@@ -32,52 +33,67 @@ Renderer::~Renderer() {
 }
 
 void Renderer::play(std::unique_ptr<const Playing> playing) {
-    // In this order: the callback takes nothing while `m_done` is full, so emptied first it could
-    // be filled again before the new one is there, which would then never be taken.
-    delete m_next.exchange(playing.release(), std::memory_order_acq_rel);
-    delete m_done.exchange(nullptr, std::memory_order_acq_rel);
+    auto next = std::make_unique<Handed>();
+    next->playing = std::move(playing);
+    delete m_next.exchange(next.release(), std::memory_order_acq_rel);
+    freeDone();
+}
+
+void Renderer::freeDone() {
+    const Handed* done = m_done.exchange(nullptr, std::memory_order_acq_rel);
+    while (done) {
+        const Handed* before = done->before;
+        delete done;
+        done = before;
+    }
+}
+
+void Renderer::giveBack(Handed* handed) {
+    // Tried again only when freeDone() came between.
+    handed->before = m_done.load(std::memory_order_relaxed);
+    while (!m_done.compare_exchange_weak(handed->before, handed, std::memory_order_release, std::memory_order_relaxed)) {
+    }
 }
 
 void Renderer::clear() {
     delete m_playing;
     m_playing = nullptr;
     m_sample = 0;
-    delete m_done.exchange(nullptr, std::memory_order_acq_rel);
+    freeDone();
 }
 
 void Renderer::render(std::span<float> stereo, SteadyTime now, double delay) {
-    const Playing* before = nullptr;
+    Handed* before = nullptr;
     std::int64_t beforeSample = 0;
     bool fadesIn = false;
-    if (m_done.load(std::memory_order_acquire) == nullptr) {
-        if (const Playing* next = m_next.exchange(nullptr, std::memory_order_acq_rel)) {
-            before = m_playing;
-            beforeSample = m_sample;
-            const bool goesOn = before && before->run == next->run;
-            m_playing = next;
-            if (!goesOn) {
-                m_sample = 0;
-                if (next->began) {
-                    const double played = std::chrono::duration<double>(now - *next->began).count() + delay;
-                    m_sample = std::max<std::int64_t>(0, std::llround(played * kSampleRate));
-                }
+    if (Handed* taken = m_next.exchange(nullptr, std::memory_order_acq_rel)) {
+        const Playing& next = *taken->playing;
+        before = m_playing;
+        beforeSample = m_sample;
+        const bool goesOn = before && before->playing->run == next.run;
+        m_playing = taken;
+        if (!goesOn) {
+            m_sample = 0;
+            if (next.began) {
+                const double played = std::chrono::duration<double>(now - *next.began).count() + delay;
+                m_sample = std::max<std::int64_t>(0, std::llround(played * kSampleRate));
             }
-            // From its first sample on it is played as it is: that may be the click someone
-            // checks the picture against.
-            fadesIn = goesOn || next->began.has_value();
         }
+        // From its first sample on it is played as it is: that may be the click someone
+        // checks the picture against.
+        fadesIn = goesOn || next.began.has_value();
     }
 
     if (!m_playing) {
         std::fill(stereo.begin(), stereo.end(), 0.0f);
         return;
     }
-    mixPlaying(*m_playing, m_sample, stereo);
+    mixPlaying(*m_playing->playing, m_sample, stereo);
     if (before || fadesIn) {
         const std::size_t frames = std::min(kFadeFrames, stereo.size() / 2);
         const std::span<float> old(m_fading.data(), frames * 2);
         if (before) {
-            mixPlaying(*before, beforeSample, old);
+            mixPlaying(*before->playing, beforeSample, old);
         } else {
             std::fill(old.begin(), old.end(), 0.0f);
         }
@@ -89,9 +105,9 @@ void Renderer::render(std::span<float> stereo, SteadyTime now, double delay) {
             }
         }
     }
-    report({m_playing->run, m_sample, now, delay});
+    report({m_playing->playing->run, m_sample, now, delay});
     m_sample += static_cast<std::int64_t>(stereo.size() / 2);
-    if (before) m_done.store(before, std::memory_order_release);
+    if (before) giveBack(before);
 }
 
 void Renderer::report(const Position& position) {

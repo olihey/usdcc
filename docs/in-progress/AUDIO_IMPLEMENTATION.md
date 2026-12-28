@@ -337,10 +337,10 @@ stops, and comes back behind: the frames follow, and never go back within a roun
 
 - **Opened, started, stopped and closed on one thread of its own.** miniaudio blocks in all four.
 - **The callback allocates nothing, locks nothing, and frees nothing** (`Renderer`). What to play reaches it as
-  one pointer in an atomic: tracks, timeline, volume. It takes the new one and puts the old one into a second
-  atomic, which the UI thread empties and frees. While that one is still full, it keeps what it has and takes
-  the new one next time. The UI thread gives the new one first and empties the second after, or the last one
-  given could be left lying.
+  one pointer in an atomic: tracks, timeline, volume. It takes the new one and puts the old one onto a list,
+  which the UI thread empties and frees with the next one it gives. A list, because with room for a single one
+  the callback had to leave the new one lying until that was freed, and the last one given was sometimes never
+  played.
 - **It writes down where it is:** the first sample of the block it was just asked for, and the steady clock's
   time. The two belong together, so a counter around them tells the reader when to read again.
 - **As many samples as the hardware asks for.** By default miniaudio cuts them into equal blocks; several then
