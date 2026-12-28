@@ -388,7 +388,7 @@ same depth in the cropped frustum, perspective and orthographic), `viewport_rend
 what is rendered, the view unchanged). In the app, on Windows with Storm at 125 %:
 `tests/viewport_gate_check.py`, with a square and a 2048 × 858 gate. The gate's picture is the same
 with and without the scene around it, for the grid, each selection outline, Hidden Line and a layer, also one alone;
-at 50 % render scale it differs by up to 6 of 255 levels, as other points are sampled. A click
+at 50 % render scale up to 4 % of its pixels differ, as other points are sampled. A click
 selects in the gate and not around it. Not checked in the app: a path tracer.
 
 ## 11. Cameras in the viewport
