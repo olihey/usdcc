@@ -89,6 +89,9 @@ bool hasAdobeEmission(const std::string& path);
 // Divides each emissionLuminance / emission_luminance of exactly 1000 in `layer` by 1000,
 // leaving any other value as it is. Returns how many it changed.
 int scaleAdobeEmission(const PXR_NS::SdfLayerHandle& layer);
+// For a copy of `source` in memory that is only looked at: Emission::AsFile, and the up axis and
+// units it doesn't say (§5) as its format has them. Nothing for a USD file.
+void correctCopy(const PXR_NS::SdfLayerHandle& layer, const std::string& source);
 
 // --- Converting (§4) -------------------------------------------------------------------------
 

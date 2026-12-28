@@ -16,6 +16,7 @@
 #include <QWidget>
 
 #include <functional>
+#include <vector>
 
 class QAbstractItemView;
 class QItemSelectionModel;
@@ -80,6 +81,12 @@ public:
     // `row`'s file as the thumbnail service takes it. An empty path for a row that isn't a file.
     ThumbnailRequest thumbnailRequest(const QModelIndex& row) const;
     ThumbnailService& thumbnails() const { return *m_thumbnails; }
+    // The files a menu on `row` is about, of those a thumbnail can be made of: the selected ones
+    // when it is one of them, else its own.
+    std::vector<ThumbnailRequest> thumbnailsToMake(const QModelIndex& row) const;
+    // Render Thumbnail, for these or for all the folder has.
+    void makeThumbnails(std::vector<ThumbnailRequest> files);
+    void makeMissingThumbnails();
 
 Q_SIGNALS:
     // Double-clicked.
