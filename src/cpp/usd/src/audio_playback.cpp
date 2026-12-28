@@ -1,5 +1,7 @@
 #include "usdcc/usd/audio_playback.h"
 
+#include "sound_file.h"
+
 #include "usdcc/assets/no_wait.h"
 #include "usdcc/audio/device.h"
 #include "usdcc/audio/peaks.h"
@@ -11,9 +13,6 @@
 #include "usdcc/usd/playback.h"
 #include "usdcc/usd/stage_manager.h"
 
-#include <pxr/usd/ar/asset.h>
-#include <pxr/usd/ar/resolver.h>
-#include <pxr/usd/ar/resolverContextBinder.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/stage.h>
 
@@ -22,7 +21,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <span>
 #include <utility>
 #include <vector>
 
@@ -143,26 +141,6 @@ usdcc::core::Settings& audioSettings() {
     }();
     (void)defined;
     return usdcc::core::Settings::instance();
-}
-
-struct ReadSound {
-    std::shared_ptr<const audio::Sound> sound;
-    std::string problem;
-};
-
-// On a worker: a server can take its time.
-ReadSound readSound(const std::string& file, const PXR_NS::ArResolverContext& context) {
-    const PXR_NS::ArResolverContextBinder binder(context);
-    PXR_NS::ArResolver& resolver = PXR_NS::ArGetResolver();
-    ReadSound read;
-    const std::shared_ptr<PXR_NS::ArAsset> asset = resolver.OpenAsset(PXR_NS::ArResolvedPath(file));
-    const std::shared_ptr<const char> bytes = asset ? asset->GetBuffer() : nullptr;
-    if (!bytes) {
-        read.problem = "The file can't be read.";
-        return read;
-    }
-    read.sound = audio::decode(std::as_bytes(std::span(bytes.get(), asset->GetSize())), resolver.GetExtension(file), read.problem);
-    return read;
 }
 }  // namespace
 
@@ -572,16 +550,7 @@ std::vector<audio::Track> AudioPlayback::readyTracks(const std::set<SdfPath>& on
         if (!source.track || (!only.empty() && !only.contains(path))) continue;
         const auto file = m_files.find(source.track->file);
         if (file == m_files.end() || !file->second.sound) continue;
-        audio::Track track;
-        track.sound = file->second.sound;
-        track.start = source.track->start;
-        track.end = source.track->end.value_or(audio::kNoEnd);
-        track.loops = source.track->loops;
-        track.mediaOffset = source.track->mediaOffset;
-        track.mono = source.track->spatial;
-        track.gain.assign(source.track->gain.begin(), source.track->gain.end());
-        track.gainStart = source.gainStart;
-        tracks.push_back(std::move(track));
+        tracks.push_back(trackToMix(*source.track, source.gainStart, file->second.sound));
     }
     return tracks;
 }

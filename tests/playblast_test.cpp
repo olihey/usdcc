@@ -2,12 +2,61 @@
 // itself draws in a viewport on screen, which the offscreen tests don't have; it was run in the
 // app. Runs in usdcc_ui_tests.
 #include "test_harness.h"
+#include "test_settings.h"
 
+#include "usdcc/audio/sound.h"
+#include "usdcc/core/log.h"
+#include "usdcc/usd/audio_playback.h"
 #include "usdcc/usd/playblast.h"
+#include "usdcc/usd/stage_manager.h"
+#include "usdcc/usd/stage_sound.h"
 
+#include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usdMedia/spatialAudio.h>
+#include <pxr/usd/usdMedia/tokens.h>
+
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string>
 #include <vector>
 
 using namespace usdcc::usd;
+PXR_NAMESPACE_USING_DIRECTIVE
+namespace audio = usdcc::audio;
+
+namespace {
+std::shared_ptr<const audio::Sound> readBack(const QString& path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return nullptr;
+    const QByteArray bytes = file.readAll();
+    std::string problem;
+    return audio::decode(std::as_bytes(std::span(bytes.constData(), static_cast<std::size_t>(bytes.size()))), "", problem);
+}
+
+UsdMediaSpatialAudio addSound(const StageRefPtr& stage, const char* path, const std::string& file, double start) {
+    const UsdMediaSpatialAudio sound = UsdMediaSpatialAudio::Define(stage->usdStage(), SdfPath(path));
+    sound.CreateFilePathAttr().Set(SdfAssetPath(file));
+    sound.CreateAuralModeAttr().Set(UsdMediaTokens->nonSpatial);
+    sound.CreateStartTimeAttr().Set(SdfTimeCode(start));
+    return sound;
+}
+
+// Writes down the warnings of sounds while it lives.
+struct Warnings : usdcc::core::LogSink {
+    void onRecord(const usdcc::core::LogRecord& record) override {
+        if (record.toast && record.category == "usdcc.audio") told.push_back(record.message);
+    }
+    std::vector<std::string> told;
+};
+}  // namespace
 
 USDCC_TEST(playblast_files_and_frames) {
     CHECK(playblastFile(QStringLiteral("C:/out/frame.####.png"), 12.0) == QStringLiteral("C:/out/frame.0012.png"), "####");
@@ -27,4 +76,120 @@ USDCC_TEST(playblast_files_and_frames) {
     options.frames = {10.0, 8.0};
     options.step = 1.0;
     CHECK(playblastFrames(options) == std::vector<double>({8.0, 9.0, 10.0}), "a range the wrong way round");
+}
+
+USDCC_TEST(playblast_sound_file) {
+    const auto named = [](const char* pattern) { return playblastSoundFile(QString::fromLatin1(pattern)).toStdString(); };
+    CHECK(named("C:/out/frame.####.png") == "C:/out/frame.wav", "beside the images: %s", named("C:/out/frame.####.png").c_str());
+    CHECK(named("out/s_<frame>.jpg") == "out/s.wav" && named("out\\s.$F4.tif") == "out\\s.wav" && named("s $F.png") == "s.wav",
+          "whatever the number looks like, and what goes before it");
+    CHECK(named("out/shot.png") == "out/shot.wav" && named("out.v2/shot") == "out.v2/shot.wav", "no number in the pattern");
+    CHECK(named("shot.v2.####.png") == "shot.v2.wav" && named("shot.####.beauty.png") == "shot.beauty.wav", "the rest of the name stays");
+    CHECK(named("####_shot.png") == "shot.wav" && named("out/####.png") == "out/playblast.wav", "the number first, or alone");
+    CHECK(named("out/f_####/shot.png") == "out/shot.wav" && named("####/shot.png") == "shot.wav", "a folder for each frame: beside those");
+    CHECK(soundFitsStep(1.0) && !soundFitsStep(2.0) && !soundFitsStep(0.5), "every frame, or it doesn't fit");
+}
+
+// What is written is what the timeline plays, to the sample.
+USDCC_TEST(playblast_sound_of_a_stage) {
+    const TestSettings settings;
+    const QTemporaryDir folder;
+    const QString file = folder.filePath(QStringLiteral("a/b/shot.wav"));
+    const std::string burst = USDCC_TEST_DATA_DIR "/audio/burst_48000.flac";
+    const std::shared_ptr<const audio::Sound> sound = readBack(QString::fromStdString(burst));
+    CHECK(sound, "the test's sound");
+    if (!sound) return;
+    StageManager stages;
+    const StageRefPtr stage = stages.createStage();
+    stage->setPlaybackRange({1.0, 10.0});
+    CHECK(!hasSound(*stage), "a stage without a sound");
+    addSound(stage, "/Sound", burst, 5.0);
+    CHECK(hasSound(*stage), "and with one");
+
+    // From frame 3, two frames of 2000 samples before the sound. Neither the user's volume nor
+    // the playback range has a say.
+    setAudioMuted(true);
+    setAudioVolume(10);
+    QString error;
+    CHECK(writeStageSound(*stage, 3.0, 24, file, &error), "written: %s", qPrintable(error));
+    std::shared_ptr<const audio::Sound> read = readBack(file);
+    CHECK(read && read->frames() == 24 * 2000, "as long as its frames");
+    if (!read) return;
+    constexpr std::ptrdiff_t before = std::ptrdiff_t{2} * 2000 * 2;
+    CHECK(std::all_of(read->samples.begin(), read->samples.begin() + before, [](std::int16_t value) { return value == 0; }), "silent before it");
+    const std::ptrdiff_t shared = std::min<std::ptrdiff_t>(std::ssize(sound->samples), std::ssize(read->samples) - before);
+    CHECK(shared > 0 && std::equal(sound->samples.begin(), sound->samples.begin() + shared, read->samples.begin() + before),
+          "then each sample of it, in its place");
+
+    // Begun in the middle of the sound, as a playblast of a later part is.
+    CHECK(writeStageSound(*stage, 8.0, 5, file), "over the one before");
+    read = readBack(file);
+    CHECK(read && read->frames() == 5 * 2000 &&
+              std::equal(read->samples.begin(), read->samples.end(), sound->samples.begin() + std::ptrdiff_t{3} * 2000 * 2),
+          "from the middle of it");
+
+    // 29.97 a second: a frame isn't a whole number of samples.
+    stage->usdStage()->SetTimeCodesPerSecond(30000.0 / 1001.0);
+    CHECK(writeStageSound(*stage, 1.0, 100, file), "at another rate");
+    read = readBack(file);
+    CHECK(read && read->frames() == std::llround(100 * 48000 * 1001.0 / 30000.0), "to the nearest sample");
+}
+
+USDCC_TEST(playblast_sound_gain_past_the_range) {
+    const TestSettings settings;
+    const QTemporaryDir folder;
+    const QString file = folder.filePath(QStringLiteral("shot.wav"));
+    StageManager stages;
+    const StageRefPtr stage = stages.createStage();
+    stage->setPlaybackRange({1.0, 2.0});
+    const std::string burst = USDCC_TEST_DATA_DIR "/audio/burst_48000.flac";
+    const UsdMediaSpatialAudio sound = addSound(stage, "/Sound", burst, 5.0);
+    const auto loudest = [&]() {
+        writeStageSound(*stage, 5.0, 24, file);
+        const std::shared_ptr<const audio::Sound> read = readBack(file);
+        int most = 0;
+        if (read) {
+            for (const std::int16_t value : read->samples) most = std::max(most, std::abs(int{value}));
+        }
+        return most;
+    };
+    const int full = loudest();
+    const UsdAttribute gain = sound.CreateGainAttr();
+    gain.Set(1.0, UsdTimeCode(2.0));
+    gain.Set(0.5, UsdTimeCode(4.0));
+    gain.Set(0.5, UsdTimeCode(40.0));
+    CHECK(full > 1000 && std::abs(loudest() * 2 - full) <= 2, "the gain is that of the frames written, outside the playback range too");
+}
+
+USDCC_TEST(playblast_sound_problems) {
+    const TestSettings settings;
+    const QTemporaryDir folder;
+    const QString song = folder.filePath(QStringLiteral("shot.wav"));
+    StageManager stages;
+    const StageRefPtr stage = stages.createStage();
+    addSound(stage, "/Sound", USDCC_TEST_DATA_DIR "/audio/burst_48000.flac", 1.0);
+    CHECK(writeStageSound(*stage, 1.0, 10, song), "a sound of the user's");
+
+    // The stage plays it: a playblast named the same would replace it.
+    addSound(stage, "/Song", song.toStdString(), 1.0);
+    CHECK(playsFile(*stage, song) && playsFile(*stage, folder.path() + QStringLiteral("/./shot.wav")),
+          "it knows its own files, however they are written");
+    CHECK(!playsFile(*stage, folder.filePath(QStringLiteral("other.wav"))), "and others");
+
+    // Files that aren't there or aren't sounds: the rest is written, and they are named.
+    addSound(stage, "/Missing", folder.filePath(QStringLiteral("missing.wav")).toStdString(), 1.0);
+    addSound(stage, "/Text", USDCC_TEST_DATA_DIR "/audio/README.md", 1.0);
+    const auto warnings = std::make_shared<Warnings>();
+    usdcc::core::LogHub::instance().addSink(warnings, false);
+    const QString out = folder.filePath(QStringLiteral("out.wav"));
+    CHECK(writeStageSound(*stage, 1.0, 10, out) && readBack(out), "without them");
+    usdcc::core::LogHub::instance().removeSink(warnings.get());
+    CHECK(warnings->told.size() == 2 && warnings->told[0].starts_with("/Missing: ") && warnings->told[1].starts_with("/Text: "),
+          "and says which (%zu)", warnings->told.size());
+
+    // A folder is in the way.
+    QDir(folder.path()).mkpath(QStringLiteral("taken.wav"));
+    QString error;
+    CHECK(!writeStageSound(*stage, 1.0, 10, folder.filePath(QStringLiteral("taken.wav")), &error) && error.contains(QStringLiteral("taken.wav")),
+          "one that can't be written: %s", qPrintable(error));
 }

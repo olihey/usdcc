@@ -588,19 +588,23 @@ class Viewport:
     def camera(self, path: Sdf.Path | str | None) -> None:
         _app().set_viewport_camera(self._id, "" if path is None else str(path))
 
-    def playblast(self, pattern: str | os.PathLike[str], start: float | None = None, end: float | None = None, step: float = 1.0) -> list[str]:
+    def playblast(self, pattern: str | os.PathLike[str], start: float | None = None, end: float | None = None, step: float = 1.0, *, sound: bool = False) -> list[str]:
         """Writes the viewport's picture at each frame from `start` to `end` (the
         stage's playback range by default), `step` apart, to `pattern`: "####" (or
         "<frame>", "$F4") is the frame number, else it goes before the extension;
         PNG, JPEG or TIFF by the extension (docs/done/ANIMATION.md phase 5). Each frame
         is taken once the renderer has converged. The viewport must be on screen.
-        Returns the files written; raises RuntimeError when it stops."""
+        With `sound` the stage's sound is written too, exactly as long as the frames, to
+        a WAV file named as `pattern` is without the number: "shot.wav" for
+        "shot.####.png". There is none for a stage without sound or a `step` other
+        than 1. Returns the files written, the sound's last; raises RuntimeError when
+        it stops."""
         if start is None or end is None:
             from usdcc import usd
             first, last = usd.playback_range(self.stage())
             start = first if start is None else start
             end = last if end is None else end
-        return list(_app().viewport_playblast(self._id, str(pattern), float(start), float(end), float(step)))
+        return list(_app().viewport_playblast(self._id, str(pattern), float(start), float(end), float(step), sound))
 
     def grab(self, path: str | os.PathLike[str]) -> bool:
         """Writes the last frame it drew, without its overlays (the grid, gizmos, the HUD), to

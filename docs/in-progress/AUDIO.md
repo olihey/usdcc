@@ -8,11 +8,11 @@ scrubbing, from a place in the scene, and in a playblast.
 speaker button, the messages and Python (§2, §3.1, §4, §5, §8.1). Nobody has checked sound against picture
 by eye and ear yet, on any system, so phase 1 isn't done (§8.2). Phase 2 is built too: sound files can be
 dropped (§3.2), the rulers show a waveform and scrubbing is heard (§3.3), M4A files play on macOS and
-Windows (§4.1), and the output and its delay can be set (§3.4). Phases 3 to 5 aren't built. "Checked" below
-means read that day in this repository at `c1cb49d0` or in OpenUSD 26.11's source. "Measured" means a small
-test program ran it that day, on one Mac (§4); Windows and Linux aren't tried. Everything else is an
-assumption until it is. How it gets built, pull request by pull request, is in
-[AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md).
+Windows (§4.1), and the output and its delay can be set (§3.4). So is phase 3: a playblast writes the sound
+beside its images (§7.1). Phases 4 and 5 aren't built. "Checked" below means read that day in this
+repository at `c1cb49d0` or in OpenUSD 26.11's source. "Measured" means a small test program ran it that
+day, on one Mac (§4); Windows and Linux aren't tried. Everything else is an assumption until it is. How it
+gets built, pull request by pull request, is in [AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md).
 
 ## 1. Decisions
 
@@ -280,10 +280,11 @@ can always be made to play as it does today.
 
 ### 7.1 A playblast's sound (phase 3)
 
-A `.wav` beside the images, with the same name and exactly as long as the frames written, for whatever
-puts the images together. `mix()` writes it without a device, so it is right in either playback mode and
-on a machine with no sound. A check box in the Playblast dialog, ticked when the stage has sound;
-`sound=True` in Python. With a step other than 1 there is none: the frames wouldn't fit it.
+Built. A `.wav` beside the images, with the same name and exactly as long as the frames written, for whatever
+puts the images together: `shot.wav` for `shot.####.png`. `mix()` writes it without a device, so it is right in
+either playback mode, muted, and on a machine with no sound; the volume in Settings doesn't count. A check box
+in the Playblast dialog, ticked when the stage has sound; `sound=True` in Python. With a step other than 1
+there is none: the frames wouldn't fit it.
 
 ### 7.2 One video file (phase 5)
 

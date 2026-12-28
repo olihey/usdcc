@@ -16,6 +16,7 @@ def Xform "World"
         color3f[] primvars:displayColor.timeSamples = {
             1: [(1, 1, 1)],
             3: [(0.02, 0.02, 0.02)],
+            47: [(0.02, 0.02, 0.02)],
             48: [(1, 1, 1)],
             50: [(0.02, 0.02, 0.02)],
         }

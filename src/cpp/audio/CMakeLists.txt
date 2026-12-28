@@ -27,6 +27,7 @@ add_library(usdcc_audio STATIC
     include/usdcc/audio/mix.h
     include/usdcc/audio/peaks.h
     include/usdcc/audio/sound.h
+    include/usdcc/audio/wav.h
     src/decode.cpp
     src/device.cpp
     src/mix.cpp
@@ -39,6 +40,7 @@ add_library(usdcc_audio STATIC
     src/resample.h
     src/runs.h
     src/system_decoder.h
+    src/wav.cpp
     ${_audio_system_decoder}
     $<TARGET_OBJECTS:usdcc_miniaudio>
 )

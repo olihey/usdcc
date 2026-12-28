@@ -1110,13 +1110,14 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
     // A playblast (docs/done/ANIMATION.md phase 5): the files written.
     m.def(
         "viewport_playblast",
-        [](int id, const std::string& pattern, double start, double end, double step) {
+        [](int id, const std::string& pattern, double start, double end, double step, bool sound) {
             ViewportViewPanel& viewport = viewportWithId(id);
             if (!viewport.currentStage() || !viewport.hydraWindow()) throw py::value_error("the viewport has no stage");
             usdcc::usd::PlayblastOptions options;
             options.frames = {start, end};
             options.step = step;
             options.pattern = QString::fromStdString(pattern);
+            options.sound = sound;
             QString error;
             const QStringList files = usdcc::usd::playblast(*viewport.hydraWindow(), *viewport.currentStage(), options, {}, &error);
             if (!error.isEmpty()) throw std::runtime_error("the playblast stopped: " + error.toStdString());
@@ -1124,7 +1125,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             for (const QString& file : files) result.push_back(file.toStdString());
             return result;
         },
-        py::arg("id"), py::arg("pattern"), py::arg("start"), py::arg("end"), py::arg("step"));
+        py::arg("id"), py::arg("pattern"), py::arg("start"), py::arg("end"), py::arg("step"), py::arg("sound"));
     // Its last frame, as drawn, into a file: what a check of a renderer looks at.
     m.def(
         "viewport_grab",

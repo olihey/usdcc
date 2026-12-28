@@ -3,12 +3,14 @@
 #include "usdcc/core/log.h"
 #include "usdcc/usd/hydra_viewport_window.h"
 #include "usdcc/usd/stage.h"
+#include "usdcc/usd/stage_sound.h"
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QImage>
+#include <QRegularExpression>
 
 #include <cmath>
 
@@ -63,6 +65,25 @@ QString playblastFile(const QString& pattern, double frame) {
     return path;
 }
 
+QString playblastSoundFile(const QString& pattern) {
+    static const QRegularExpression token(QStringLiteral(R"([ ._-]*(<frame>|####|\$F4|\$F))"));
+    static const QRegularExpression slash(QStringLiteral(R"([/\\])"));
+    const qsizetype nameAt = pattern.lastIndexOf(slash) + 1;
+    QString folder = pattern.left(nameAt);
+    // One folder for each frame: the sound goes beside those.
+    if (const qsizetype number = folder.indexOf(token); number >= 0) {
+        folder.truncate(folder.left(token.match(folder).capturedStart(1)).lastIndexOf(slash) + 1);
+    }
+    QString name = pattern.mid(nameAt);
+    if (const qsizetype dot = name.lastIndexOf(QLatin1Char('.')); dot > 0) name.truncate(dot);
+    name.remove(token);
+    static const QRegularExpression separators(QStringLiteral("^[ ._-]+"));
+    name.remove(separators);
+    return folder + (name.isEmpty() ? QStringLiteral("playblast") : name) + QStringLiteral(".wav");
+}
+
+bool soundFitsStep(double step) { return step <= 0.0 || std::abs(step - 1.0) < 1e-9; }
+
 std::vector<double> playblastFrames(const PlayblastOptions& options) {
     std::vector<double> frames;
     const TimeRange range = ordered(options.frames);
@@ -80,6 +101,12 @@ QStringList playblast(HydraViewportWindow& window, Stage& stage, const Playblast
         return written;
     };
     if (options.pattern.isEmpty()) return fail(QObject::tr("no file name"));
+    const bool sounds = options.sound && soundFitsStep(options.step) && hasSound(stage);
+    const QString soundFile = playblastSoundFile(options.pattern);
+    if (sounds && playsFile(stage, soundFile)) {
+        return fail(QObject::tr("its sound would replace %1, which the stage plays; name the images differently")
+                        .arg(QDir::toNativeSeparators(soundFile)));
+    }
     const std::vector<double> frames = playblastFrames(options);
     const double before = stage.time();
     const int total = int(frames.size());
@@ -109,7 +136,12 @@ QStringList playblast(HydraViewportWindow& window, Stage& stage, const Playblast
         if (progress && !progress(done, total)) break;
     }
     stage.setTime(before);
-    USDCC_LOG_INFO("usdcc.playblast", "Playblast: {} frames written, the first {}", written.size(),
+    if (sounds && done > 0) {
+        QString why;
+        if (!writeStageSound(stage, frames.front(), done, soundFile, &why)) return fail(why);
+        written << soundFile;
+    }
+    USDCC_LOG_INFO("usdcc.playblast", "Playblast: {} frames written, the first {}", done,
                    written.isEmpty() ? std::string() : written.front().toStdString());
     return written;
 }

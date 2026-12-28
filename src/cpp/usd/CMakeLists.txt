@@ -379,6 +379,10 @@ add_library(usdcc_usd_ui SHARED
     src/playback_controller.cpp
     include/usdcc/usd/audio_playback.h
     src/audio_playback.cpp
+    include/usdcc/usd/stage_sound.h
+    src/stage_sound.cpp
+    src/sound_file.h
+    src/sound_file.cpp
     include/usdcc/usd/timeline_bar.h
     src/timeline_bar.cpp
     src/attributes_view_panel.cpp
