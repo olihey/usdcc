@@ -2,16 +2,12 @@
 
 #include "writers.h"
 
-#include <QByteArray>
 #include <QFile>
-#include <QList>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QString>
 #include <QStringList>
 
-#include <algorithm>
-#include <array>
 #include <string>
 #include <utility>
 

@@ -438,6 +438,6 @@ Believed, not yet tested here, except the first:
 - **Rigging, constraints, IK, joint posing, retargeting.** USD stores results, not rigs. OpenExec
   is where this will come from; it is in the build but new, and nothing here depends on it.
 - **Editing `SkelAnimation` joints.** Skeletons play back (phase 1); posing them is a rig tool.
-- **Reducing samples to curves**, motion paths, ghosting, animation layers, video
-  encoding (a playblast writes images).
+- **Reducing samples to curves**, motion paths, ghosting, animation layers.
+  Video was out of scope here too: a playblast writes one since [VIDEO.md](VIDEO.md).
 - **Motion blur settings.** A renderer's own business once it gets the time.

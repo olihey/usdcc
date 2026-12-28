@@ -10,7 +10,7 @@
 #   `}  // namespace x`; `T* p` / `T& r`; `const T&` (west const);
 #   short functions, ifs and case labels on one line; designated initialisers
 #   one per line; no hard column limit (see ColumnLimit). Enums one value per line.
-Language: Cpp
+# No Language: the same for the Objective-C++ of a .mm.
 BasedOnStyle: Google
 Standard: c++20
 

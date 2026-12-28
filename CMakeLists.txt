@@ -382,6 +382,7 @@ add_subdirectory(src/cpp/peers)
 add_subdirectory(src/cpp/tools)
 # A stage's sounds: decoding and mixing (docs/in-progress/AUDIO_IMPLEMENTATION.md).
 add_subdirectory(src/cpp/audio)
+add_subdirectory(src/cpp/video)
 add_subdirectory(src/cpp/usd)
 add_subdirectory(src/cpp/ui)
 add_subdirectory(src/cpp/plugin_sdk)

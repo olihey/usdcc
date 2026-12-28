@@ -1,11 +1,11 @@
 # Audio: implementation plan
 
 How [AUDIO.md](AUDIO.md) gets built: what reading the code added to it, then phases 1 and 2 as pull
-requests with their files, rules and tests, phases 3 and 4, and phase 5 in outline. The design isn't repeated
+requests with their files, rules and tests, phases 3 to 5. The design isn't repeated
 here; "the design's §n" is a section of that page.
 
 **Status:** written 2026-12-27. PRs 1 to 10 are built (§3.1 to §3.5, §4.1 to §4.5), the numbers of PRs 3 and 4
-measured in the app (§2.1, §3.4). Phases 3 and 4 are built (§5.1, §5.2). Phase 1 still needs its check by eye
+measured in the app (§2.1, §3.4). Phases 3 to 5 are built (§5.1 to §5.3). Phase 1 still needs its check by eye
 and ear on three systems (§3.5). "Checked" means read that day in this repository at `7beb3d76` or in OpenUSD
 26.11. "Measured" means a small program ran it that day on one Apple silicon Mac. "Computed" means arithmetic,
 not a run. Everything else is an assumption until it's tried.
@@ -561,11 +561,9 @@ threads, under ThreadSanitizer once by hand.
 sound was as loud on each side as the ball's place in the scene says, to three digits. Playing it skipped
 no frame. **Not tried:** listening to it, Windows, Linux.
 
-### 5.3 Phase 5, in outline
+### 5.3 Phase 5: a video file
 
-| Phase | What there is to build on | What to find out first |
-|---|---|---|
-| **5. Video** (a plan of its own) | Phase 3's samples | Whether `AVAssetWriter` and Media Foundation's sink writer do what the design's §7.2 says: a spike, before the plan |
+Built, as one pull request: [VIDEO.md](../done/VIDEO.md).
 
 ## 6. Risks
 

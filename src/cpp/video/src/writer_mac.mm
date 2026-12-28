@@ -71,9 +71,9 @@ public:
             m_adaptor = [AVAssetWriterInputPixelBufferAdaptor
                 assetWriterInputPixelBufferAdaptorWithAssetWriterInput:m_video
                                            sourcePixelBufferAttributes:@{
-                                               (id)kCVPixelBufferPixelFormatTypeKey : @(kCVPixelFormatType_32BGRA),
-                                               (id)kCVPixelBufferWidthKey : @(m_format.width),
-                                               (id)kCVPixelBufferHeightKey : @(m_format.height),
+                                               (__bridge NSString*)kCVPixelBufferPixelFormatTypeKey : @(kCVPixelFormatType_32BGRA),
+                                               (__bridge NSString*)kCVPixelBufferWidthKey : @(m_format.width),
+                                               (__bridge NSString*)kCVPixelBufferHeightKey : @(m_format.height),
                                            }];
             [m_writer addInput:m_video];
             if (m_format.sound) {

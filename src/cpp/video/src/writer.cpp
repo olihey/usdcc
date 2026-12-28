@@ -42,11 +42,15 @@ private:
 
 Rate rateOf(double perSecond) {
     if (!(perSecond > 0.0) || !std::isfinite(perSecond)) return {};
-    const double whole = std::round(perSecond);
-    if (whole >= 1.0 && std::abs(perSecond - whole) < 1e-6) return {static_cast<std::int64_t>(whole), 1};
-    // 23.976, 29.97, 59.94: written with two digits or more.
+    // 23.976, 29.97, 59.94: written with two digits or more. Not 24, which is whole.
     const double film = std::ceil(perSecond);
     if (std::abs(perSecond - film * 1000.0 / 1001.0) < 0.005 && film >= 24.0) return {static_cast<std::int64_t>(film) * 1000, 1001};
+    for (std::int64_t seconds = 1; seconds < 1000; ++seconds) {
+        const double frames = perSecond * static_cast<double>(seconds);
+        if (std::round(frames) >= 1.0 && std::abs(frames - std::round(frames)) < 1e-6 * static_cast<double>(seconds)) {
+            return {std::llround(frames), seconds};
+        }
+    }
     return {std::max<std::int64_t>(1, std::llround(perSecond * 1000.0)), 1000};
 }
 

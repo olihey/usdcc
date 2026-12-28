@@ -1,6 +1,6 @@
 #pragma once
 
-// An .mp4 with picture and sound, H.264 and AAC (docs/in-progress/VIDEO.md). Written by the
+// An .mp4 with picture and sound, H.264 and AAC (docs/done/VIDEO.md). Written by the
 // system: AVFoundation on macOS, Media Foundation on Windows. Elsewhere, and on a Windows without
 // media features, by the user's own ffmpeg when there is one.
 
