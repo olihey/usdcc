@@ -230,8 +230,8 @@ Built. Layers are not drawn over an AOV other than color, which shows the base's
   Under the layers is the base, with **Show** (§5) and its **Renderer Settings...**.
 - **Edit Layers...** is a small dialog that stays open beside the viewport: the list, which is put in order by
   dragging or with buttons, and the picked layer's name, renderer, shading mode, pass, blend, opacity, render scale and
-  whether it is waited for. The base has the last row, with a tick to show or hide it. Its **Renderer Settings...**, as the one in the submenu, is the viewport's dialog for the
-  layer's own values. Edits apply at once.
+  whether it is waited for. Its **Renderer Settings...**, as the one in the submenu, is the viewport's dialog for the
+  layer's own values. The base has the last row, with a tick to show or hide it. Edits apply at once.
 - **The HUD** names the layers that are on beside the renderer (`+ Lines, Embree`), so a strange picture isn't
   a mystery. A click on them opens the Layers menu. Each that hasn't converged has a line of its own at the
   bottom right (`Embree: converging 12%`).

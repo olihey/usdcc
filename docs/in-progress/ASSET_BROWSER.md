@@ -13,8 +13,8 @@ server's own abilities are extras (§3.1, §8.8); a library is a folder at any a
 item folders follow rules that can be set (§8.7). The same day: thumbnails are made on request and
 kept on the user's machine unless a setting or the library says otherwise (§4.6). Revised
 2026-12-28: the open questions gone through and decided, but for those that need measuring (§14).
-Phases 1 and 2 of §13 were built the same day: thumbnails of images, and the Open dialog's icons
-(§16). The rest is a plan. "Checked" below means read in this repository; "checked online" means
+Phases 1 to 3 of §13 were built the same day: thumbnails of images, the Open dialog's icons, and
+thumbnails of models and materials (§16). The rest is a plan. "Checked" below means read in this repository; "checked online" means
 read on the live site or API on 2026-12-06; everything else is an assumption until it's tried.
 
 ## 1. Decisions
@@ -178,8 +178,8 @@ In this order, the first that exists:
 |---|---|---|
 | **Texture** | The image scaled down. EXR and HDR are tone-mapped with the view transform | Read by `HioImage` where Qt can't (§2). A format neither reads gets an icon |
 | **HDRI** | As a texture; a lat-long map is recognised by a 2:1 size and an HDR format | |
-| **Model** (a USD file) | Opened without payloads on a worker, framed by its bounds, lit by one shipped HDRI, rendered with Storm off screen | A file over a size limit, or one that takes too long, gets an icon and **Render Thumbnail** |
-| **Model** (glTF, FBX, OBJ) | Converted by the mesh import ([MESH_IMPORT.md](../done/MESH_IMPORT.md)), then as a USD file | In a library the converted file is kept in `.asset_info` (§8.2), for the preview pane and for copies into a stage |
+| **Model** (a USD file) | Opened with its payloads, framed as below, lit by one shipped HDRI, rendered with Storm on a thread of its own | A file over a size limit gets an icon and **Render Thumbnail** |
+| **Model** (glTF, FBX, OBJ and what else an import reads) | Read by its plugin into memory, with the import's corrections of units and emission ([MESH_IMPORT.md](../done/MESH_IMPORT.md) §5, §6), then as a USD file | Nothing is written for it. In a library a converted file is kept in `.asset_info` (§8.2, phase 5), for the preview pane and for copies into a stage |
 | **Material** | On the shader ball under one fixed HDRI, with Storm | The same shape and light for every material, so a library looks uniform |
 | **Sound** | An icon at first, its waveform later | The timeline's rulers draw one already ([AUDIO.md](AUDIO.md)) |
 | **Anything else** | An icon by file type | |
@@ -195,8 +195,42 @@ In this order, the first that exists:
   are a few hundred MB (§14.2).
 - **A material Storm can't evaluate** (only `outputs:vray:surface`, MDL, RenderMan) gets an icon
   with its context badges, and **Render Thumbnail with <renderer>** for the current renderer.
-- **One render at a time:** Storm's offscreen context is one for the process, and final renders
-  use it too. A final render comes first.
+- **Payloads are loaded.** A published asset often has its geometry behind one: without it there is
+  nothing to draw, and no bounds to frame.
+- **The size limit** counts the file with the layers it brings in: 200 MB to start with, to be set
+  with real files (§14.2). A call to Storm can't be stopped halfway, so the limit is on what goes
+  in, not on the time it takes.
+- **The view:** the camera the file's `RenderSettings` name, else its only camera. With neither, one
+  fixed three-quarter view of its bounds: there a small subject on a large ground is a speck, as the
+  shipped shader ball is between its floor and panels, which is why its camera goes first.
+- **The light** is the HDRI alone. The file's own lights are off, so that a file is never black for
+  want of a light Storm draws, and a folder looks like one.
+- **On a thread of its own,** with an OpenGL context of its own, one render at a time. A shader
+  Storm hasn't seen before is compiled in the first call for 2 to 4 s, and on the UI thread, where
+  final renders are, the app would stand still for that long. None is started while a final render
+  runs on this machine.
+- **With layers of its own.** OpenUSD has one layer per file for the whole app, so a stage opened on
+  the thread would change under it when the user edits the same file. Every layer is read again into
+  a copy without a name ([private_stage.h](../../src/cpp/usd/include/usdcc/usd/private_stage.h)),
+  which also means that a thumbnail shows the file as it is saved.
+
+**Measured** 2026-12-28 on macOS (Apple M5 Pro, Metal), with other builds running, in a program of
+its own: 512 x 512, one HDRI, an engine for each file, from opening the file to the pixels.
+
+| What | Time |
+|---|---|
+| A cube | 0.05 s |
+| One mesh of 1, 5 and 20 million quads (11, 57 and 229 MB) | 0.1, 0.3 and 1 s |
+| 2,000 and 20,000 small meshes | 0.15 and 1.1 s |
+| The shipped shader ball: the first time, then again | 4.5 s, then 0.5 to 0.9 s |
+| A material on a ball that stays loaded, its shader known | 0.05 s, at most 0.2 s |
+| The first UsdPreviewSurface, MaterialX surface and MaterialX noise | 2.2, 3.5 and 3.7 s |
+
+- **In turn with a final render** (1920 x 1080) in one context, nothing had to be rebuilt: its frames
+  took about as long as before and its pixels were the same.
+- **On a thread beside a view that kept drawing,** three runs of 40 thumbnails: the view's longest
+  frame was 0.17 s. The pictures were those of the main thread, but for 7 pixels of the shader ball
+  by 3 of 255, which differ now and then on the main thread too.
 
 ### 4.3 Where generated files go
 
@@ -249,8 +283,8 @@ Two settings:
 | `Thumbnails/create` | `never`, `request`, `local`, `always` | `request` |
 | `Thumbnails/storeInLibraries` | `on`, `off`, `never` | `off` |
 
-`local` comes with phase 3 and `Thumbnails/storeInLibraries` with phase 5: before there are models
-to render and libraries to store in, neither would change anything.
+`Thumbnails/storeInLibraries` comes with phase 5: before there are libraries to store in, it would
+change nothing.
 
 - **`never`:** usdcc makes none, with any generator of §4.2, and Render Thumbnail is disabled.
   What's there already is still shown: the first four of §4.1.
@@ -386,7 +420,7 @@ A side panel, not bound to a stage; it acts on the current one.
 | **Sound** | An audio format usdcc plays | Add a `SpatialAudio` that plays it, as a drop onto a viewport does | |
 
 - **`.asset_info` says the kind** where it's known (§8.2). Otherwise it's the extension, and for a
-  USD file its default prim, read once and kept with the thumbnail (§14.3).
+  USD file its default prim, read once and kept with the thumbnail (§14.1).
 - **A selection of several kinds** offers only what they share.
 - **Every action is one undo step.**
 - **Dragging** onto the viewport or the Outliner does what [FILE_DROP.md](../done/FILE_DROP.md) says for
@@ -840,7 +874,8 @@ Checked online on 2026-12-06 unless it says otherwise.
 | An online source | An interface there; Poly Haven and ambientCG as its first two, on `usdcc::assets::httpRequest()` | No |
 | Finding a thumbnail that comes with a file (`thumbnail_sources.h`) | `usdcc_usd` | No |
 | The thumbnail service: cache, queue, the image generator (`thumbnail_service.h`, `thumbnail_cache.h`, `thumbnail_picture.h`) | `usdcc_usd`'s UI | Yes: `QImage` reads and scales |
-| The generators that render | Beside `HydraFinalRenderer` | Images as bytes, `QImage` in the service |
+| A file as a stage with layers of its own (`private_stage.h`), and what its thumbnail shows (`thumbnail_scene.h`) | `usdcc_usd` | No |
+| The render thread (`render/thumbnail_renderer.h`) | `usdcc_render`, beside `HydraFinalRenderer` | Yes: its OpenGL context, `QImage` |
 | `AssetBrowserView`, `AssetEntryModel`, `LibraryItemModel` | `usdcc_usd`'s UI, beside `asset_picker.h` | Yes |
 | The panel | A `SidePanel`, registered in `panel_types.cpp` | Yes |
 | Item rules (§8.7) and the local index (§8.4) | `usdcc_usd`, with the library | No |
@@ -855,7 +890,7 @@ Checked online on 2026-12-06 unless it says otherwise.
 |---|---|---|
 | **1. Thumbnails of images** (built, §16) | The service, its local cache and queue (§4.3, §4.4); `Thumbnails/create` (§4.6); reading `.asset_info`'s, other tools' and `AssetPreviewsAPI` thumbnails through the resolver; the texture generator with EXR and HDR | A cache hit and a miss; a changed file renders again; a failure isn't retried; the order of the queue; nothing written beside a folder that isn't a library; a thumbnail read from a test server's `.asset_info` and from `.thumbs` |
 | **2. The view in the Open dialog** (built, §16) | `AssetEntryModel` in place of the `QTreeWidget`; `AssetBrowserView` with details and icons (§5, §6) | The dialog's tests on the model; switching modes keeps the selection and the order; nothing fetched for a server's folder |
-| **3. Thumbnails of USD files** | The model and material generators with Storm (§4.2); glTF, FBX and OBJ through the mesh import; Render Thumbnail; `local` in `Thumbnails/create` (§4.6); the limits | A cube's thumbnail isn't empty; a material's differs from the plain ball's; a final render goes first |
+| **3. Thumbnails of USD files** (built, §16) | The model and material generators with Storm on a thread of its own (§4.2); glTF, FBX and OBJ with the import's corrections; Render Thumbnail; `local` in `Thumbnails/create` (§4.6); the limits | A cube's thumbnail isn't empty; an asset's behind a payload isn't either; a file's camera is used, else the fixed view; a file over the limit keeps its icon; a material's differs from the plain ball's; a final render goes first |
 | **4. The panel over folders** | §7.1 with Places only; kinds; the actions of §7.2 by button and menu; dragging out of it, and a material dropped on a prim; Assign Material and Add as Reference as commands; `Host::addAssetSource()` and Python's `register_asset_source()`, so a plugin's resolver is browsed | Each action and its undo; a mixed selection; a source registered from Python is listed |
 | **5. Libraries** | §8: a library at an address; `.asset_info` and `assets.json` through the resolver; `Thumbnails/storeInLibraries`, and thumbnails saved into the `.asset_info` of a library that stores them and can be written, on a server too; item folders, their rules (§8.7) and their thumbnails (§4.1); the local index and search (§8.4); Mine, tags and the user's own, Save to Library, Manage Libraries with the list of tags, a library's own `thumbnails` (§4.6), Copy to Mine, Clean Up and Clear Generated Files, converted files kept, the studio config's section, the Python command | The same tests on a folder on disk and on a test server: a rendered thumbnail is there afterwards; a file without an entry is listed; an item folder's files aren't; each shipped rule, a folder's own list, an empty one, and an explicit entry over a rule; a missing file's entry is kept; two writers to one `assets.json`, on disk and with a conditional save; read-only refused; a tag outside the list refused, and one found in a file kept; a studio's can't be removed; reference, copy or the question by library (§7.3), and the answer remembered; a stage never saved asked for first; nothing stored under `never`; nothing referenced in `.asset_info` |
 | **6. What a source can add** | §8.8's interfaces; revisions and labels in the strip and in Add to Stage, from `Versioning`; the others used where a protocol has them | A source with none behaves as phase 5 left it; one made up for the test is asked for its search and its listing's metadata |
@@ -865,7 +900,7 @@ Checked online on 2026-12-06 unless it says otherwise.
 
 No phase needs an asset server. Phases 1 to 5 use only §3.1.
 
-Phases 1 and 2 give the Open dialog its icons and are useful alone. [FILE_DROP.md](../done/FILE_DROP.md)
+Phases 1 to 3 give the Open dialog its icons and are useful alone. [FILE_DROP.md](../done/FILE_DROP.md)
 is built, so the panel has its drags from phase 4 on.
 
 ## 14. Questions
@@ -884,31 +919,26 @@ On 2026-12-28, but for the first, which was tried (§2).
 | How much of a library on a server is indexed for search | Up to 20,000 items, in the background (§8.4) |
 | A library that wants thumbnails stored, and a user who wants nothing written | The library decides, unless the user's setting is `never` (§4.6) |
 | Sounds | A fifth kind, with the panel in phase 4 (§7.2) |
+| Where the thumbnails of USD files are rendered | On a thread of their own, not in a process of their own nor on the UI thread (§4.2) |
+| Payloads, for a thumbnail | Loaded, up to a size limit (§4.2) |
+| How a model is framed | By the file's own camera, else one fixed view of its bounds (§4.2) |
+| Telling a model from a material in a plain folder | With the thumbnail, for what's on screen: it means opening the file's root layer, too much for a folder of thousands on a server. The tile says "USD file" until then. In a library, `.asset_info` keeps the answer |
+| The `library.json` of a very large linked library | One file, not pages as Blender's remote libraries have them, until a real library is too big for it |
+| Two people tagging in the same second, through a resolver that isn't one of usdcc's protocols | One change can be lost, as such a resolver has no conditional save (§8.3). The plugin documentation says so |
+| The shader ball's credit | The shipped Standard USD Shader Ball is CC BY 4.0, by the licence file beside it. Thumbnails of it that are shipped in a library name it (phase 8) |
 
 ### 14.2 To be measured
 
-1. **How long a Storm thumbnail takes,** and whether one offscreen context can serve thumbnails
-   and a final render in turn without rebuilding. In phase 3, before its limits are set.
-2. **Item rules in a folder of very many subfolders** (§8.7): a listing for each. Only for
+1. **Storm on a thread of its own on Windows,** where it draws with OpenGL (§4.2). It needs a
+   machine with a GPU: the hosted runners' OpenGL is too old, and the test says so there. On Linux
+   it draws, in CI with Mesa's software OpenGL.
+2. **The size limit of a model's thumbnail** (§4.2), with real files and a slower GPU.
+3. **Item rules in a folder of very many subfolders** (§8.7): a listing for each. Only for
    what's on screen, and such a folder shown as folders until then? In phase 5, on a server.
-3. **Smaller thumbnails for linked libraries** (§4.2): what the grid of a real linked library
+4. **Smaller thumbnails for linked libraries** (§4.2): what the grid of a real linked library
    downloads. In phase 8; the studio's command also writes `<file name>.128.png` if it's too much.
 
-### 14.3 As recommended, unless something speaks against it
-
-1. **Telling a model from a material in a plain folder** means opening each USD file's root
-   layer. Cheap for one, not for a folder of thousands on a server. It's done with the thumbnail,
-   only for what's on screen, and the tile says "USD file" until then. In a library, `.asset_info`
-   keeps the answer.
-2. **The `library.json` of a very large linked library:** one file, not pages as Blender's remote
-   libraries have them, until a real library is too big for it.
-3. **A resolver that isn't one of usdcc's protocols** has no conditional save (§8.3): two people
-   tagging in the same second can lose one change. Accepted, and said in the plugin
-   documentation, unless such a resolver turns up with a way to ask.
-4. **The shader ball's credit:** the shipped Standard USD Shader Ball is CC BY 4.0, by the licence
-   file beside it. Thumbnails of it that are shipped in a library name it (phase 8).
-
-### 14.4 Later
+### 14.3 Later
 
 1. **The Material Editor's shape and HDRI folders** (`Materials/previewShapePaths`,
    `Materials/previewHdriPaths`): keep them as they are, or make them libraries of their kind?
@@ -934,15 +964,15 @@ On 2026-12-28, but for the first, which was tried (§2).
 
 ## 16. As built
 
-Phases 1 and 2, built 2026-12-28. The code: [thumbnail_service.h](../../src/cpp/usd/include/usdcc/usd/thumbnail_service.h),
+Phases 1 to 3, built 2026-12-28. The code: [thumbnail_service.h](../../src/cpp/usd/include/usdcc/usd/thumbnail_service.h),
 [thumbnail_sources.h](../../src/cpp/usd/include/usdcc/usd/thumbnail_sources.h),
 [asset_browser_view.h](../../src/cpp/usd/include/usdcc/usd/asset_browser_view.h) and
 [asset_entry_model.h](../../src/cpp/usd/include/usdcc/usd/asset_entry_model.h).
 
 ### 16.1 Thumbnails
 
-- **`Thumbnails/create`** is `never`, `request` (the default) or `always`, on Settings > Assets
-  with **Clear Thumbnail Cache**.
+- **`Thumbnails/create`** is `never`, `request` (the default), `local` or `always`, on Settings >
+  Assets with **Clear Thumbnail Cache**.
 - **A picture `<name>.png` beside a file** isn't taken as its thumbnail when the file is an
   everyday picture itself (PNG, JPEG, BMP, WebP): `wood.jpg` and `wood.png` are two pictures.
 - **`AssetPreviewsAPI`** is read from the file's root layer. On a server that needs the file, so
@@ -955,7 +985,28 @@ Phases 1 and 2, built 2026-12-28. The code: [thumbnail_service.h](../../src/cpp/
 - **The record** of what a cached file was made from (path, size, modified time, generator) is a
   text of the PNG itself, so there is no second file to lose.
 
-### 16.2 The view
+### 16.2 Models and materials
+
+- **Render Thumbnail** is in a file's menu with icons shown, for the selection when the file is in
+  it, and makes them again whatever their size and wherever they are. **Render Missing Thumbnails**
+  is in the menu beside the files, for the folder. A tile has three dots in its corner until its
+  picture is there. What can't be made is said once, when the last one is done.
+- **A thumbnail that comes with a file stays its thumbnail,** also after Render Thumbnail.
+- **Limits under `local` and `always`:** 200 MB for the file with every layer it names, those of
+  variants that aren't chosen too; on a server also 64 MB for the file itself.
+- **A material** is what the file's default prim is, or the first one in a file with nothing else to
+  show. It is on the Standard USD Shader Ball under `studio_wizja_02_1k`, whatever the Material
+  Editor's preview is set to. One without a surface for Storm keeps its icon.
+- **A file with only proxies** shows those, and an animated one its first frame.
+- **Without a GPU** a file takes most of a minute, as Storm works out the HDRI's light for each
+  one. With one it isn't noticed.
+- **Quitting waits** for the call to Storm that is running: up to a few seconds while it compiles a
+  shader.
+- **Warnings about these files** are in the Log at Debug level only.
+- **Not noticed:** a change to a file that the thumbnail's file references. Render Thumbnail makes it
+  again. Value clips, and references with file format arguments, still share the app's layers.
+
+### 16.3 The view
 
 - **The button** right of the path bar's star switches to icons and back; a slider beside it, there
   with icons only, sets their size, as Ctrl and the wheel do. The dialog keeps mode and size for
@@ -964,12 +1015,20 @@ Phases 1 and 2, built 2026-12-28. The code: [thumbnail_service.h](../../src/cpp/
 - **A tile's tooltip** says what the other columns of the details do.
 - **The busy bar, Show More, Log In and an error** have a line of their own among the icons.
 
-### 16.3 Checked
+### 16.4 Checked
 
 By the tests ([thumbnails_test.cpp](../../tests/thumbnails_test.cpp),
 [thumbnails_server_test.cpp](../../tests/thumbnails_server_test.cpp),
-[asset_browser_view_test.cpp](../../tests/asset_browser_view_test.cpp)), the second on the
+[asset_browser_view_test.cpp](../../tests/asset_browser_view_test.cpp),
+[private_stage_test.cpp](../../tests/private_stage_test.cpp),
+[thumbnail_render_test.cpp](../../tests/thumbnail_render_test.cpp)), the second on the
 tests' own WebDAV server. In the app on macOS, looked at in both built-in themes: a folder of 70
-files, with PNG, HDR, a broken PNG and a USD file with a thumbnail in `.asset_info`.
+files, with PNG, HDR, a broken PNG and a USD file with a thumbnail in `.asset_info`; and one of 24
+with models, six materials, glTF, OBJ, STL, FBX, Alembic and a broken file, under `local` and with
+Render Thumbnail. The longest the UI thread stood still in the second was 0.07 s, and quitting while
+it rendered went well.
 
-**Not checked:** in the app, a folder on a real server; Windows and Linux.
+On Linux the tests draw with Mesa.
+
+**Not checked:** in the app, a folder on a real server, Windows and Linux; a material's thumbnail
+with a renderer other than Storm (§4.2) isn't built.
