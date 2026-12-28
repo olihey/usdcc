@@ -33,7 +33,9 @@
 #include <QSet>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <cstdio>
+#include <iterator>
 #include <optional>
 #include <string>
 
@@ -412,10 +414,45 @@ USDCC_TEST(thumbnail_service_render_order) {
     // Scrolled on to the last two; the one before them is asked for.
     service.make({files[5]}, true);
     service.want(&service, {files[7], files[6]}, 64);
+    // Of the others, those being looked for, drawn or kept at this moment still count as waiting.
+    std::vector<ThumbnailRequest> dropped;
+    std::copy_if(files.begin(), files.begin() + 5, std::back_inserter(dropped), [&](const ThumbnailRequest& file) { return service.state(file) == State::Unknown; });
     CHECK(waitUntil([&] { return service.state(files[6]) == State::Ready && service.state(files[7]) == State::Ready; }), "what is on screen comes");
     CHECK(order.indexOf(files[5].path) < order.indexOf(files[7].path) && order.indexOf(files[7].path) < order.indexOf(files[6].path),
           "the one asked for, then in the view's order: %s", qPrintable(order.join(' ')));
-    CHECK(service.state(files[4]) == State::Unknown && order.size() <= 5, "what is scrolled away isn't rendered: %d", int(order.size()));
+    for (const ThumbnailRequest& file : dropped) CHECK(service.state(file) == State::Unknown, "%s, scrolled away, isn't rendered", qPrintable(file.path));
+}
+
+// Scrolled on before the files are looked for: no event is handled in between.
+USDCC_TEST(thumbnail_service_scrolled_away_while_looking) {
+    TestSettings settings;
+    defineThumbnailSettings();
+    create("local");
+    QTemporaryDir dir;
+    QTemporaryDir cacheDir;
+    std::vector<ThumbnailRequest> files;
+    for (int i = 0; i < 5; ++i) {
+        const QString file = dir.filePath(QStringLiteral("%1.usda").arg(i));
+        writeText(file, cubeFile());
+        files.push_back(requestFor(file));
+    }
+    {
+        ThumbnailRenderer renderer;
+        if (!stormDraws(renderer, files[0].path)) return;
+    }
+    ThumbnailService service(cacheDir.path());
+    service.setHdri(smallHdri());
+    // As many as are looked for at once.
+    const std::vector<ThumbnailRequest> away(files.begin(), files.begin() + 4);
+    service.want(&service, away, 64);
+    service.want(&service, {files[4]}, 64);
+    const auto noneWaits = [&] {
+        return std::none_of(files.begin(), files.end(), [&](const ThumbnailRequest& file) { return service.state(file) == State::Waiting; });
+    };
+    CHECK(waitUntil(noneWaits), "all come to an end");
+    CHECK(service.state(files[4]) == State::Ready, "what is on screen comes");
+    for (const ThumbnailRequest& file : away) CHECK(service.state(file) == State::Unknown, "%s isn't rendered", qPrintable(file.path));
+    CHECK(ask(service, files[0]) == State::Ready, "until a view wants it again");
 }
 
 namespace {

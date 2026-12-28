@@ -137,6 +137,8 @@ private:
     // One version of a file, and for linear values of the view that shows them.
     QString versionOf(const ThumbnailRequest& file) const;
     const QString& shownView() const;
+    // Whether a view wants the file of `version`, looked for already or not.
+    bool isWanted(const QString& version) const;
     void startNext();
     void start(const ThumbnailRequest& file, int side, const PXR_NS::ArResolverContext& context, bool asked = false, bool again = false);
     // `version` as it was at the start: the view may have changed since.
