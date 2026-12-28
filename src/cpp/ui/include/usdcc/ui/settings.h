@@ -21,6 +21,9 @@ QSettings appSettings();
 // On Linux: ~/.config/usdcc and ~/.local/share/usdcc.
 QString userConfigFolder();
 QString userDataFolder();
+// The data folder of the program that runs under `applicationName`: usdcc_node, which has
+// a profile of its own, asks for the app's.
+QString userDataFolder(const QString& applicationName);
 // Where usdcc keeps what it can make again (the MDL cache): Qt's CacheLocation, except on
 // Windows, where that is inside the app's own folder too: <userDataFolder()>/cache there.
 QString userCacheFolder();
