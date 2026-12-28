@@ -8,6 +8,7 @@
 #include "usdcc/ui/settings.h"
 #include "usdcc/usd/render/render_pass.h"
 #include "usdcc/usd/playblast.h"
+#include "usdcc/usd/stage_sound.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/ui/app_settings.h"
 #include "usdcc/usd/color_management.h"
@@ -3007,6 +3008,21 @@ void ViewportViewPanel::playblastInteractively() {
     form->addRow(tr("Last frame:"), end);
     form->addRow(tr("Step:"), step);
     form->addRow(tr("Files:"), fileRow);
+    auto* sound = new QCheckBox(&dialog);
+    bool wantsSound = true;
+    const auto showSound = [&wantsSound, sound, step, file, has = hasSound(*stage)]() {
+        const bool fits = soundFitsStep(step->value());
+        sound->setEnabled(has && fits);
+        sound->setChecked(has && fits && wantsSound);
+        const QString name = QFileInfo(playblastSoundFile(file->text().trimmed())).fileName();
+        sound->setText(has ? tr("Write the stage's sound to %1").arg(name) : tr("The stage has no sound"));
+        sound->setToolTip(has && !fits ? tr("Only with a step of 1: the frames wouldn't fit the sound") : tr("Beside the images, and exactly as long"));
+    };
+    connect(sound, &QCheckBox::clicked, &dialog, [&wantsSound](bool checked) { wantsSound = checked; });
+    connect(step, &QDoubleSpinBox::valueChanged, &dialog, showSound);
+    connect(file, &QLineEdit::textChanged, &dialog, showSound);
+    showSound();
+    form->addRow(tr("Sound:"), sound);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     buttons->button(QDialogButtonBox::Ok)->setText(tr("Playblast"));
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -3020,14 +3036,19 @@ void ViewportViewPanel::playblastInteractively() {
     options.frames = {start->value(), end->value()};
     options.step = step->value();
     options.pattern = file->text().trimmed();
-    const int total = int(playblastFrames(options).size());
+    options.sound = sound->isChecked();
+    // The dialog closes at its last step, which is the sound's when there is one.
+    const int more = options.sound ? 1 : 0;
+    const int total = int(playblastFrames(options).size()) + more;
     QProgressDialog progress(tr("Playblasting..."), tr("Cancel"), 0, total, this);
     progress.setWindowTitle(tr("Playblast"));
     progress.setWindowModality(Qt::WindowModal);
     progress.setMinimumDuration(0);
     QString error;
-    const QStringList files = playblast(*m_viewport, *stage, options, [&progress](int done, int all) {
-                                            progress.setMaximum(all);
+    int frames = 0;
+    const QStringList files = playblast(*m_viewport, *stage, options, [&progress, more, &frames](int done, int all) {
+                                            frames = done;
+                                            progress.setMaximum(all + more);
                                             progress.setValue(done);
                                             return !progress.wasCanceled(); }, &error);
     progress.close();
@@ -3037,7 +3058,7 @@ void ViewportViewPanel::playblastInteractively() {
     }
     if (!files.isEmpty()) {
         USDCC_LOG_TOAST(usdcc::core::LogLevel::Info, "usdcc.playblast", "Playblast: {} frames written to {}",
-                        files.size(), QDir::toNativeSeparators(QFileInfo(files.front()).absolutePath()).toStdString());
+                        frames, QDir::toNativeSeparators(QFileInfo(files.front()).absolutePath()).toStdString());
     }
 }
 

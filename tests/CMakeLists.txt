@@ -830,7 +830,7 @@ endif()
 # and no Qt, as the library has none, so that a sanitizer sees all of its code.
 add_executable(usdcc_audio_tests test_harness.h test_harness.cpp audio_test_main.cpp audio_mix_test.cpp
                                  audio_peaks_test.cpp
-                                 audio_decode_test.cpp audio_device_test.cpp)
+                                 audio_decode_test.cpp audio_device_test.cpp audio_wav_test.cpp)
 target_link_libraries(usdcc_audio_tests PRIVATE usdcc_audio)
 target_compile_definitions(usdcc_audio_tests PRIVATE USDCC_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/test_data")
 set_target_properties(usdcc_audio_tests PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)

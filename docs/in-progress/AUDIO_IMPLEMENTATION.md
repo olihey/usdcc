@@ -1,14 +1,14 @@
 # Audio: implementation plan
 
 How [AUDIO.md](AUDIO.md) gets built: what reading the code added to it, then phases 1 and 2 as pull
-requests with their files, rules and tests, then phases 3 to 5 in outline. The design isn't repeated
+requests with their files, rules and tests, phase 3, and phases 4 and 5 in outline. The design isn't repeated
 here; "the design's §n" is a section of that page.
 
 **Status:** written 2026-12-27. PRs 1 to 10 are built (§3.1 to §3.5, §4.1 to §4.5), the numbers of PRs 3 and 4
-measured in the app (§2.1, §3.4). Phase 1 still needs its check by eye and ear on three systems (§3.5).
-"Checked" means read that day in this repository at `7beb3d76` or in OpenUSD 26.11. "Measured" means a small
-program ran it that day on one Apple silicon Mac. "Computed" means arithmetic, not a run. Everything else is
-an assumption until it's tried.
+measured in the app (§2.1, §3.4). Phase 3 is built (§5.1). Phase 1 still needs its check by eye and ear on
+three systems (§3.5). "Checked" means read that day in this repository at `7beb3d76` or in OpenUSD 26.11.
+"Measured" means a small program ran it that day on one Apple silicon Mac. "Computed" means arithmetic, not a
+run. Everything else is an assumption until it's tried.
 
 ## 1. The order
 
@@ -509,13 +509,41 @@ Built. **Changed:** `device.h` and `.cpp`, `audio_playback.h` and `.cpp`, `setup
   delay of 250 ms, which held the frames back by six at 24 a second.
 - **Not tried:** Windows, Linux, Bluetooth, and an output that is unplugged while it plays.
 
-## 5. Phases 3 to 5, in outline
+## 5. Phases 3 to 5
+
+### 5.1 Phase 3: a playblast's sound
+
+Built, as one pull request. The design's §7.1. **New:** `wav.h` and `wav.cpp` in `usdcc_audio`; `stage_sound.h` and
+`.cpp`, `sound_file.h` and `.cpp` in `usdcc_usd_ui`; `tests/audio_wav_test.cpp`. **Changed:** `playblast.h` and
+`.cpp`, the dialog in `viewport_view_panel.cpp`, `Viewport.playblast()`, `tests/playblast_test.cpp`.
+
+- **`writeWav()`** gives the file piece by piece, a second at a time: 48 kHz, stereo, 16 bits. A sample that isn't
+  changed by a gain comes out as it was in its own file.
+- **`writeStageSound()`** reads what the timeline plays, the same tracks from the same playback range. Only the gains
+  are read over the playblast's frames, which can lie outside that. Reading the files, mixing and writing are a
+  worker's; the event loop runs meanwhile, without the user's input. A server gets 30 s to say where a file is.
+- **As long as the frames written,** to the nearest sample. A cancelled playblast has the sound of the frames it
+  wrote; one that failed has none.
+- **The name** is the pattern without its number, and `playblast.wav` when nothing else is left. The dialog shows it,
+  as a file is replaced without asking, as the images are.
+- **Never over the stage's own sound.** `shot.####.png` beside the `shot.wav` that the stage plays would have replaced
+  it. Such a playblast doesn't begin.
+- **A sound that can't be found or read** is named in a toast and missing in the file.
+
+**Tests:** the file's header, and its samples read again by `decode()`; a stage's sound compared with its file to the
+sample, from before it, from its middle, and at 29.97 a second; a gain outside the playback range; the names; the
+refusal; files that aren't there.
+
+**Tried in the app** on one Mac with `flash_and_click.usda`: 50 frames and their sound, with the click in the same two
+frames as the flash, 1 and 48; the dialog; cancelled after 20 frames, a sound of 20 frames. Not tried: Windows,
+Linux, a sound on a server, and the images and the sound put together by another program.
+
+### 5.2 Phases 4 and 5, in outline
 
 Each is planned in detail when it's next.
 
 | Phase | What there is to build on | What to find out first |
 |---|---|---|
-| **3. Playblast** (one PR) | `mix()` with a timeline that doesn't loop; `playblast()` and its dialog in `viewport_view_panel.cpp`; `Viewport.playblast()` | Nothing. A cancelled playblast writes the sound of the frames it wrote |
 | **4. In space** (one or two PRs) | `mono` becomes a left and a right gain per block | Whether left and right are enough, or headphones need more. Which viewport is the listener when none is active |
 | **5. Video** (a plan of its own) | Phase 3's samples | Whether `AVAssetWriter` and Media Foundation's sink writer do what the design's §7.2 says: a spike, before the plan |
 
