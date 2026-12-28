@@ -38,14 +38,24 @@ public:
     void clear();
 
 private:
-    void report(const Position& position);
+    // What play() was given, on its way to the callback and back.
+    struct Handed {
+        std::unique_ptr<const Playing> playing;
+        Handed* before = nullptr;  // given back before this one, in `m_done`
+    };
 
-    // Handed over from one thread to the other: `m_next` to the callback, `m_done` back from it.
-    std::atomic<const Playing*> m_next{nullptr};
-    std::atomic<const Playing*> m_done{nullptr};
+    void report(const Position& position);
+    void giveBack(Handed* handed);
+    void freeDone();
+
+    // Handed over from one thread to the other: `m_next` to the callback, `m_done` back from it,
+    // the last of a list. The callback adds to that and never waits for it to be emptied, so it
+    // always takes what is next.
+    std::atomic<Handed*> m_next{nullptr};
+    std::atomic<Handed*> m_done{nullptr};
 
     // The callback's own.
-    const Playing* m_playing = nullptr;
+    Handed* m_playing = nullptr;
     std::int64_t m_sample = 0;
     std::array<float, kFadeFrames * 2> m_fading{};
 
