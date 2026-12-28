@@ -66,6 +66,10 @@ public:
     // The app's.
     static ThumbnailService& instance();
 
+    // An HDRI for models and materials in place of the shipped one, which takes Storm most of a
+    // minute per file without a GPU. For tests: the cache doesn't tell the two apart.
+    void setHdri(const QString& file) { m_hdri = file; }
+
     enum class State {
         Unknown,  // not looked for
         Waiting,  // wanted or on its way
@@ -144,6 +148,7 @@ private:
     void answered(const QString& version, const QString& problem = {});
 
     QString m_cacheFolder;
+    QString m_hdri;  // empty: the shipped one
     std::vector<Wanted> m_wanted;  // the view that asked last first
     QSet<QString> m_running;  // by version and side
     QCache<QString, QImage> m_images;  // by version and side, its cost in KB

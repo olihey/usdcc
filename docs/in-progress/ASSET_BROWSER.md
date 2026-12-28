@@ -929,9 +929,9 @@ On 2026-12-28, but for the first, which was tried (§2).
 
 ### 14.2 To be measured
 
-1. **Storm on a thread of its own on Windows and Linux,** where it draws with OpenGL: only macOS
-   was tried (§4.2). `usdcc_thumbnail_render` tries it on Linux CI, with Mesa. Windows needs a
-   machine with a GPU: the hosted runners' OpenGL is too old, and the test says so there.
+1. **Storm on a thread of its own on Windows,** where it draws with OpenGL (§4.2). It needs a
+   machine with a GPU: the hosted runners' OpenGL is too old, and the test says so there. On Linux
+   it draws, in CI with Mesa's software OpenGL.
 2. **The size limit of a model's thumbnail** (§4.2), with real files and a slower GPU.
 3. **Item rules in a folder of very many subfolders** (§8.7): a listing for each. Only for
    what's on screen, and such a folder shown as folders until then? In phase 5, on a server.
@@ -998,6 +998,8 @@ Phases 1 to 3, built 2026-12-28. The code: [thumbnail_service.h](../../src/cpp/u
   show. It is on the Standard USD Shader Ball under `studio_wizja_02_1k`, whatever the Material
   Editor's preview is set to. One without a surface for Storm keeps its icon.
 - **A file with only proxies** shows those, and an animated one its first frame.
+- **Without a GPU** a file takes most of a minute, as Storm works out the HDRI's light for each
+  one. With one it isn't noticed.
 - **Quitting waits** for the call to Storm that is running: up to a few seconds while it compiles a
   shader.
 - **Warnings about these files** are in the Log at Debug level only.
@@ -1026,5 +1028,7 @@ with models, six materials, glTF, OBJ, STL, FBX, Alembic and a broken file, unde
 Render Thumbnail. The longest the UI thread stood still in the second was 0.07 s, and quitting while
 it rendered went well.
 
-**Not checked:** in the app, a folder on a real server; Windows and Linux; a material's thumbnail
+On Linux the tests draw with Mesa.
+
+**Not checked:** in the app, a folder on a real server, Windows and Linux; a material's thumbnail
 with a renderer other than Storm (§4.2) isn't built.

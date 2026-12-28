@@ -1,6 +1,7 @@
 // Thumbnails of models and materials (docs/in-progress/ASSET_BROWSER.md §4.2): what they show, and
-// Storm drawing it on a thread of its own. On Qt's offscreen platform Storm draws on macOS alone;
-// elsewhere usdcc_thumbnail_render runs these again where there is OpenGL (tests/CMakeLists.txt).
+// Storm drawing it on a thread of its own. On Qt's offscreen platform Storm draws on macOS, and on
+// Linux with an X server; usdcc_thumbnail_render runs these again on the platform the app has there
+// (tests/CMakeLists.txt).
 #include "test_harness.h"
 #include "test_settings.h"
 
@@ -82,12 +83,27 @@ const char* const kCamera = R"(def Camera "%1"
 QByteArray cameraNamed(const char* name) { return QByteArray(kCamera).replace("%1", name); }
 
 std::string shippedShape() { return (shippedPreviewFolder() + "/shapes/Sphere.usda").toStdString(); }
-std::string shippedHdri() { return (shippedPreviewFolder() + "/hdri/studio_wizja_02_1k.hdr").toStdString(); }
 
-ThumbnailScene sceneOf(const PrivateStage& file) { return makeThumbnailScene(file, shippedShape(), shippedHdri()); }
+// An HDRI of 64 x 32, brighter towards the top. For each file Storm works out the light from every
+// part of the sky, with 1024 x 512 a billion samples: most of a minute where the CPU draws.
+QString smallHdri() {
+    static const QTemporaryDir dir;
+    const QString file = dir.filePath("sky.hdr");
+    if (QFile::exists(file)) return file;
+    QByteArray sky = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 32 +X 64\n";
+    for (int y = 0; y < 32; ++y) {
+        // The last byte is the exponent: 2 at the top, then 0.5.
+        const char pixel[] = {char(128), char(128), char(128), char(y < 12 ? 130 : 128)};
+        for (int x = 0; x < 64; ++x) sky.append(pixel, 4);
+    }
+    writeText(file, sky);
+    return file;
+}
+
+ThumbnailScene sceneOf(const PrivateStage& file) { return makeThumbnailScene(file, shippedShape(), smallHdri().toStdString()); }
 
 ThumbnailResult draw(ThumbnailRenderer& renderer, const QString& file, std::uint64_t maxBytes = 0) {
-    ThumbnailJob job{.file = file.toStdString(), .context = {}, .maxBytes = maxBytes, .side = 256, .shape = shippedShape(), .hdri = shippedHdri(), .prepare = {}};
+    ThumbnailJob job{.file = file.toStdString(), .context = {}, .maxBytes = maxBytes, .side = 256, .shape = shippedShape(), .hdri = smallHdri().toStdString(), .prepare = {}};
     job.prepare = [name = job.file](const PrivateStage& each) { mesh_import::correctCopy(each.layers.front(), name); };
     std::optional<ThumbnailResult> result;
     renderer.render(std::move(job), [&result](const ThumbnailResult& each) { result = each; });
@@ -253,9 +269,10 @@ USDCC_TEST(thumbnail_render_formats) {
                 if (qAlpha(result.image.pixel(x, y)) == 255) colors.insert(result.image.pixel(x, y));
             }
         }
-        // The glTF's and the FBX's textures, and no emission so bright that all of it is white.
+        // Without its texture a flat side has one or two, as it has with an emission so bright that
+        // all of it is white.
         if (QString(name).contains(QLatin1String("textured")) || QString(name).contains(QLatin1String("materials"))) {
-            CHECK(colors.size() > 100, "%s has its texture: %d colors", name, int(colors.size()));
+            CHECK(colors.size() > 20, "%s has its texture: %d colors", name, int(colors.size()));
         }
     }
 }
@@ -323,6 +340,7 @@ USDCC_TEST(thumbnail_service_renders) {
             // The views get their icons, and the app goes on.
             create("local");
             ThumbnailService service(cacheDir.path());
+            service.setHdri(smallHdri());
             CHECK(ask(service, requestFor(cube)) == State::None, "none where Storm can't draw");
             service.make({requestFor(cube)}, true);
             CHECK(settled(service, requestFor(cube)) == State::None && !service.isMaking(requestFor(cube)), "nor when it's asked for");
@@ -331,6 +349,7 @@ USDCC_TEST(thumbnail_service_renders) {
     }
 
     ThumbnailService service(cacheDir.path());
+    service.setHdri(smallHdri());
     CHECK(ask(service, requestFor(cube)) == State::None && kept() == 0, "under request a model isn't rendered by itself");
     service.make({requestFor(cube)}, true);
     CHECK(service.isMaking(requestFor(cube)) && service.state(requestFor(cube)) == State::Waiting, "Render Thumbnail does it");
@@ -338,6 +357,7 @@ USDCC_TEST(thumbnail_service_renders) {
     CHECK(service.image(requestFor(cube), 512).width() == 512, "at its full size: %d", service.image(requestFor(cube), 512).width());
     {
         ThumbnailService other(cacheDir.path());
+        other.setHdri(smallHdri());
         CHECK(ask(other, requestFor(cube)) == State::Ready, "for the next usdcc");
     }
 
@@ -350,6 +370,7 @@ USDCC_TEST(thumbnail_service_renders) {
     blue.fill(Qt::blue);
     CHECK(blue.save(service.cache().fileFor(cube), "PNG"), "the kept one, changed by hand");
     ThumbnailService again(cacheDir.path());
+    again.setHdri(smallHdri());
     const auto isBlue = [&] { return again.image(requestFor(cube), 64).pixelColor(32, 32) == QColor(Qt::blue); };
     CHECK(ask(again, requestFor(cube)) == State::Ready && isBlue(), "the kept one is shown");
     again.make({requestFor(cube)}, false);
@@ -379,6 +400,7 @@ USDCC_TEST(thumbnail_service_render_order) {
         if (!stormDraws(renderer, files[0].path)) return;
     }
     ThumbnailService service(cacheDir.path());
+    service.setHdri(smallHdri());
     QStringList order;
     QObject::connect(&service, &ThumbnailService::changed, &service, [&](const QString& path) {
         for (const ThumbnailRequest& file : files) {
@@ -444,6 +466,7 @@ USDCC_TEST(thumbnail_service_final_render_first) {
         scheduler.submit(job);
         CHECK(waitUntil([&] { return !scheduler.running().empty(); }), "a final render runs");
         ThumbnailService service(cacheDir.path());
+        service.setHdri(smallHdri());
         service.make({requestFor(cube)}, true);
         QElapsedTimer timer;
         timer.start();

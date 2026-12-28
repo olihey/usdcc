@@ -378,7 +378,7 @@ void ThumbnailService::renderNext() {
     // The same for every material, whatever the previews are set to.
     const std::string shipped = shippedPreviewFolder().toStdString();
     job.shape = shipped + "/shapes/" + kDefaultPreviewShape + ".usda";
-    job.hdri = shipped + "/hdri/" + kDefaultPreviewHdri + ".hdr";
+    job.hdri = m_hdri.isEmpty() ? shipped + "/hdri/" + kDefaultPreviewHdri + ".hdr" : m_hdri.toStdString();
     job.prepare = [name = job.file](const PrivateStage& file) { mesh_import::correctCopy(file.layers.front(), name); };
     m_renderer->render(std::move(job), [this](const render::ThumbnailResult& result) {
         const Render done = std::move(*m_rendering);
