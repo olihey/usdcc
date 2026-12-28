@@ -145,33 +145,31 @@ The three places that show a delegate's settings follow it:
 
 | Where | With hints |
 |---|---|
-| A viewport's **Renderer > Renderer Settings...** | A collapsible section for each group, a group inside another as a section inside its section |
+| The **Viewport Renderer** panel ([VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §7) | A collapsible section for each group, a group inside another as a section inside its section |
 | The Render Settings panel's **Renderer** tab ([FINAL_RENDER.md](FINAL_RENDER.md) §2) | The same sections (`RenderSettingsForm::setSections()`) |
 | **Settings > Renderers** | A group for each, titled `Cycles / Light Paths / Max Bounces`, after the renderer's own |
 
 - **The switch.** **Group settings**, first on Settings > Renderers and on by default
-  (`USD/groupRendererSettings`), says whether the groups are used at all. The dialog and the
-  tab have it as **Show in groups**, above their rows, for a renderer that has hints; a
-  renderer without has nothing to switch. It is one setting for all three places:
+  (`USD/groupRendererSettings`), says whether the groups are used at all. The panel has it as
+  **Show in Groups** in its options menu, and the tab as **Show in groups** above its rows, for
+  a renderer that has hints; a renderer without has nothing to switch. It is one setting for
+  all three places:
   - Off, every renderer's settings are what the delegate lists, in its order, with its labels
     and no description or range: the list as it is without hints. `rendererSettings()` gives
     that list and `rendererSettingGroups()` nothing; `hasRendererSettingGroups()` still says
     that there are groups to show.
-  - A change builds an open dialog and an open tab again, and puts the settings already on
+  - A change builds an open panel and an open tab again, and puts the settings already on
     Settings > Renderers under the headings of that layout, in its order
     (`core::Settings::reorder()`, then defined again). The values, a viewport's overrides and
     the attributes on a RenderSettings prim are untouched: only where a row is shown changes.
 - **A choice** (a text with `choices`, or a schema's token with allowed values, §7) is a list
   to pick from in all three places.
-- **The dialog's size.** It opens as wide as its widest row and as high as all of them, up to
-  three quarters of the screen. Rows that need more room (another renderer's, the other
-  layout's) make an open dialog larger, never smaller: its size may be the user's by then.
 - **Folded state.** A section starts as the hints say. What the user folds or opens is
-  remembered for the renderer, for the dialog and the tab together (`RendererSettings/folded/`
+  remembered for the renderer, for the panel and the tab together (`RendererSettings/folded/`
   in the interface's settings), and only while it differs from the hints: hints that change a
   group's start change it for everyone who didn't touch it.
 - **Rows of no group** come first, above the sections. Without hints every row is one, so the
-  dialog and the tab look as they did.
+  panel and the tab look as they did.
 - **The options menu's Render Settings** of a render view panel
   ([RENDER_VIEW_PANEL.md](RENDER_VIEW_PANEL.md) §9) is the same form inside a menu, where
   sections that fold don't fit: it keeps a bold heading for each group, a group inside another
@@ -433,5 +431,5 @@ at. A setting the build leaves out only leaves its group shorter. To check:
   delegate gives no names for. `choices` is for a text; names for numbers would need more.
 - **A setting that depends on another** (`shownIf`): the denoiser's settings without Use
   Denoiser.
-- **A filter box** in the dialog and the tab.
+- **A filter box** in the panel and the tab.
 - **Hints from the user's folder**, without a plugin.

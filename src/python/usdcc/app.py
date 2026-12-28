@@ -546,7 +546,7 @@ class Viewport:
 
     Its renderer's own settings (docs/done/VIEWPORT_DISPLAY.md section 7): a viewport uses the
     app-wide defaults on Settings > Renderers, except for what it overrides, per renderer, as
-    its Renderer Settings dialog does. Calls about settings take ``renderer=None``, the
+    the Viewport Renderer panel does. Calls about settings take ``renderer=None``, the
     viewport's own renderer, or a renderer's id to work on one it isn't using (its overrides
     apply once it switches to it). A viewport has a renderer once it has drawn, or one has
     been set; until then, name one.
@@ -718,7 +718,7 @@ class Viewport:
         return dict(_app().viewport_renderer_overrides(self._id, renderer or ""))
 
     def set_renderer_setting(self, key: str, value: bool | int | float | str, renderer: str | None = None) -> None:
-        """Overrides one setting in this viewport, as its Renderer Settings dialog does. The
+        """Overrides one setting in this viewport, as the Viewport Renderer panel does. The
         value is a bool, int, float or str as the setting's type takes it (an int does for a
         float); KeyError for a setting the renderer hasn't, TypeError for a value that
         doesn't fit."""
@@ -841,7 +841,7 @@ def connect(event: str, callback: Callable[..., Any]) -> Connection:
       viewport becomes the active one (see ``active_viewport_camera()``)
     - "viewport_renderer_settings_changed": ``callback(viewport)``, a ``Viewport``, when its
       renderer settings change: it switches renderer, a value its renderer gets changes (an
-      override, from a script or its Renderer Settings dialog, or a Settings > Renderers
+      override, from a script or the Viewport Renderer panel, or a Settings > Renderers
       default it follows), or it overrides another renderer's. Only for a real change: setting
       a value it already has doesn't call it
     """

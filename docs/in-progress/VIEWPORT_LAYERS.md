@@ -224,14 +224,16 @@ Built. Layers are not drawn over an AOV other than color, which shows the base's
 ## 6. Using it
 
 - **Renderer menu > Layers:** the layers top to bottom, each a submenu with **Show**, **Shading**
-  (Storm only), **Opacity** (100, 75, 50 or 25 %), **Wait for Its Picture** (§5), **Renderer Settings...** and
-  **Remove**, then **Add Layer** with the renderers and **Edit Layers...**. A Storm layer starts
-  in Hidden Line, as its surfaces would cover the base; another one in Smooth Shaded.
-  Under the layers is the base, with **Show** (§5) and its **Renderer Settings...**.
+  (Storm only), **Opacity** (100, 75, 50 or 25 %), **Wait for Its Picture** (§5),
+  **Settings in Viewport Renderer** and **Remove**, then **Add Layer** with the renderers and
+  **Edit Layers...**. A Storm layer starts in Hidden Line, as its surfaces would cover the base; another one in Smooth Shaded.
+  Under the layers is the base, with **Show** (§5) and its **Settings in Viewport Renderer**.
 - **Edit Layers...** is a small dialog that stays open beside the viewport: the list, which is put in order by
   dragging or with buttons, and the picked layer's name, renderer, shading mode, pass, blend, opacity, render scale and
-  whether it is waited for. Its **Renderer Settings...**, as the one in the submenu, is the viewport's dialog for the
-  layer's own values. The base has the last row, with a tick to show or hide it. Edits apply at once.
+  whether it is waited for. Its **Settings in Viewport Renderer**, as the one in the submenu, shows the layer's
+  own values in that panel ([VIEWPORT_DISPLAY.md](../done/VIEWPORT_DISPLAY.md) §7), which goes back to the
+  viewport's when the layer is removed. The base has the last row, with a tick to show or hide it. Edits apply
+  at once.
 - **The HUD** names the layers that are on beside the renderer (`+ Lines, Embree`), so a strange picture isn't
   a mystery. A click on them opens the Layers menu. Each that hasn't converged has a line of its own at the
   bottom right (`Embree: converging 12%`).

@@ -87,7 +87,11 @@ ViewPanel* ViewPanelRegistry::open(const QString& id, const usdcc::usd::StageRef
     if (!panel) {
         return nullptr;
     }
+    dock(panel, dockManager);
+    return panel;
+}
 
+void ViewPanelRegistry::dock(ViewPanel* panel, ads::CDockManager* dockManager) {
     ads::CDockAreaWidget* nextTo = nullptr;
     for (ads::CDockWidget* existing : dockManager->dockWidgetsMap()) {
         if (existing->metaObject() == panel->metaObject() && !existing->isClosed() && existing->dockAreaWidget() &&
@@ -102,7 +106,6 @@ ViewPanel* ViewPanelRegistry::open(const QString& id, const usdcc::usd::StageRef
         dockManager->addDockWidget(ads::CenterDockWidgetArea, panel);
     }
     panel->setAsCurrentTab();
-    return panel;
 }
 
 void ViewPanelRegistry::savePanels(ads::CDockManager* dockManager) const {

@@ -1,6 +1,7 @@
 #include "setting_sections.h"
 
 #include "usdcc/ui/category_section.h"
+#include "usdcc/ui/panel_icon_button.h"
 #include "usdcc/ui/settings.h"
 
 #include <QSettings>
@@ -51,6 +52,13 @@ ui::CategorySection* SettingSections::section(const std::string& group) {
     }
     m_sections.emplace(group, made);
     return made;
+}
+
+QToolButton* makeSettingResetButton(QWidget* parent, const QString& name, const QString& toolTip) {
+    auto* reset = new ui::PanelIconButton(QStringLiteral(":/usdcc/theme/reset.png"), toolTip, parent);
+    reset->setObjectName(name);
+    reset->setEnabled(false);
+    return reset;
 }
 
 }  // namespace usdcc::render
