@@ -9,11 +9,11 @@ speaker button, the messages and Python (§2, §3.1, §4, §5, §8.1). Nobody ha
 by eye and ear yet, on any system, so phase 1 isn't done (§8.2). Phase 2 is built too: sound files can be
 dropped (§3.2), the rulers show a waveform and scrubbing is heard (§3.3), M4A files play on macOS and
 Windows (§4.1), and the output and its delay can be set (§3.4). So is phase 3: a playblast writes the sound
-beside its images (§7.1). Phase 4 is built: a sound is heard from its prim's place (§6). Phase 5 isn't
-built. "Checked" below means read that day in this repository at `c1cb49d0` or in OpenUSD 26.11's source.
-"Measured" means a small test program ran it that day, on one Mac (§4); Windows and Linux aren't tried.
-Everything else is an assumption until it is. How it gets built, pull request by pull request, is in
-[AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md).
+beside its images (§7.1). Phase 4 is built: a sound is heard from its prim's place (§6). So is phase 5, a
+playblast as a video with sound ([VIDEO.md](../done/VIDEO.md)). "Checked" below means read that day in this
+repository at `c1cb49d0` or in OpenUSD 26.11's source. "Measured" means a small test program ran it that
+day, on one Mac (§4); Windows and Linux aren't tried. Everything else is an assumption until it is. How it
+gets built, pull request by pull request, is in [AUDIO_IMPLEMENTATION.md](AUDIO_IMPLEMENTATION.md).
 
 ## 1. Decisions
 
@@ -301,17 +301,8 @@ there is none: the frames wouldn't fit it.
 
 ### 7.2 One video file (phase 5)
 
-An `.mp4` or `.mov` with picture and sound, from Playblast.
-
-- **macOS and Windows can do all of it themselves:** `AVAssetWriter` and Media Foundation's sink writer
-  take images and samples, and write H.264 and AAC into the file. Nothing to ship. Neither is tried.
-- **The broadcast's `VideoEncoder` isn't it.** It exists (`src/plugins/viewport_broadcast`, checked) but is
-  made for live pictures: a plugin's own, no file around the stream, a low rate, no B-frames.
-- **Linux:** the user's own `ffmpeg`, started as a program if it is installed. Images and a `.wav`
-  otherwise.
-
-Video is worth having without sound too, so this phase can become a plan of its own. A final render
-([FINAL_RENDER.md](../done/FINAL_RENDER.md)) would use the same writer.
+Built, as a page of its own: [VIDEO.md](../done/VIDEO.md). A playblast to an `.mp4` has the picture and the sound in
+one file, written by the system on macOS and Windows and by the user's own `ffmpeg` on Linux.
 
 ## 8. Building it
 

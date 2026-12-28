@@ -42,4 +42,7 @@ struct Sound {
 // file takes a while.
 std::shared_ptr<const Sound> decode(std::span<const std::byte> file, std::string_view extension, std::string& problem);
 
+// A mixed level as a file has it.
+std::int16_t toFile(float level);
+
 }  // namespace usdcc::audio

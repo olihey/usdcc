@@ -64,6 +64,10 @@ private:
 
 }  // namespace
 
+std::int16_t toFile(float level) {
+    return static_cast<std::int16_t>(std::clamp(std::lround(level * 32768.0f), -32768L, 32767L));
+}
+
 bool writeWav(std::span<const Track> tracks, const Timeline& timeline, std::int64_t samples,
               const std::function<bool(std::span<const std::byte>)>& write, std::span<const std::vector<Place>> places) {
     if (samples < 0 || samples > kMostWavSamples) return false;
@@ -92,8 +96,7 @@ bool writeWav(std::span<const Track> tracks, const Timeline& timeline, std::int6
         from = to;
         bytes.clear();
         for (const float value : mixed) {
-            const long level = std::clamp(std::lround(value * 32768.0f), -32768L, 32767L);
-            put(bytes, static_cast<std::uint32_t>(level), 2);
+            put(bytes, static_cast<std::uint32_t>(std::int32_t{toFile(value)}), 2);
         }
         if (!write(bytes)) return false;
     }

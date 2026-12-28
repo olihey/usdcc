@@ -176,6 +176,7 @@ add_executable(usdcc_ui_tests
     anim_panels_cache_test.cpp
     navigation_test.cpp
     playblast_test.cpp
+    video_writer_test.cpp
     validation_panel_test.cpp
     stage_diff_panel_test.cpp
     validation_fix_test.cpp
@@ -254,7 +255,7 @@ target_link_libraries(usdcc_ui_tests PRIVATE QtNodes::QtNodes)
 target_compile_definitions(usdcc_ui_tests PRIVATE USDCC_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/test_data")
 target_link_libraries(usdcc_ui_tests PRIVATE usdcc_usd_ui Qt6::Test)
 # audio_playback_test.cpp makes an audio output up.
-target_link_libraries(usdcc_ui_tests PRIVATE usdcc_audio)
+target_link_libraries(usdcc_ui_tests PRIVATE usdcc_audio usdcc_video)
 if(USDCC_BUILD_PHYSICS_JOLT)
     target_sources(usdcc_ui_tests PRIVATE physics_timeline_test.cpp)
     target_link_libraries(usdcc_ui_tests PRIVATE usdcc_physics_jolt_backend)

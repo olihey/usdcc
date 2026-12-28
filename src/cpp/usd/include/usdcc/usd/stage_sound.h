@@ -7,8 +7,12 @@
 
 #include <pxr/base/gf/matrix4d.h>
 
+#include "usdcc/usd/time_range.h"
+
 #include <QString>
 
+#include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -37,5 +41,28 @@ USDCC_USD_UI_API bool playsFile(const Stage& stage, const QString& file);
 // the same on both sides.
 USDCC_USD_UI_API bool writeStageSound(const Stage& stage, double first, int frames, const QString& file, QString* error = nullptr,
                                       const std::vector<std::optional<PXR_NS::GfMatrix4d>>& listeners = {});
+
+// The same sound a piece at a time, for a video, whose cameras aren't known until it is drawn.
+// Making it reads the files, and waits and tells as writeStageSound() does.
+class USDCC_USD_UI_API StageSound {
+public:
+    using Listener = std::optional<PXR_NS::GfMatrix4d>;
+
+    StageSound(const Stage& stage, const TimeRange& frames);
+    ~StageSound();
+    StageSound(const StageSound&) = delete;
+    StageSound& operator=(const StageSound&) = delete;
+
+    // The `samples` from the sound's sample `first` on, left and right in turn: those between the
+    // frames `begin` and `end`, heard by `atBegin` and, at the end, by `atEnd`.
+    std::vector<std::int16_t> between(double begin, const Listener& atBegin, double end, const Listener& atEnd, std::int64_t first, std::int64_t samples) const;
+
+    // All of it to a WAV file as long as `frames` frames, as writeStageSound() has it.
+    bool write(const QString& file, int frames, const std::vector<Listener>& listeners) const;
+
+private:
+    struct Data;
+    std::unique_ptr<Data> m_data;
+};
 
 }  // namespace usdcc::usd

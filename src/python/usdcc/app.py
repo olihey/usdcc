@@ -597,7 +597,11 @@ class Viewport:
         With `sound` the stage's sound is written too, exactly as long as the frames, to
         a WAV file named as `pattern` is without the number: "shot.wav" for
         "shot.####.png". There is none for a stage without sound or a `step` other
-        than 1. Returns the files written, the sound's last; raises RuntimeError when
+        than 1.
+
+        A `pattern` with .mp4 is written as one video, in the stage's frame rate and with
+        the sound in it, at any `step`: "shot.mp4". On Linux that takes an installed
+        ffmpeg. Returns the files written, the sound's last; raises RuntimeError when
         it stops."""
         if start is None or end is None:
             from usdcc import usd

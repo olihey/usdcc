@@ -2665,7 +2665,7 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
     addCameraEntries(cameraMenu);
     QAction* playblastAction = menu->addAction(tr("Playblast..."), this, &ViewportViewPanel::playblastInteractively);
     playblastAction->setEnabled(bool(currentStage()));
-    playblastAction->setToolTip(tr("The viewport's picture at each frame of a range, as images"));
+    playblastAction->setToolTip(tr("The viewport's picture at each frame of a range, as images or a video"));
 
     menu->addSeparator();
     const HydraViewportWindow::DisplayOptions shown = displayOptions();
@@ -3002,11 +3002,11 @@ void ViewportViewPanel::playblastInteractively() {
     file->setText(settings.value(QStringLiteral("Viewport/playblastPattern"),
                                  QDir(QDir::homePath()).filePath(QStringLiteral("playblast/frame.####.png")))
                       .toString());
-    file->setToolTip(tr("#### (or <frame>, $F4) is the frame number; PNG, JPEG or TIFF by the extension"));
+    file->setToolTip(tr("#### (or <frame>, $F4) is the frame number; PNG, JPEG or TIFF by the extension. Or .mp4, for one video"));
     auto* browse = new QPushButton(tr("Browse..."), &dialog);
     connect(browse, &QPushButton::clicked, &dialog, [&dialog, file]() {
         const QString chosen = QFileDialog::getSaveFileName(&dialog, tr("Playblast"), file->text(),
-                                                            tr("Images (*.png *.jpg *.tif)"));
+                                                            tr("Images (*.png *.jpg *.tif);;Video (*.mp4)"));
         if (!chosen.isEmpty()) file->setText(chosen);
     });
     auto* fileRow = new QHBoxLayout();
@@ -3015,16 +3015,19 @@ void ViewportViewPanel::playblastInteractively() {
     form->addRow(tr("First frame:"), start);
     form->addRow(tr("Last frame:"), end);
     form->addRow(tr("Step:"), step);
-    form->addRow(tr("Files:"), fileRow);
+    form->addRow(tr("File:"), fileRow);
     auto* sound = new QCheckBox(&dialog);
     bool wantsSound = true;
     const auto showSound = [&wantsSound, sound, step, file, has = hasSound(*stage)]() {
-        const bool fits = soundFitsStep(step->value());
+        const QString pattern = file->text().trimmed();
+        const bool fits = soundFits(pattern, step->value());
         sound->setEnabled(has && fits);
         sound->setChecked(has && fits && wantsSound);
-        const QString name = QFileInfo(playblastSoundFile(file->text().trimmed())).fileName();
+        const bool isVideo = isPlayblastVideo(pattern);
+        const QString name = QFileInfo(isVideo ? playblastVideoFile(pattern) : playblastSoundFile(pattern)).fileName();
         sound->setText(has ? tr("Write the stage's sound to %1").arg(name) : tr("The stage has no sound"));
-        sound->setToolTip(has && !fits ? tr("Only with a step of 1: the frames wouldn't fit the sound") : tr("Beside the images, and exactly as long"));
+        sound->setToolTip(has && !fits ? tr("Only with a step of 1: the images wouldn't fit the sound") : isVideo ? tr("In the video")
+                                                                                                                  : tr("Beside the images, and exactly as long"));
     };
     connect(sound, &QCheckBox::clicked, &dialog, [&wantsSound](bool checked) { wantsSound = checked; });
     connect(step, &QDoubleSpinBox::valueChanged, &dialog, showSound);
@@ -3045,8 +3048,8 @@ void ViewportViewPanel::playblastInteractively() {
     options.step = step->value();
     options.pattern = file->text().trimmed();
     options.sound = sound->isChecked();
-    // The dialog closes at its last step, which is the sound's when there is one.
-    const int more = options.sound ? 1 : 0;
+    // The dialog closes at its last step, which is the end of the sound or the video.
+    const int more = options.sound || isPlayblastVideo(options.pattern) ? 1 : 0;
     const int total = int(playblastFrames(options).size()) + more;
     QProgressDialog progress(tr("Playblasting..."), tr("Cancel"), 0, total, this);
     progress.setWindowTitle(tr("Playblast"));

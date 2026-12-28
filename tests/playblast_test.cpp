@@ -92,7 +92,10 @@ USDCC_TEST(playblast_sound_file) {
     CHECK(named("shot.v2.####.png") == "shot.v2.wav" && named("shot.####.beauty.png") == "shot.beauty.wav", "the rest of the name stays");
     CHECK(named("####_shot.png") == "shot.wav" && named("out/####.png") == "out/playblast.wav", "the number first, or alone");
     CHECK(named("out/f_####/shot.png") == "out/shot.wav" && named("####/shot.png") == "shot.wav", "a folder for each frame: beside those");
-    CHECK(soundFitsStep(1.0) && !soundFitsStep(2.0) && !soundFitsStep(0.5), "every frame, or it doesn't fit");
+    CHECK(soundFits("a.png", 1.0) && !soundFits("a.png", 2.0) && !soundFits("a.png", 0.5), "every frame, or it doesn't fit");
+    CHECK(soundFits("a.mp4", 2.0) && soundFits("a.mp4", 0.5), "a video has it at any step");
+    CHECK(isPlayblastVideo("a.####.MP4") && !isPlayblastVideo("mp4.####.png"), "a video by its extension");
+    CHECK(playblastVideoFile("/x/shot.####.mp4") == "/x/shot.mp4" && playblastVideoFile("shot.mp4") == "shot.mp4", "one file for all frames");
 }
 
 // What is written is what the timeline plays, to the sample.
@@ -226,4 +229,36 @@ USDCC_TEST(playblast_sound_in_space) {
     CHECK(left > 1000 && left == right, "without a camera: the same on both sides (%d, %d)", left, right);
     const auto [farLeft, farRight] = loudest(std::vector<std::optional<GfMatrix4d>>(24, GfMatrix4d(1.0)));
     CHECK(farLeft <= 1 && std::abs(farRight * 2 - right) <= 2, "two metres to the right: there alone, half as loud (%d, %d)", farLeft, farRight);
+}
+
+// What a video gets, frame by frame, is what the .wav has.
+USDCC_TEST(playblast_sound_in_pieces) {
+    const TestSettings settings;
+    const QTemporaryDir folder;
+    const QString file = folder.filePath(QStringLiteral("shot.wav"));
+    StageManager stages;
+    const StageRefPtr stage = stages.createStage();
+    UsdGeomSetStageMetersPerUnit(stage->usdStage(), 1.0);
+    const UsdMediaSpatialAudio sound = addSound(stage, "/Sound", USDCC_TEST_DATA_DIR "/audio/burst_48000.flac", 3.0);
+    sound.GetAuralModeAttr().Set(UsdMediaTokens->spatial);
+    const UsdGeomXformOp move = UsdGeomXformable(sound).AddTranslateOp();
+    move.Set(GfVec3d(-2.0, 0.0, -1.0), UsdTimeCode(1.0));
+    move.Set(GfVec3d(2.0, 0.0, -1.0), UsdTimeCode(24.0));
+    const std::vector<StageSound::Listener> listeners(24, GfMatrix4d(1.0));
+    CHECK(writeStageSound(*stage, 1.0, 24, file, nullptr, listeners), "written whole");
+    const std::shared_ptr<const audio::Sound> whole = readBack(file);
+    if (!whole) return;
+
+    const StageSound pieces(*stage, {1.0, 24.0});
+    std::vector<std::int16_t> joined;
+    for (int i = 0; i < 24; ++i) {
+        // The last one's place stays, as in the file.
+        const double end = i < 23 ? 2.0 + i : 24.0;
+        const std::vector<std::int16_t> piece = pieces.between(1.0 + i, listeners[0], end, listeners[0], std::int64_t{i} * 2000, 2000);
+        joined.insert(joined.end(), piece.begin(), piece.end());
+    }
+    int most = 0;
+    for (std::size_t i = 0; i < std::min(joined.size(), whole->samples.size()); ++i) most = std::max(most, std::abs(joined[i] - whole->samples[i]));
+    CHECK(joined.size() == whole->samples.size() && most <= 1, "the same but for rounding (%d)", most);
+    CHECK(std::any_of(joined.begin(), joined.end(), [](std::int16_t level) { return level > 1000; }), "and not silence");
 }
