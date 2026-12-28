@@ -488,9 +488,7 @@ DopeSheetViewPanel::DopeSheetViewPanel(StageManager* stageManager, StageRefPtr s
         m_view->update();
     });
     m_waveformConnection = showWaveformOn(m_ruler, [this]() { return currentStage(); });
-    connect(m_ruler, &TimeRuler::timeScrubbed, this, [this](double time) {
-        if (const StageRefPtr current = currentStage()) current->setTime(time);
-    });
+    connect(m_ruler, &TimeRuler::timeScrubbed, this, [this](double time) { scrubTo(currentStage(), time); });
     connect(m_view, &QWidget::customContextMenuRequested, this, &DopeSheetViewPanel::showMenu);
 
     m_selectionConnection = stageManager->selectionChanged.connect([this](StageRefPtr changed, std::vector<PXR_NS::SdfPath>) {

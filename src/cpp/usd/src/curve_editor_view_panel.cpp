@@ -563,9 +563,7 @@ CurveEditorViewPanel::CurveEditorViewPanel(StageManager* stageManager, StageRefP
     setContentWidget(container);
 
     m_waveformConnection = showWaveformOn(m_ruler, [this]() { return currentStage(); });
-    connect(m_ruler, &TimeRuler::timeScrubbed, this, [this](double time) {
-        if (const StageRefPtr current = currentStage()) current->setTime(time);
-    });
+    connect(m_ruler, &TimeRuler::timeScrubbed, this, [this](double time) { scrubTo(currentStage(), time); });
     connect(m_view, &QWidget::customContextMenuRequested, this, [this](const QPoint& position) {
         if (const std::optional<std::pair<int, double>> key = m_view->keyAt(position)) {
             if (!isPicked(key->first, key->second)) pickKey(key->first, key->second, false);
