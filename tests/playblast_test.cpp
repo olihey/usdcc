@@ -18,6 +18,8 @@
 #include <pxr/usd/usdMedia/spatialAudio.h>
 #include <pxr/usd/usdMedia/tokens.h>
 
+#include <QByteArray>
+#include <QDataStream>
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
@@ -28,7 +30,6 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -38,12 +39,50 @@ PXR_NAMESPACE_USING_DIRECTIVE
 namespace audio = usdcc::audio;
 
 namespace {
+// The header of a WAV file with `size` bytes of 48 kHz stereo in 16 bits.
+QByteArray wavHeader(quint32 size) {
+    QByteArray header;
+    QDataStream out(&header, QIODevice::WriteOnly);
+    out.setByteOrder(QDataStream::LittleEndian);
+    out.writeRawData("RIFF", 4);
+    out << quint32{36 + size};
+    out.writeRawData("WAVEfmt ", 8);
+    out << quint32{16} << quint16{1} << quint16{2} << quint32{audio::kSampleRate} << quint32{audio::kSampleRate * 4} << quint16{4} << quint16{16};
+    out.writeRawData("data", 4);
+    out << size;
+    return header;
+}
+
+// The samples of a file that writeStageSound() wrote, and nothing for any other. Not with
+// audio::decode(), which would link a second miniaudio into this program (tests/CMakeLists.txt).
 std::shared_ptr<const audio::Sound> readBack(const QString& path) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) return nullptr;
-    const QByteArray bytes = file.readAll();
-    std::string problem;
-    return audio::decode(std::as_bytes(std::span(bytes.constData(), static_cast<std::size_t>(bytes.size()))), "", problem);
+    const QByteArray header = file.read(44);
+    const qint64 size = file.size() - 44;
+    if (size < 0 || header != wavHeader(static_cast<quint32>(size))) return nullptr;
+    auto sound = std::make_shared<audio::Sound>();
+    sound->samples.resize(static_cast<std::size_t>(size / 2));
+    QDataStream in(&file);
+    in.setByteOrder(QDataStream::LittleEndian);
+    for (std::int16_t& sample : sound->samples) in >> sample;
+    return in.status() == QDataStream::Ok ? sound : nullptr;
+}
+
+// Writes a second of sound to `path`, nearly every sample another one, and returns it.
+std::shared_ptr<const audio::Sound> writeSteps(const QString& path) {
+    auto sound = std::make_shared<audio::Sound>();
+    for (int i = 0; i < audio::kSampleRate; ++i) {
+        sound->samples.push_back(static_cast<std::int16_t>(i * 7 % 65536 - 32768));
+        sound->samples.push_back(static_cast<std::int16_t>(32767 - i * 11 % 65536));
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) return nullptr;
+    file.write(wavHeader(static_cast<quint32>(sound->samples.size() * 2)));
+    QDataStream out(&file);
+    out.setByteOrder(QDataStream::LittleEndian);
+    for (const std::int16_t sample : sound->samples) out << sample;
+    return out.status() == QDataStream::Ok ? sound : nullptr;
 }
 
 UsdMediaSpatialAudio addSound(const StageRefPtr& stage, const char* path, const std::string& file, double start) {
@@ -103,15 +142,15 @@ USDCC_TEST(playblast_sound_of_a_stage) {
     const TestSettings settings;
     const QTemporaryDir folder;
     const QString file = folder.filePath(QStringLiteral("a/b/shot.wav"));
-    const std::string burst = USDCC_TEST_DATA_DIR "/audio/burst_48000.flac";
-    const std::shared_ptr<const audio::Sound> sound = readBack(QString::fromStdString(burst));
+    const QString steps = folder.filePath(QStringLiteral("steps.wav"));
+    const std::shared_ptr<const audio::Sound> sound = writeSteps(steps);
     CHECK(sound, "the test's sound");
     if (!sound) return;
     StageManager stages;
     const StageRefPtr stage = stages.createStage();
     stage->setPlaybackRange({1.0, 10.0});
     CHECK(!hasSound(*stage), "a stage without a sound");
-    addSound(stage, "/Sound", burst, 5.0);
+    addSound(stage, "/Sound", steps.toStdString(), 5.0);
     CHECK(hasSound(*stage), "and with one");
 
     // From frame 3, two frames of 2000 samples before the sound. Neither the user's volume nor

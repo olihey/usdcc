@@ -256,7 +256,11 @@ add_executable(usdcc_ui_tests
 target_link_libraries(usdcc_ui_tests PRIVATE QtNodes::QtNodes)
 target_compile_definitions(usdcc_ui_tests PRIVATE USDCC_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/test_data")
 target_link_libraries(usdcc_ui_tests PRIVATE usdcc_usd_ui Qt6::Test)
-# audio_playback_test.cpp makes an audio output up.
+# audio_playback_test.cpp makes an audio output up. usdcc_usd_ui has a copy of these static
+# libraries inside: a test that calls audio::decode() or audio::makeDevice() links a second
+# miniaudio, whose globals AddressSanitizer reports as an odr-violation on Linux, before any
+# test runs. Such a test goes into usdcc_audio_tests, or leaves the call out on Linux, as
+# video_writer_test.cpp does.
 target_link_libraries(usdcc_ui_tests PRIVATE usdcc_audio usdcc_video)
 if(USDCC_BUILD_PHYSICS_JOLT)
     target_sources(usdcc_ui_tests PRIVATE physics_timeline_test.cpp)
