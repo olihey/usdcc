@@ -232,7 +232,7 @@ QStringList playblast(HydraViewportWindow& window, Stage& stage, const Playblast
             stage.setTime(before);
             return fail(QObject::tr("the viewport didn't draw frame %1 (is it on screen?)").arg(frame));
         }
-        const QImage image = window.grabFrame();
+        const QImage image = window.grabRendered();
         const StageSound::Listener listener = sounds && soundsInSpace() ? listenerIn(window) : std::nullopt;
         const QString file = isVideo ? film->file() : playblastFile(options.pattern, frame);
         if (!isVideo) QDir().mkpath(QFileInfo(file).absolutePath());

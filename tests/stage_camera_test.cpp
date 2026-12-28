@@ -468,6 +468,25 @@ USDCC_TEST(viewport_gate_math) {
     const double py = (1.0 - ndc[1]) / 2.0 * 900.0;
     CHECK(std::abs(px - (tall.x + tall.width)) < 1e-3 && std::abs(py - tall.y) < 1e-3,
           "the gate's corner in the widened view: %g %g (gate %g %g)", px, py, tall.x + tall.width, tall.y);
+
+    // Only the gate rendered: on whole pixels, and its picture is that part of the whole one.
+    const PixelRect pixels = gatePixels(tall, 400, 900, 500, 1125);
+    CHECK((pixels == PixelRect{0, 422, 500, 281}), "125 %%: 421.875 to 703.125 is 422 to 703, %d %d", pixels.y, pixels.height);
+    CHECK((gatePixels(ViewRect{0, 0, 640, 480}, 640, 480, 640, 480) == PixelRect{0, 0, 640, 480}), "the whole window");
+    CHECK((gatePixels(ViewRect{0, 1.2, 100, 0.1}, 100, 3, 100, 3) == PixelRect{0, 1, 100, 1}), "never less than a pixel");
+    for (const bool orthographic : {false, true}) {
+        PXR_NS::GfFrustum whole = widened;
+        if (orthographic) whole.SetOrthographic(-2, 2, -4.5, 4.5, 0.1, 100.0);
+        const PXR_NS::GfFrustum cropped = croppedFrustum(whole, pixels, 500, 1125);
+        const PXR_NS::GfVec3d seenAt(0.31, 0.17, -10.0);
+        const PXR_NS::GfVec3d inWhole = whole.ComputeProjectionMatrix().Transform(seenAt);
+        const PXR_NS::GfVec3d inPart = cropped.ComputeProjectionMatrix().Transform(seenAt);
+        const double wholeX = (inWhole[0] + 1.0) / 2.0 * 500, wholeY = (1.0 - inWhole[1]) / 2.0 * 1125;
+        const double partX = pixels.x + (inPart[0] + 1.0) / 2.0 * pixels.width;
+        const double partY = pixels.y + (1.0 - inPart[1]) / 2.0 * pixels.height;
+        CHECK(std::abs(wholeX - partX) < 1e-6 && std::abs(wholeY - partY) < 1e-6 && same(inWhole[2], inPart[2]),
+              "a point is at the same pixel and depth: %g %g and %g %g", wholeX, wholeY, partX, partY);
+    }
 }
 
 // Render scale (docs/done/VIEWPORT_CAMERA.md §5): the size Hydra renders at.

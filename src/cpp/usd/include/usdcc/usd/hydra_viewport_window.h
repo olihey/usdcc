@@ -30,6 +30,7 @@
 #include <QPoint>
 #include <QPointer>
 #include <QImage>
+#include <QRect>
 #include <QString>
 #include <QWindow>
 
@@ -193,6 +194,10 @@ public:
     // Drive or Locked: done with a drag now (for a drag that ends some other way).
     bool isDriving() const { return m_driving; }
     ViewRect gate() const;
+    // The part of the window Hydra renders, in the window's pixels: the gate, on whole ones, or
+    // all of it (Fill Viewport, or DisplayOptions::renderOutsideGate). Around it there is only
+    // the background, and nothing to pick.
+    PixelRect renderedPixels() const;
 
     // Whether firstFrameRendered() has already fired for the current stage.
     bool hasRenderedFirstFrame() const { return m_firstFrameRendered; }
@@ -201,6 +206,9 @@ public:
     // change still waiting for its frame (setSelectedPaths(), setDisplayOptions(), a camera
     // move) is drawn first, so the picture is the viewport's as it is now.
     QImage grabFrame();
+    // The same without what is around renderedPixels(): the gate alone where only that is
+    // rendered. For a playblast.
+    QImage grabRendered();
     // How many frames the window has set out to draw while on screen: each one presented,
     // unless there's no GL (tests, offscreen) or the engine failed. A burst of changes before
     // the next frame (requestUpdate()) is one. For tests that count redraws.
@@ -434,6 +442,9 @@ public:
         // "<width>x<height>"; and how dark the mask outside it is (0-1).
         std::string resolution = "fill";
         double gateMaskOpacity = 0.7;
+        // Whether Hydra renders the scene around the gate too. Off, it renders the gate alone,
+        // which has fewer pixels.
+        bool renderOutsideGate = false;
         // Safe frames over the gate (§6): action and title safe as a percentage of it, a
         // centre cross, and an aspect guide's width over height (0: none).
         bool safeAction = false;
@@ -780,6 +791,10 @@ private:
     usdcc::tools::ToolContext buildToolContext();
     PXR_NS::GfVec2d ndcFromPixel(const QPointF& pixelPos) const;
     PXR_NS::SdfPath pickPrim(const PXR_NS::GfVec2d& ndcPos);
+    // Whether a point of the window is in renderedPixels(): nothing outside can be picked.
+    bool rendersAt(const PXR_NS::GfVec2d& ndcPos) const;
+    // The window's framebuffer's size.
+    QSize pixelSize() const;
     // What Hydra draws under `ndcPos`, and where: geometry only, not a light's or a
     // camera's lines.
     struct SurfaceHit {
@@ -858,13 +873,15 @@ private:
     bool m_baseShown = true;
     // Whether the next frame has the engine's picture.
     bool drawsBase() const;
-    // Says how the frame's layers are drawn: onto m_framebuffer, `size` large, rendered at
-    // `renderSize` with the frame's lights. Then drawLayers(), after the engine has drawn, does it.
+    // Says how the frame's layers are drawn: onto `area` of m_framebuffer (from the bottom left),
+    // which `projection` sees, rendered at `renderSize` with the frame's lights. Then drawLayers(),
+    // after the engine has drawn, does it.
     // Draws and returns their lines in mirrors, which the engine takes.
     std::vector<MirrorLinesLayer> prepareLayers(const usdcc::tools::ToolContext& ctx,
                                                 const std::vector<PXR_NS::GlfSimpleLight>& lights,
                                                 const PXR_NS::GlfSimpleMaterial& material, const PXR_NS::GfVec4f& ambient,
-                                                const QSize& renderSize, const QSize& size);
+                                                const PXR_NS::GfMatrix4d& projection, const QSize& renderSize,
+                                                const QRect& area);
     void drawLayers();
     // Draws the grid, the gizmos and the HUD's image; made and freed with the engine.
     std::unique_ptr<ViewportOverlayRenderer> m_overlayRenderer;

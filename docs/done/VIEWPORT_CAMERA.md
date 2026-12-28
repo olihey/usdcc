@@ -144,8 +144,10 @@ The orbit camera is target, distance, yaw and pitch. A stage camera is a matrix 
 - The resolution only fixes the **aspect** in the viewport: the gate is fitted inside the window,
   not drawn 1:1. The number matters for the HUD, for render scale (§5), and for the Render View
   panel when it follows this viewport.
-- **Outside the gate**: the scene is drawn there too (overscan) and darkened by a mask, opacity
-  `Viewport/gateMaskOpacity` (default 0.7; 1 is solid). A thin line marks the gate.
+- **Outside the gate** nothing is rendered: the background is there, darkened by a mask, opacity
+  `Viewport/gateMaskOpacity` (default 0.7; 1 is solid). A thin line marks the gate. With **Render
+  Outside the Gate**, in the same menu, the scene is drawn there too (overscan), under the mask
+  (`Viewport/renderOutsideGate`, §10 "Only the gate rendered").
 - **How**: `UsdImagingGLEngine::SetFraming(CameraUtilFraming)` with the display window as the gate
   and the data window as the whole viewport, `SetOverrideWindowPolicy(CameraUtilFit)`; the
   projection for the overlays from `CameraUtilFraming::ApplyToProjectionMatrix()`. That's what
@@ -200,6 +202,7 @@ copied by Duplicate, in the Display… dialog.
 |---|---|---|
 | `Viewport/resolution` | `"fill"`, `"WxH"`, `"renderSettings"` | `"fill"` |
 | `Viewport/renderScale` | 100, 75, 50, 25 | 100 |
+| `Viewport/renderOutsideGate` | Bool | off |
 | `Viewport/gateMaskOpacity` | 0–1 | 0.7 |
 | `Viewport/cameraNavigation` | `"detach"`, `"drive"`, `"locked"` | `"detach"` |
 | `Viewport/safe*` | §6 | §6 |
@@ -356,6 +359,37 @@ Tests: `viewport_opens_in_the_render_settings_camera` (usdcc_python_tests: the n
 camera over the first settings'; a session in Persp and one in another camera restored as saved; a
 workspace's top view kept, on the next stage too; a viewport switched to a stage; no settings, no
 camera, a cube named as the camera). Not checked in the app.
+
+### Only the gate rendered (2026-12-28)
+
+Hydra renders the gate alone unless a viewport, or the setting, asks for the scene around it:
+
+| Piece | Where |
+|---|---|
+| The choice | `DisplayOptions::renderOutsideGate`, off by default: Settings > Viewport > Camera, `ViewportDisplayOverrides`, and **Render Outside the Gate** in the Resolution submenu, which is greyed out with Fill Viewport |
+| What is rendered | `HydraViewportWindow::renderedPixels()`: the gate on whole pixels (`gatePixels()`), or the window. `croppedFrustum()` is the part of the window's frustum seen there. `currentFrustum()` stays the window's, so the grid, the gizmos and the mouse need no other |
+| The frame | Hydra renders into a framebuffer of the gate's size (times the render scale), blitted to where the gate is; the rest has the background |
+| Layers, selection overlay | Rendered at the gate's size too, and blended or drawn at an offset (`ViewportLayers::Frame::targetOrigin`, `SelectionOverlay::Frame::origin`) |
+| Grid, light and camera gizmos, colliders, plugins' overlays | Clipped to the gate with a scissor. The active tool's gizmo isn't: a handle past the edge can still be dragged |
+| Picking | Nothing outside: a click there is one on empty space |
+| Playblast | The gate alone (`grabRendered()`). `grabFrame()`, for session previews and scripts, is still the window |
+
+Whole pixels matter: with the gate's edge on half a pixel, the gate's own picture is sampled
+half a pixel off from the one with the scene around it.
+
+What it saves, measured before it was built, rendering through `UsdImagingGLEngine` on an RTX 4090
+at the size of the window and at the gate's: usdcc-render took 23 to 42 % less time per frame and to
+finish, the most with a square gate in a wide window; Storm 3 to 38 %, the least in a scene of many
+meshes, where the geometry costs more than the pixels.
+
+Tests: `viewport_gate_math` (usdcc_tests: the gate's pixels, a point on the same pixel and at the
+same depth in the cropped frustum, perspective and orthographic), `viewport_render_outside_gate`
+(usdcc_ui_tests: the setting, the menu, a session), `viewport_resolution_gate` (usdcc_python_tests:
+what is rendered, the view unchanged). In the app, on Windows with Storm at 125 %:
+`tests/viewport_gate_check.py`, with a square and a 2048 × 858 gate. The gate's picture is the same
+with and without the scene around it, for the grid, each selection outline, Hidden Line and a layer, also one alone;
+at 50 % render scale up to 4 % of its pixels differ, as other points are sampled. A click
+selects in the gate and not around it. Not checked in the app: a path tracer.
 
 ## 11. Cameras in the viewport
 

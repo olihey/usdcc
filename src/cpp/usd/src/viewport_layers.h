@@ -23,6 +23,7 @@
 #include <pxr/usdImaging/usdImagingGL/renderParams.h>
 
 #include <QColor>
+#include <QPoint>
 #include <QSize>
 
 #include <chrono>
@@ -113,7 +114,10 @@ public:
         PXR_NS::SdfPathVector selected;
         QSize size;                      // what a layer without a render scale of its own renders at
         unsigned int target = 0;         // the framebuffer blended onto, bound again afterwards
+        // The part of it the layers cover, with its GL viewport left there: its size, and where
+        // it is, from the bottom left as GL counts.
         QSize targetSize;
+        QPoint targetOrigin;
         // Without the picture of the viewport's own renderer under them: all of them leave their
         // depth in the target, as that would, for what is drawn after the layers.
         bool alone = false;

@@ -565,6 +565,13 @@ QImage HydraViewportWindow::grabFrame() {
     return image;
 }
 
+QImage HydraViewportWindow::grabRendered() {
+    const QImage frame = grabFrame();
+    const PixelRect part = renderedPixels();
+    const QRect rect(part.x, part.y, part.width, part.height);
+    return frame.isNull() || rect == frame.rect() ? frame : frame.copy(rect);
+}
+
 QOpenGLFramebufferObject* HydraViewportWindow::bindHydraFramebuffer(int width, int height) {
     if (!m_scaledFramebuffer || m_scaledFramebuffer->size() != QSize(width, height)) {
         m_scaledFramebuffer.reset();
@@ -740,14 +747,15 @@ bool HydraViewportWindow::drawsBase() const {
 
 std::vector<MirrorLinesLayer> HydraViewportWindow::prepareLayers(
     const usdcc::tools::ToolContext& ctx, const PXR_NS::GlfSimpleLightVector& lights,
-    const PXR_NS::GlfSimpleMaterial& material, const PXR_NS::GfVec4f& ambient, const QSize& renderSize, const QSize& size) {
+    const PXR_NS::GlfSimpleMaterial& material, const PXR_NS::GfVec4f& ambient, const PXR_NS::GfMatrix4d& projection,
+    const QSize& renderSize, const QRect& area) {
     ViewportLayers::Frame& frame = m_caches->layers.emplace();
     frame.stage = m_stage;
     frame.stageSerial = stageSerial();
     frame.params = renderParams(ShadingMode::SmoothShaded);
     frame.params.frame = m_time;
     frame.view = ctx.viewMatrix;
-    frame.projection = ctx.projMatrix;
+    frame.projection = projection;
     const std::optional<PXR_NS::GfCamera> stageCamera = stageCameraNow();
     if (stageCamera) frame.lens = stageCameraLens(*stageCamera);
     frame.lights = lights;
@@ -756,7 +764,8 @@ std::vector<MirrorLinesLayer> HydraViewportWindow::prepareLayers(
     frame.selected = m_caches->engineCover;
     frame.size = renderSize;
     frame.target = m_framebuffer->handle();
-    frame.targetSize = size;
+    frame.targetSize = area.size();
+    frame.targetOrigin = area.topLeft();
     frame.alone = !drawsBase();
     frame.mirrorLinesTaken = !frame.alone && m_engine->takesMirrorLines();
     return m_layerRenderers->drawMirrorLines(m_layers, frame);
@@ -959,6 +968,13 @@ HudInput HydraViewportWindow::hudInput() const {
     const QRectF gateArea(frame.x, frame.y, frame.width, frame.height);
     if (resolution) {
         input.gate = gateArea;
+        if (!m_display.renderOutsideGate) {
+            // Where the picture ends, which is on a whole pixel.
+            const PixelRect part = renderedPixels();
+            const QSize pixels = pixelSize();
+            const double x = double(width()) / pixels.width(), y = double(height()) / pixels.height();
+            input.gate = QRectF(part.x * x, part.y * y, part.width * x, part.height * y);
+        }
         input.gateMaskOpacity = m_display.gateMaskOpacity;
     }
     if (m_display.safeAction) {
@@ -1700,6 +1716,25 @@ ViewRect HydraViewportWindow::gate() const {
     return rect;
 }
 
+QSize HydraViewportWindow::pixelSize() const {
+    const qreal pixelRatio = devicePixelRatio();
+    return {std::max(1, static_cast<int>(width() * pixelRatio)), std::max(1, static_cast<int>(height() * pixelRatio))};
+}
+
+PixelRect HydraViewportWindow::renderedPixels() const {
+    const QSize pixels = pixelSize();
+    if (m_previewMode || m_display.renderOutsideGate || !gateResolution()) return {0, 0, pixels.width(), pixels.height()};
+    return gatePixels(gate(), width(), height(), pixels.width(), pixels.height());
+}
+
+bool HydraViewportWindow::rendersAt(const PXR_NS::GfVec2d& ndcPos) const {
+    const QSize pixels = pixelSize();
+    const PixelRect part = renderedPixels();
+    const double x = (ndcPos[0] + 1.0) / 2.0 * pixels.width();
+    const double y = (1.0 - ndcPos[1]) / 2.0 * pixels.height();
+    return x >= part.x && y >= part.y && x <= part.x + part.width && y <= part.y + part.height;
+}
+
 std::uint64_t HydraViewportWindow::stageSerial() const { return m_caches->stageSerial.load(); }
 
 std::uint64_t HydraViewportWindow::namespaceSerial() const { return m_caches->namespaceSerial.load(); }
@@ -1792,6 +1827,10 @@ std::optional<HydraViewportWindow::SurfaceHit> HydraViewportWindow::pickSurface(
     if (!m_engine || !m_stage || !m_context->makeCurrent(this)) {
         return std::nullopt;
     }
+    if (!rendersAt(ndcPos)) {
+        if (picked) *picked = true;  // nothing is drawn there, as in empty space
+        return std::nullopt;
+    }
 
     const qreal pixelRatio = devicePixelRatio();
     const int w = std::max(1, static_cast<int>(width() * pixelRatio));
@@ -1833,7 +1872,7 @@ std::optional<HydraViewportWindow::SurfaceHit> HydraViewportWindow::pickSurface(
 PXR_NS::SdfPath HydraViewportWindow::pickPrim(const PXR_NS::GfVec2d& ndcPos) {
     bool picked = false;
     const std::optional<SurfaceHit> hit = pickSurface(ndcPos, &picked);
-    if (!picked) return {};
+    if (!picked || !rendersAt(ndcPos)) return {};
     const bool hitGeometry = hit.has_value();
     const qreal pixelRatio = devicePixelRatio();
 
@@ -1975,11 +2014,14 @@ void HydraViewportWindow::drawSelectionOverlay(const usdcc::tools::ToolContext& 
     // In UI pixels, scaled as the rest of the app is, then to the screen's.
     frame.width = usdcc::ui::UiScaleController::instance().pixels(m_display.selectionWidth) * devicePixelRatio();
     frame.viewMatrix = ctx.viewMatrix;
-    frame.projMatrix = ctx.projMatrix;
+    // Only of what is rendered, whose depth it goes by.
+    const PixelRect part = renderedPixels();
+    frame.projMatrix = croppedFrustum(currentFrustum(), part, width, height).ComputeProjectionMatrix();
     const OrbitClipping range = clipping();
     frame.nearClip = range.nearClip;
     frame.farClip = range.farClip;
-    frame.size = QSize(width, height);
+    frame.size = QSize(part.width, part.height);
+    frame.origin = QPoint(part.x, height - part.y - part.height);
     frame.targetFramebuffer = m_framebuffer->handle();
     // The same geometry as the frame: purposes, refinement, culling.
     frame.params = viewportGeometryParams(m_display, ShadingMode::SmoothShaded);  // the mask has colors of its own
@@ -2425,16 +2467,21 @@ void HydraViewportWindow::renderNow() {
     // which is GL_INVALID_ENUM on the default framebuffer. Hydra then reports
     // that leftover error from unrelated places. Copied to the window below.
     bindFramebuffer(w, h);
-    // Render scale (docs/done/VIEWPORT_CAMERA.md §5): Hydra renders into a smaller framebuffer,
-    // scaled up into ours below; the overlays then draw into ours at full size. With layers too,
-    // which are blended over the copy: the picture itself stays for the next frame.
+    // What Hydra renders of it: all, or the gate alone (docs/done/VIEWPORT_CAMERA.md §4), into a
+    // framebuffer of that size. In ours, GL counts the rows from the bottom.
+    const PixelRect part = renderedPixels();
+    const bool cropped = part != PixelRect{0, 0, w, h};
+    const QRect area(part.x, h - part.y - part.height, part.width, part.height);
+    // Render scale (§5): Hydra renders into a smaller framebuffer, scaled up into ours below; the
+    // overlays then draw into ours at full size. With layers too, which are blended over the
+    // copy: the picture itself stays for the next frame.
     const int scale = m_previewMode ? 100 : m_display.renderScale;
-    const auto [hw, hh] = scaledBufferSize(w, h, scale);
+    const auto [hw, hh] = scaledBufferSize(part.width, part.height, scale);
     QOpenGLFramebufferObject* hydraTarget = m_framebuffer.get();
     const bool keepsPicture = m_stage && layersShown();
     const bool withBase = drawsBase();
     if (!keepsPicture || !withBase) m_caches->picture.drop();
-    if (withBase && (scale < 100 || keepsPicture)) {
+    if (withBase && (scale < 100 || keepsPicture || cropped)) {
         hydraTarget = bindHydraFramebuffer(hw, hh);
     } else {
         m_scaledFramebuffer.reset();
@@ -2471,10 +2518,12 @@ void HydraViewportWindow::renderNow() {
     }
 
     const usdcc::tools::ToolContext toolCtx = buildToolContext();
+    const PXR_NS::GfMatrix4d projection =
+        cropped ? croppedFrustum(currentFrustum(), part, w, h).ComputeProjectionMatrix() : toolCtx.projMatrix;
 
     m_engine->setRenderBufferSize(PXR_NS::GfVec2i(hw, hh));
     m_engine->setRenderViewport(PXR_NS::GfVec4d(0, 0, hw, hh));
-    m_engine->setCameraState(toolCtx.viewMatrix, toolCtx.projMatrix);
+    m_engine->setCameraState(toolCtx.viewMatrix, projection);
     const std::optional<PXR_NS::GfCamera> stageCamera = stageCameraNow();
     m_engine->setCameraLens(stageCamera ? stageCameraLens(*stageCamera) : std::nullopt);
 
@@ -2551,7 +2600,7 @@ void HydraViewportWindow::renderNow() {
                                static_cast<float>(color.blueF()), 1.0f);
     };
     outline.color = opaque(m_display.selectionColor);
-    outline.width = usdcc::ui::UiScaleController::instance().pixels(m_display.selectionWidth) * pixelRatio * hw / w;
+    outline.width = usdcc::ui::UiScaleController::instance().pixels(m_display.selectionWidth) * pixelRatio * hw / part.width;
     // Phase 4: the lead, the last selected, only among two or more (one prim alone keeps the
     // selection color); the hover, while asked for, brighter when it is selected.
     outline.leadColor = opaque(m_display.leadColor);
@@ -2575,7 +2624,7 @@ void HydraViewportWindow::renderNow() {
         wanted.stageSerial = stageSerial();
         wanted.params = params;
         wanted.view = toolCtx.viewMatrix;
-        wanted.projection = toolCtx.projMatrix;
+        wanted.projection = projection;
         if (stageCamera) wanted.lens = stageCameraLens(*stageCamera);
         wanted.lights = lights;
         wanted.material = material;
@@ -2587,7 +2636,7 @@ void HydraViewportWindow::renderNow() {
         if (params.highlight) wanted.highlighted = m_caches->engineCover;
         wanted.background = m_display.background;
         // Before the picture they are taken out of (docs/in-progress/VIEWPORT_LAYERS.md §3.1).
-        wanted.mirrorLines = prepareLayers(toolCtx, lights, material, sceneAmbient, QSize(hw, hh), QSize(w, h));
+        wanted.mirrorLines = prepareLayers(toolCtx, lights, material, sceneAmbient, projection, QSize(hw, hh), area);
         hydraTarget->bind();
     }
     m_engine->setMirrorLines(wanted.mirrorLines);
@@ -2602,7 +2651,7 @@ void HydraViewportWindow::renderNow() {
             if (shading == ShadingMode::HiddenLine) {
                 // The surfaces first, for their depth only; their color is cleared to the
                 // background again, then come the edges.
-                renderHiddenLineSurfaces(*m_engine, m_stage->GetPseudoRoot(), params, toolCtx.viewMatrix, toolCtx.projMatrix);
+                renderHiddenLineSurfaces(*m_engine, m_stage->GetPseudoRoot(), params, toolCtx.viewMatrix, projection);
                 hydraTarget->bind();
                 if (auto* gl = m_context->functions()) {
                     gl->glViewport(0, 0, hw, hh);
@@ -2625,22 +2674,36 @@ void HydraViewportWindow::renderNow() {
             return;
         }
     if (hydraTarget != m_framebuffer.get()) {
-        // Up to full size: color smoothly, depth as it is (GL allows nearest only), so the
-        // grid and the gizmos depth-test against the scene where it is.
-        const QRect from(0, 0, hw, hh), to(0, 0, w, h);
-        QOpenGLFramebufferObject::blitFramebuffer(m_framebuffer.get(), to, hydraTarget, from, GL_COLOR_BUFFER_BIT, GL_LINEAR);
-        QOpenGLFramebufferObject::blitFramebuffer(m_framebuffer.get(), to, hydraTarget, from,
+        // Up to full size, where it goes: color smoothly, depth as it is (GL allows nearest
+        // only), so the grid and the gizmos depth-test against the scene where it is.
+        const QRect from(0, 0, hw, hh);
+        if (auto* gl = m_context->functions()) gl->glDisable(GL_SCISSOR_TEST);  // GL clips a blit by it
+        QOpenGLFramebufferObject::blitFramebuffer(m_framebuffer.get(), area, hydraTarget, from, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        QOpenGLFramebufferObject::blitFramebuffer(m_framebuffer.get(), area, hydraTarget, from,
                                                   GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT, GL_NEAREST);
         m_framebuffer->bind();
         if (auto* gl = m_context->functions()) gl->glViewport(0, 0, w, h);
     }
 
     drawLayers();
+    // What belongs to the scene is drawn where the scene is. The layers and the selection's
+    // overlay leave their own viewport. The overlay has to start without the scissor, which
+    // would cut its mask, a framebuffer of the gate's size.
+    const auto clipToScene = [&](bool on) {
+        auto* gl = m_context->functions();
+        gl->glViewport(0, 0, w, h);
+        if (!cropped) return;
+        gl->glScissor(area.x(), area.y(), area.width(), area.height());
+        on ? gl->glEnable(GL_SCISSOR_TEST) : gl->glDisable(GL_SCISSOR_TEST);
+    };
 
     if (!m_previewMode) {
+        clipToScene(true);
         drawGrid(toolCtx.viewMatrix, toolCtx.projMatrix);
         drawPrimGizmos(toolCtx.viewMatrix, toolCtx.projMatrix);
+        clipToScene(false);
         drawSelectionOverlay(toolCtx, w, h);
+        clipToScene(true);
         if (m_display.showColliders) {
             if (!m_physicsOverlay) m_physicsOverlay = std::make_unique<PhysicsOverlay>();
             drawGizmo(m_physicsOverlay->geometry(m_stage, toolCtx.time), toolCtx.viewMatrix, toolCtx.projMatrix);
@@ -2668,6 +2731,8 @@ void HydraViewportWindow::renderNow() {
                           toolCtx.viewMatrix, toolCtx.projMatrix);
             }
         }
+        clipToScene(false);
+        // Not the tool's handles: one past the gate's edge can still be grabbed.
         if (usdcc::tools::Tool* tool = activeToolInstance()) {
             drawGizmo(tool->buildGizmo(toolCtx), toolCtx.viewMatrix, toolCtx.projMatrix);
         }
