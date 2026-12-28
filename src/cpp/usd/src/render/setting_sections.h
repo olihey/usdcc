@@ -7,6 +7,7 @@
 #include <string>
 #include <utility>
 
+class QToolButton;
 class QVBoxLayout;
 class QWidget;
 
@@ -18,8 +19,8 @@ namespace usdcc::render {
 
 // The collapsible sections a renderer's settings are shown in (docs/done/RENDERER_HINTS.md §4):
 // one for each group, and a group named "Light Paths:Max Bounces" inside the section of
-// "Light Paths". The Render Settings panel's Renderer tab and a viewport's Renderer
-// Settings dialog make their rows and put them in section().
+// "Light Paths". The Render Settings panel's Renderer tab and the Viewport Renderer panel
+// make their rows and put them in section().
 class SettingSections {
 public:
     // The sections of no other group go into `into`, as children of `parent`. `stateKey`
@@ -40,5 +41,9 @@ private:
     std::set<std::string> m_foldedByDefault;
     std::map<std::string, ui::CategorySection*> m_sections;
 };
+
+// A viewport row's Reset button: always there, so a row keeps its width as values change, and
+// enabled only while there is an override to drop. A square, as the panels' icon buttons are.
+QToolButton* makeSettingResetButton(QWidget* parent, const QString& name, const QString& toolTip);
 
 }  // namespace usdcc::render

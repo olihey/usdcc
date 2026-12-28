@@ -263,7 +263,7 @@ from beside `prism.dll` first.
 ### 4.2 Settings
 
 - **The device needs no setting of usdcc's.** `prism:device:type` (auto, cpu, vulkan, metal) is
-  among the settings the delegate lists, so the viewport's Renderer Settings show it; a change
+  among the settings the delegate lists, so the Viewport Renderer panel shows it; a change
   prepares the scene again. Its default is upstream's `auto`: the Vulkan device where the GPU
   has ray queries and DXC is found, the CPU otherwise. `PRISM_DEVICE`, which a user may set,
   changes that default.

@@ -537,7 +537,7 @@ std::optional<core::SettingDefinition> settingDefinition(const TfToken& pluginId
         .label = setting.label,
         .description = (setting.help.empty() ? std::string() : setting.help + "\n") + "The " + renderer +
                        " render delegate's \"" + setting.key.GetString() +
-                       "\". A viewport can override it (Renderer > Renderer Settings...).",
+                       "\". A viewport can override it (the Viewport Renderer panel).",
         .type = setting.type,
         .defaultValue = *defaultValue,
         .minimum = setting.hasRange ? setting.minimum : 0.0,
@@ -577,7 +577,7 @@ void defineRendererSettingsGrouping(core::Settings& settings) {
         .label = "Group settings",
         .description = "Shows a renderer's settings in groups where usdcc knows them, as the renderer's own "
                        "interface has them (Cycles: Blender's Render properties). Off: every renderer's settings as "
-                       "it lists them. For this page, a viewport's Renderer Settings and the Render Settings panel's "
+                       "it lists them. For this page, the Viewport Renderer panel and the Render Settings panel's "
                        "Renderer tab, which have the same switch.",
         .type = core::SettingType::Bool,
         .defaultValue = true,

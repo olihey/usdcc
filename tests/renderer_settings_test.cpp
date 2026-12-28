@@ -1,8 +1,8 @@
 // A render delegate's own settings (docs/done/VIEWPORT_DISPLAY.md §7): what Embree lists, the
 // Settings > Renderers defaults, a viewport's overrides of them (kept when a default
-// changes, followed otherwise), carried by a duplicate and a session, the Renderer
-// Settings dialog, and the file the lists are kept in between runs. With hints
-// (docs/done/RENDERER_HINTS.md): the list group by group, the dialog's and the form's sections,
+// changes, followed otherwise), carried by a duplicate and a session, the Viewport
+// Renderer panel's rows, and the file the lists are kept in between runs. With hints
+// (docs/done/RENDERER_HINTS.md): the list group by group, the panel's and the form's sections,
 // and what the user folds. The viewports are never shown, so there's no engine: what
 // reaches one is checked in the app. Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
@@ -18,22 +18,22 @@
 #include "usdcc/usd/renderer_hints.h"
 #include "usdcc/usd/renderer_settings.h"
 #include "usdcc/usd/stage_manager.h"
+#include "usdcc/usd/viewport_renderer_view_panel.h"
 #include "usdcc/usd/viewport_view_panel.h"
 
 #include <pxr/base/gf/vec3f.h>
 #include <pxr/imaging/hd/tokens.h>
 #include <pxr/usd/sdf/assetPath.h>
 
+#include <QAction>
 #include <QApplication>
-#include <QDialog>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QCheckBox>
 #include <QComboBox>
 #include <QJsonObject>
 #include <QLabel>
-#include <QScrollArea>
+#include <QMenu>
 #include <QSpinBox>
 #include <QTemporaryDir>
 #include <QToolButton>
@@ -47,6 +47,7 @@ PXR_NAMESPACE_USING_DIRECTIVE
 using usdcc::core::Settings;
 using usdcc::core::SettingType;
 using usdcc::usd::RendererSettingInfo;
+using usdcc::usd::ViewportRendererViewPanel;
 using usdcc::usd::ViewportViewPanel;
 
 namespace {
@@ -54,6 +55,15 @@ const TfToken kEmbree("HdEmbreeRendererPlugin");
 const TfToken kStorm("HdStormRendererPlugin");
 const TfToken kAoSamples("ambientOcclusionSamples");
 const std::string kAoSamplesKey = "Renderers/HdEmbreeRendererPlugin/ambientOcclusionSamples";
+
+// A Viewport Renderer panel on `viewport`, shown: it follows what changes only while it can be
+// seen.
+std::unique_ptr<ViewportRendererViewPanel> rowsFor(usdcc::usd::StageManager& stages, const ViewportViewPanel& viewport) {
+    auto panel = std::make_unique<ViewportRendererViewPanel>(&stages, nullptr);
+    panel->setTarget({viewport.id(), {}});
+    panel->show();
+    return panel;
+}
 
 const RendererSettingInfo* find(const std::vector<RendererSettingInfo>& settings, const TfToken& key) {
     const auto found = std::find_if(settings.begin(), settings.end(), [&key](const RendererSettingInfo& s) { return s.key == key; });
@@ -319,10 +329,10 @@ USDCC_TEST(renderer_settings_overrides) {
     CHECK(restored->saveSessionState().value(QStringLiteral("rendererSettings")).toObject().contains(QStringLiteral("HdElsewhereRendererPlugin")),
           "an unknown renderer's are kept");
 
-    // The dialog: the value shown, an edit overrides it, Default drops it.
-    auto* dialog = panel->showRendererSettingsDialog();
-    auto* spin = dialog->findChild<QSpinBox*>(QStringLiteral("rendererSetting_ambientOcclusionSamples"));
-    auto* reset = dialog->findChild<QToolButton*>(QStringLiteral("rendererSetting_ambientOcclusionSamples_default"));
+    // The panel's rows: the value shown, an edit overrides it, Default drops it.
+    const auto rows = rowsFor(stages, *panel);
+    auto* spin = rows->findChild<QSpinBox*>(QStringLiteral("rendererSetting_ambientOcclusionSamples"));
+    auto* reset = rows->findChild<QToolButton*>(QStringLiteral("rendererSetting_ambientOcclusionSamples_default"));
     CHECK(spin && reset, "a row for Ambient Occlusion Samples");
     if (!spin || !reset) return;
     CHECK(spin->value() == 32 && reset->isEnabled(), "shows the override, with its Reset button enabled");
@@ -331,8 +341,6 @@ USDCC_TEST(renderer_settings_overrides) {
           "Default drops it and shows the setting's 4 (%d)", spin->value());
     spin->setValue(16);
     CHECK(panel->rendererSettingValues(kEmbree).at(kAoSamples) == VtValue(16) && reset->isEnabled(), "an edit overrides it");
-    CHECK(panel->showRendererSettingsDialog() == dialog, "one dialog at a time");
-    dialog->close();
     settings.reset(kAoSamplesKey);
 }
 
@@ -358,7 +366,7 @@ struct HintsCleared {
 };
 }  // namespace
 
-// A delegate with hints: its list group by group, and the Renderer Settings dialog with a
+// A delegate with hints: its list group by group, and the Viewport Renderer panel with a
 // section for each group, folded as the hints say until the user says otherwise.
 USDCC_TEST(renderer_settings_groups) {
     TestSettings testSettings;
@@ -396,27 +404,18 @@ USDCC_TEST(renderer_settings_groups) {
     auto toolSet = std::make_shared<usdcc::tools::ToolSet>();
     auto panel = std::make_unique<ViewportViewPanel>(&stages, nullptr, toolSet, nullptr);
     panel->hydraWindow()->setRendererPlugin(kEmbree);
-    QDialog* dialog = panel->showRendererSettingsDialog();
-    usdcc::ui::CategorySection* quality = sectionOf(dialog, "Quality");
-    usdcc::ui::CategorySection* occlusion = sectionOf(dialog, "Quality:Ambient Occlusion");
-    usdcc::ui::CategorySection* other = sectionOf(dialog, "Other");
-    CHECK(quality && occlusion && other, "the dialog has a section for each group");
+    auto rows = rowsFor(stages, *panel);
+    usdcc::ui::CategorySection* quality = sectionOf(rows.get(), "Quality");
+    usdcc::ui::CategorySection* occlusion = sectionOf(rows.get(), "Quality:Ambient Occlusion");
+    usdcc::ui::CategorySection* other = sectionOf(rows.get(), "Other");
+    CHECK(quality && occlusion && other, "the panel has a section for each group");
     if (!quality || !occlusion || !other) return;
-    auto* spin = dialog->findChild<QSpinBox*>(QStringLiteral("rendererSetting_ambientOcclusionSamples"));
+    auto* spin = rows->findChild<QSpinBox*>(QStringLiteral("rendererSetting_ambientOcclusionSamples"));
     CHECK(spin && occlusion->isAncestorOf(spin) && quality->isAncestorOf(occlusion) && !other->isAncestorOf(spin),
           "a setting's row is in its group's section, and a group inside another in that one's");
     CHECK(spin && spin->toolTip().contains(QStringLiteral("Rays per sample.")) && spin->toolTip().contains(QStringLiteral("ambientOcclusionSamples")),
           "its tooltip has the key and the help");
     CHECK(!quality->isCollapsed() && occlusion->isCollapsed() && !other->isCollapsed(), "folded as the hints say");
-    // Its first size shows every row: nothing to scroll, either way.
-    QApplication::processEvents();
-    const auto rowsFit = [](const QDialog* in, bool height) {
-        const auto* scroll = in->findChild<QScrollArea*>();
-        if (!scroll || !scroll->widget()) return false;
-        const QSize rows = scroll->widget()->sizeHint();
-        return scroll->viewport()->width() >= rows.width() && (!height || scroll->viewport()->height() >= rows.height());
-    };
-    CHECK(rowsFit(dialog, true), "the dialog is as large as its rows (%dx%d)", dialog->width(), dialog->height());
     // The header is the section's first tool button.
     const auto header = [](usdcc::ui::CategorySection* section) {
         return section->findChild<QToolButton*>(QStringLiteral("sectionHeader"), Qt::FindChildrenRecursively);
@@ -426,14 +425,12 @@ USDCC_TEST(renderer_settings_groups) {
     CHECK(!occlusion->isCollapsed() && other->isCollapsed(), "a click on a header folds and unfolds");
     spin->setValue(16);
     CHECK(panel->rendererSettingValues(kEmbree).at(kAoSamples) == VtValue(16), "a row in a section edits as any other");
-    dialog->close();
-    QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-    dialog = panel->showRendererSettingsDialog();
-    occlusion = sectionOf(dialog, "Quality:Ambient Occlusion");
-    other = sectionOf(dialog, "Other");
+    rows = rowsFor(stages, *panel);
+    occlusion = sectionOf(rows.get(), "Quality:Ambient Occlusion");
+    other = sectionOf(rows.get(), "Other");
     CHECK(occlusion && other && !occlusion->isCollapsed() && other->isCollapsed(), "what the user folded is remembered");
 
-    // The switch: the delegate's own list in the dialog, in what is listed and in
+    // The switch: the delegate's own list in the panel, in what is listed and in
     // Settings > Renderers, and the groups again.
     Settings& settings = Settings::instance();
     const auto headingOf = [&settings](const TfToken& key) {
@@ -450,10 +447,20 @@ USDCC_TEST(renderer_settings_groups) {
     CHECK(headingOf(kAoSamples) == "Embree / Quality / Ambient Occlusion" &&
               firstDefined() == usdcc::usd::rendererSettingKey(kEmbree, TfToken("convergedSamplesPerPixel")),
           "Settings > Renderers has the groups, in their order (%s, %s)", headingOf(kAoSamples).c_str(), firstDefined().c_str());
-    auto* groupSwitch = dialog->findChild<QCheckBox*>(QStringLiteral("rendererSettingsGrouped"));
-    CHECK(groupSwitch && !groupSwitch->isHidden() && groupSwitch->isChecked(), "the dialog has the switch, on");
-    if (!groupSwitch) return;
-    groupSwitch->click();
+    // Its entry in the panel's options menu, made afresh as each opening does.
+    struct Opener : ViewportRendererViewPanel {
+        static void populate(ViewportRendererViewPanel* p, QMenu* m) { (p->*(&Opener::populateOptionsMenu))(m); }
+    };
+    const auto withSwitch = [&rows](const auto& use) {
+        QMenu menu;
+        Opener::populate(rows.get(), &menu);
+        auto* action = menu.findChild<QAction*>(QStringLiteral("rendererSettingsGrouped"));
+        return action && use(*action);
+    };
+    const auto isOn = [](const QAction& action) { return action.isEnabled() && action.isChecked(); };
+    const auto isOff = [](const QAction& action) { return action.isEnabled() && !action.isChecked(); };
+    CHECK(withSwitch(isOn), "the panel has the switch, on");
+    withSwitch([](QAction& action) { return action.trigger(), true; });
     CHECK(!usdcc::usd::rendererSettingsGrouped() && !settings.get<bool>(usdcc::usd::kRendererSettingsGroupedKey, true),
           "a click on it turns Group settings off");
     const std::vector<RendererSettingInfo>& listed = usdcc::usd::rendererSettings(kEmbree);
@@ -461,29 +468,25 @@ USDCC_TEST(renderer_settings_groups) {
     CHECK(listed.front().key == firstListed && aoSamples && aoSamples->group.empty() && aoSamples->help.empty() && !aoSamples->hasRange &&
               usdcc::usd::rendererSettingGroups(kEmbree).empty() && usdcc::usd::hasRendererSettingGroups(kEmbree),
           "off: the settings as the delegate lists them, and no groups, though it has some");
-    spin = dialog->findChild<QSpinBox*>(QStringLiteral("rendererSetting_ambientOcclusionSamples"));
-    CHECK(!dialog->findChild<usdcc::ui::CategorySection*>() && spin && spin->value() == 16 && !groupSwitch->isHidden() &&
-              !groupSwitch->isChecked(),
-          "the dialog has the plain rows, with their values, and the switch");
+    spin = rows->findChild<QSpinBox*>(QStringLiteral("rendererSetting_ambientOcclusionSamples"));
+    CHECK(!rows->findChild<usdcc::ui::CategorySection*>() && spin && spin->value() == 16 && withSwitch(isOff),
+          "the panel has the plain rows, with their values, and the switch");
     CHECK(headingOf(kAoSamples) == "Embree" && firstDefined() == usdcc::usd::rendererSettingKey(kEmbree, TfToken(firstListed)),
           "Settings > Renderers has them under the renderer, in its order (%s, %s)", headingOf(kAoSamples).c_str(),
           firstDefined().c_str());
     CHECK(panel->rendererSettingValues(kEmbree).at(kAoSamples) == VtValue(16), "the values are what they were");
     // As Settings > Renderers' own check box does it.
     settings.setValue(usdcc::usd::kRendererSettingsGroupedKey, true);
-    CHECK(sectionOf(dialog, "Quality:Ambient Occlusion") && groupSwitch->isChecked() &&
+    CHECK(sectionOf(rows.get(), "Quality:Ambient Occlusion") && withSwitch(isOn) &&
               headingOf(kAoSamples) == "Embree / Quality / Ambient Occlusion" &&
               firstDefined() == usdcc::usd::rendererSettingKey(kEmbree, TfToken("convergedSamplesPerPixel")),
           "on again, from Settings: the sections and the headings are back");
     CHECK(!usdcc::usd::hasRendererSettingGroups(kStorm), "a renderer without hints has nothing to switch");
-    // Another renderer's rows in the open dialog: it grows for Storm's long labels.
-    const int widthBefore = dialog->width();
-    panel->hydraWindow()->setRendererPlugin(kStorm);
-    Q_EMIT panel->rendererSettingsChanged();
-    QApplication::processEvents();
-    CHECK(dialog->width() > widthBefore && rowsFit(dialog, false) && groupSwitch->isHidden(),
-          "rows that need more room make the dialog larger (%d, then %d)", widthBefore, dialog->width());
-    dialog->close();
+    // Another renderer: its rows in place of these.
+    panel->setRenderer(kStorm);
+    CHECK(!rows->findChild<QSpinBox*>(QStringLiteral("rendererSetting_ambientOcclusionSamples")) &&
+              !rows->findChild<usdcc::ui::CategorySection*>() && withSwitch([](const QAction& action) { return !action.isEnabled(); }),
+          "Storm's rows, without groups to switch");
 
     usdcc::usd::clearRendererHints();
     CHECK(usdcc::usd::rendererSettingGroups(kEmbree).empty() && usdcc::usd::rendererSettings(kEmbree).front().key == firstListed,
@@ -609,16 +612,16 @@ USDCC_TEST(renderer_settings_schema_options) {
               definition->group == "Embree / Model",
           "Settings > Renderers has it as a choice, under the group's heading");
 
-    // The dialog: a list to pick from, and a pick is the viewport's override, as a token.
+    // The panel: a list to pick from, and a pick is the viewport's override, as a token.
     usdcc::usd::StageManager stages;
     auto toolSet = std::make_shared<usdcc::tools::ToolSet>();
     auto panel = std::make_unique<ViewportViewPanel>(&stages, nullptr, toolSet, nullptr);
     panel->hydraWindow()->setRendererPlugin(kEmbree);
-    QDialog* dialog = panel->showRendererSettingsDialog();
-    auto* combo = dialog->findChild<QComboBox*>(QStringLiteral("rendererSetting_model:drawMode"));
+    const auto rows = rowsFor(stages, *panel);
+    auto* combo = rows->findChild<QComboBox*>(QStringLiteral("rendererSetting_model:drawMode"));
     CHECK(combo && combo->count() == static_cast<int>(mode->choices.size()) && combo->currentText() == QStringLiteral("inherited") &&
-              sectionOf(dialog, "Model") && sectionOf(dialog, "Model")->isAncestorOf(combo),
-          "the dialog lists the choices in the option's section, at the default");
+              sectionOf(rows.get(), "Model") && sectionOf(rows.get(), "Model")->isAncestorOf(combo),
+          "the panel lists the choices in the option's section, at the default");
     if (!combo) return;
     combo->setCurrentText(QStringLiteral("cards"));
     CHECK(overridden(*panel, kEmbree, drawMode) && panel->rendererSettingValues(kEmbree).at(drawMode) == VtValue(TfToken("cards")),
@@ -633,7 +636,6 @@ USDCC_TEST(renderer_settings_schema_options) {
               usdcc::usd::rendererOptionDefault(kEmbree, drawMode).has_value(),
           "the switch off: the options stay, in no group");
     usdcc::usd::setRendererSettingsGrouped(true);
-    dialog->close();
 
     // A final render: the option is the stage's attribute of its own name.
     const usdcc::render::HydraFinalRenderer renderer(kEmbree);

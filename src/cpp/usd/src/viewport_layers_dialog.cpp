@@ -116,7 +116,7 @@ public:
         m_wait->setToolTip(
             tr("Shows a frame only once this renderer has drawn it too, so that it isn't behind the others while something "
                "moves.\nThe viewport is then as slow as this renderer. It waits for half a second a frame at most."));
-        m_settings = new QPushButton(tr("Renderer Settings..."), this);
+        m_settings = new QPushButton(tr("Settings in Viewport Renderer"), this);
         m_settings->setObjectName(QStringLiteral("layerSettings"));
         m_settings->setAutoDefault(false);
         form->addRow(tr("Name:"), m_name);
@@ -184,11 +184,7 @@ public:
             m_viewport->editLayer(picked(), [on](ViewportLayer& layer) { layer.waitForPicture = on; });
         });
         connect(m_settings, &QPushButton::clicked, this, [this]() {
-            if (isBase(m_list->currentItem())) {
-                m_panel->showRendererSettingsDialog();
-            } else {
-                m_panel->showLayerSettingsDialog(picked());
-            }
+            m_panel->showRendererSettings(picked());  // empty with the base picked: its own
         });
 
         // The names of the renderers are there once the viewport has drawn.

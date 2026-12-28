@@ -382,6 +382,7 @@ add_library(usdcc_usd_ui SHARED
     include/usdcc/usd/usda_view.h
     include/usdcc/usd/usda_view_panel.h
     include/usdcc/usd/viewport_tool_bars.h
+    include/usdcc/usd/viewport_renderer_view_panel.h
     include/usdcc/usd/viewport_view_panel.h
     include/usdcc/usd/viewport_display.h
     include/usdcc/usd/viewport_hud.h
@@ -523,6 +524,7 @@ add_library(usdcc_usd_ui SHARED
     src/usda_view.cpp
     src/usda_view_panel.cpp
     src/viewport_tool_bars.cpp
+    src/viewport_renderer_view_panel.cpp
     src/viewport_view_panel.cpp
     src/undo_manager.cpp
     include/usdcc/usd/share/layer_ops.h

@@ -10,6 +10,7 @@
 #include "usdcc/tools/tool_set.h"
 #include "usdcc/usd/hydra_viewport_window.h"
 #include "usdcc/usd/stage_manager.h"
+#include "usdcc/usd/viewport_renderer_view_panel.h"
 #include "usdcc/usd/viewport_view_panel.h"
 
 #include <pxr/base/gf/half.h>
@@ -48,12 +49,19 @@ using usdcc::usd::ShadingMode;
 using usdcc::usd::ViewportHydra;
 using usdcc::usd::ViewportLayer;
 using usdcc::usd::ViewportLayers;
+using usdcc::usd::ViewportRendererViewPanel;
 using usdcc::usd::ViewportViewPanel;
 
 namespace {
 const PXR_NS::TfToken kEmbree("HdEmbreeRendererPlugin");
 const PXR_NS::TfToken kStorm("HdStormRendererPlugin");
 const PXR_NS::TfToken kMissing("HdNoSuchRendererPlugin");
+
+// Whether `panel` shows the settings of `layer` of `viewport`; empty: of its own renderer.
+bool showsLayer(const ViewportRendererViewPanel& panel, const ViewportViewPanel& viewport, const char* layer) {
+    const ViewportRendererViewPanel::Target target = panel.target();
+    return target.viewport == viewport.id() && target.layer == layer;
+}
 
 // What the engines made for one ViewportLayers were asked, by renderer.
 struct Record {
@@ -800,16 +808,17 @@ USDCC_TEST(viewport_layers_dialog) {
           "also when a layer is dropped under it");
     list->setCurrentRow(2);
     CHECK(!name->isEnabled() && !remove->isEnabled() && !up->isEnabled() && !down->isEnabled() && settings->isEnabled(), "nothing else to edit");
+    ViewportRendererViewPanel settingsPanel(&stages, nullptr);
+    settingsPanel.show();
     settings->click();
-    CHECK(panel->findChild<QDialog*>("viewportRendererSettingsDialog") && !panel->findChild<QDialog*>("layerRendererSettingsDialog"),
-          "the viewport's own settings");
+    CHECK(showsLayer(settingsPanel, *panel, ""), "the viewport's own settings");
 
-    // Its Renderer Settings.
+    // A layer's settings.
     list->setCurrentRow(1);
     settings->click();
-    const QPointer<QDialog> layerSettings = panel->findChild<QDialog*>("layerRendererSettingsDialog");
-    auto* samples = layerSettings ? layerSettings->findChild<QSpinBox*>("rendererSetting_ambientOcclusionSamples") : nullptr;
-    CHECK(samples != nullptr, "Embree's, in a dialog of their own");
+    CHECK(showsLayer(settingsPanel, *panel, "2"), "the picked layer's");
+    auto* samples = settingsPanel.findChild<QSpinBox*>("rendererSetting_ambientOcclusionSamples");
+    CHECK(samples != nullptr, "Embree's");
     if (samples) {
         samples->setValue(7);
         const PXR_NS::TfToken key("ambientOcclusionSamples");
@@ -819,8 +828,9 @@ USDCC_TEST(viewport_layers_dialog) {
     }
     remove->click();
     CHECK(window->layers().size() == 1 && window->layers()[0].id == "1" && list->count() == 2, "Remove");
-    CHECK(!layerSettings || !layerSettings->isVisible(), "whose settings close with it");
-    CHECK(!panel->showLayerSettingsDialog("2"), "and don't open again");
+    CHECK(showsLayer(settingsPanel, *panel, "") && settingsPanel.isPinned(),
+          "whose settings give way to the viewport's own");
+    CHECK(!panel->showRendererSettings("2"), "and don't open again");
 }
 
 USDCC_TEST(viewport_layers_menu) {
@@ -864,7 +874,7 @@ USDCC_TEST(viewport_layers_menu) {
         const qsizetype last = entries.size() - 1;
         CHECK(last >= 4 && entries[last]->objectName() == "layerRemove" && entries[last - 1]->isSeparator() &&
                   entries[last - 2]->objectName() == "layerRendererSettings" && entries[last - 3]->isSeparator(),
-              "Renderer Settings... between separators, above Remove");
+              "Settings in Viewport Renderer between separators, above Remove");
     }
     CHECK(choose("viewportLayer_1", "layerShading_wireframe") && window->layers()[0].shading == ShadingMode::Wireframe, "Shading");
     CHECK(choose("viewportLayer_1", "layerOpacity_25") && window->layers()[0].opacity == 0.25, "Opacity");
@@ -874,9 +884,11 @@ USDCC_TEST(viewport_layers_menu) {
     CHECK(choose("viewportLayer_2", "layerShow") && !window->layers()[1].enabled && window->layers()[0].enabled, "Show");
     CHECK(choose("viewportBase", "baseShow") && !window->isBaseShown() && choose("viewportBase", "baseShow") && window->isBaseShown(),
           "the base's Show, off and on");
-    CHECK(choose("viewportLayer_2", "layerRendererSettings"), "Renderer Settings...");
-    const QPointer<QDialog> settings = panel->findChild<QDialog*>("layerRendererSettingsDialog");
-    CHECK(settings && settings->isVisible() && settings->findChild<QSpinBox*>("rendererSetting_ambientOcclusionSamples"),
+    ViewportRendererViewPanel settingsPanel(&stages, nullptr);
+    settingsPanel.show();
+    CHECK(choose("viewportLayer_2", "layerRendererSettings"), "Settings in Viewport Renderer");
+    CHECK(showsLayer(settingsPanel, *panel, "2") &&
+              settingsPanel.findChild<QSpinBox*>("rendererSetting_ambientOcclusionSamples"),
           "the layer's own, of its renderer");
     CHECK(choose("viewportLayer_1", "layerRemove") && window->layers().size() == 1 && window->layers()[0].id == "2", "Remove");
 }

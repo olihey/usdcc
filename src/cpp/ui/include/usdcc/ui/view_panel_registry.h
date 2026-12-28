@@ -75,6 +75,9 @@ public:
 
     ViewPanel* open(const QString& id, const usdcc::usd::StageRefPtr& stage, ads::CDockManager* dockManager,
                     QWidget* parent) const;
+    // Docks a panel create() made where open() does, and brings it to the front: for one
+    // that is of use without a stage.
+    static void dock(ViewPanel* panel, ads::CDockManager* dockManager);
 
     // Across a restart. The dock layout (MainWindow::restoreLayout()) can
     // only place panels that exist, and the app makes only its startup ones,
