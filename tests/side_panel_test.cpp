@@ -16,7 +16,6 @@
 #include <DockManager.h>
 #include <DockWidget.h>
 #include <DockWidgetTab.h>
-#include <FloatingDragPreview.h>
 #include <ResizeHandle.h>
 
 #include <QApplication>
@@ -274,7 +273,7 @@ USDCC_TEST(side_panel_slid_out_drag_by_the_title) {
     const auto previews = [] {
         int count = 0;
         for (const QWidget* widget : QApplication::topLevelWidgets()) {
-            if (qobject_cast<const ads::CFloatingDragPreview*>(widget) && widget->isVisible()) ++count;
+            if (widget->inherits("ads::CFloatingDragPreview") && widget->isVisible()) ++count;
         }
         return count;
     };

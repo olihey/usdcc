@@ -1,21 +1,32 @@
 #include "slid_out_drag.h"
 
 #include <AutoHideDockContainer.h>
+#include <AutoHideTab.h>
 #include <DockAreaTitleBar.h>
 #include <DockAreaWidget.h>
 #include <DockManager.h>
-#include <DockWidget.h>
 #include <FloatingDragPreview.h>
 
-#include <QCoreApplication>
+#include <QApplication>
 #include <QKeyEvent>
 #include <QMouseEvent>
-
-#include <utility>
+#include <QSignalBlocker>
 
 namespace usdcc::ui {
 
-SlidOutDrag::SlidOutDrag(ads::CAutoHideDockContainer* container) : QObject(container), m_container(container) {
+namespace {
+ads::CFloatingDragPreview* shownPreview() {
+    for (QWidget* widget : QApplication::topLevelWidgets()) {
+        if (widget->isVisible() && widget->inherits("ads::CFloatingDragPreview")) {
+            return static_cast<ads::CFloatingDragPreview*>(widget);
+        }
+    }
+    return nullptr;
+}
+}  // namespace
+
+SlidOutDrag::SlidOutDrag(ads::CAutoHideDockContainer* container)
+    : QObject(container), m_container(container), m_tab(container->autoHideTab()) {
     container->installEventFilter(this);
     container->dockAreaWidget()->titleBar()->installEventFilter(this);
 }
@@ -71,43 +82,69 @@ bool SlidOutDrag::eventFilter(QObject* watched, QEvent* event) {
 }
 
 void SlidOutDrag::start() {
-    ads::CDockAreaWidget* area = m_container->dockAreaWidget();
-    const ads::CDockWidget::DockWidgetFeatures features = area->features();
-    if (!features.testFlag(ads::CDockWidget::DockWidgetFloatable) &&
-        !features.testFlag(ads::CDockWidget::DockWidgetMovable)) {
+    if (!m_tab) return;
+    const auto send = [this](QEvent::Type type, QPoint moved, Qt::MouseButton button) {
+        const QPoint at = m_tab->rect().center() + moved;
+        QMouseEvent event(type, at, m_tab->mapToGlobal(at), button, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(m_tab, &event);
+    };
+    {
+        // A press on the tab is also what collapses the panel.
+        const QSignalBlocker blocker(m_tab);
+        send(QEvent::MouseButtonPress, QPoint(), Qt::LeftButton);
+    }
+    send(QEvent::MouseMove, QPoint(0, ads::CDockManager::startDragDistance()), Qt::NoButton);
+    m_preview = shownPreview();
+    if (!m_preview) {
+        // A panel that may neither float nor move.
+        m_cancelled = true;
+        releaseTab();
         return;
     }
-    m_preview = new ads::CFloatingDragPreview(area);
-    // By Escape, or by another app coming to the front.
-    connect(m_preview, &ads::CFloatingDragPreview::draggingCanceled, this, [this] {
-        m_preview = nullptr;
-        m_cancelled = true;
-        m_container->collapseView(true);
-    });
+    connect(m_preview, SIGNAL(draggingCanceled()), this, SLOT(dragCancelled()));
     // Out of sight, for the panels under it to be dropped on. Slid out, it watches the whole
     // app's events, and any widget's resize puts it back in place: so it stops, as it does when
     // it is collapsed. Sliding out again starts both over.
     QCoreApplication::instance()->removeEventFilter(m_container);
     m_container->move(m_container->parentWidget()->rect().bottomRight() + QPoint(1, 1));
-    m_preview->startFloating(m_pressedAt, area->size(), ads::DraggingFloatingWidget, nullptr);
+    // Held where the title was pressed, not where the tab would have it.
+    m_preview->startFloating(m_pressedAt, m_container->dockAreaWidget()->size(), ads::DraggingFloatingWidget, nullptr);
 }
 
 void SlidOutDrag::finish() {
-    ads::CFloatingDragPreview* preview = std::exchange(m_preview, nullptr);
-    preview->disconnect(this);
+    disconnect(m_preview, nullptr, this, nullptr);
+    m_preview = nullptr;
     // As ADS has it when it drops the panel.
     m_container->collapseView(true);
-    preview->finishDragging();
+    releaseTab();
+}
+
+void SlidOutDrag::releaseTab() {
+    if (!m_tab) return;
+    // Beside it, so that it isn't clicked.
+    const QPoint at(-1, -1);
+    QMouseEvent event(QEvent::MouseButtonRelease, at, m_tab->mapToGlobal(at), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(m_tab, &event);
+}
+
+void SlidOutDrag::dragCancelled() {
+    m_preview = nullptr;
+    m_cancelled = true;
+    m_container->collapseView(true);
+    releaseTab();
 }
 
 void SlidOutDrag::cancel() {
     if (!m_preview) return;
     m_cancelled = true;
-    ads::CFloatingDragPreview* preview = std::exchange(m_preview, nullptr);
-    preview->disconnect(this);
+    // Its `eventFilter()` is QObject's, public there.
+    QObject* preview = m_preview;
+    m_preview = nullptr;
+    disconnect(preview, nullptr, this, nullptr);
     // ADS has no call for it: Escape is what cancels a drag, and hides the drop areas too.
     QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
     preview->eventFilter(QCoreApplication::instance(), &escape);
+    releaseTab();
 }
 
 }  // namespace usdcc::ui
