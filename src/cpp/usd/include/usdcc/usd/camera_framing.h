@@ -115,6 +115,17 @@ struct ViewRect {
 // The gate in a window `width` by `height`: the resolution's shape, as large as fits, centred;
 // the whole window without one.
 ViewRect gateRect(double width, double height, const std::optional<Resolution>& resolution);
+// A rectangle of whole pixels in a framebuffer, from its top left.
+struct PixelRect {
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+    bool operator==(const PixelRect&) const = default;
+};
+// `gate`, in a window `width` by `height`, as the pixels of its framebuffer, `pixelWidth` by
+// `pixelHeight`: each edge at the nearest one, at least a pixel each way.
+PixelRect gatePixels(const ViewRect& gate, double width, double height, int pixelWidth, int pixelHeight);
 // `rect` shrunk to `percent` of its width and height about its centre: a safe frame.
 ViewRect safeRect(const ViewRect& rect, double percent);
 // The largest rect of `aspect` (width over height) in `rect`, centred: an aspect guide.
@@ -122,6 +133,12 @@ ViewRect aspectRect(const ViewRect& rect, double aspect);
 // Render scale (§5): the size Hydra renders at for a framebuffer `width` by `height` at
 // `percent` of it (25-100), at least a pixel each way.
 std::pair<int, int> scaledBufferSize(int width, int height, int percent);
+// The size Hydra renders `part` of a window at, before the render scale (§4): with a resolution,
+// what makes `gate`, that window's gate, `resolution` large, so the gate alone is exactly that;
+// `part`'s own size without one. `capped`: never more pixels than `part` has. No side is
+// longer than kMaxResolution, which `part` could be with much of the window around a small gate.
+std::pair<int, int> resolutionBufferSize(const PixelRect& part, const PixelRect& gate, const std::optional<Resolution>& resolution,
+                                         bool capped);
 // The scales a viewport offers.
 inline constexpr int kRenderScales[] = {100, 75, 50, 25};
 constexpr bool isRenderScale(int percent) {
@@ -134,5 +151,8 @@ constexpr bool isRenderScale(int percent) {
 // `frustum`, which sees the gate, widened to see the whole window around it (overscan), so
 // the gate shows exactly what it frames and the window more beside it.
 PXR_NS::GfFrustum overscanFrustum(const PXR_NS::GfFrustum& frustum, const ViewRect& gate, double width, double height);
+// The other way: `frustum`, which sees a framebuffer `width` by `height`, narrowed to what `part`
+// of it shows. A picture drawn with it, `part` large, is the same as that part of the whole.
+PXR_NS::GfFrustum croppedFrustum(const PXR_NS::GfFrustum& frustum, const PixelRect& part, int width, int height);
 
 }  // namespace usdcc::usd

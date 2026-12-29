@@ -50,6 +50,7 @@
 #include "usdcc/usd/render/render_menu.h"
 #include "usdcc/usd/render/render_queue.h"
 #include "usdcc/usd/render/render_scheduler.h"
+#include "usdcc/usd/renderer_hints.h"
 #include "usdcc/usd/renderer_settings.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/stage_package.h"
@@ -381,6 +382,14 @@ PXR_NS::VtValue rendererValueOf(const usdcc::usd::RendererSettingInfo& setting, 
 const usdcc::usd::ViewportLayer& layerWithId(const usdcc::usd::ViewportViewPanel& viewport, const std::string& id) {
     if (const usdcc::usd::ViewportLayer* layer = viewport.hydraWindow()->layer(id)) return *layer;
     throw py::value_error("the viewport has no layer '" + id + "'");
+}
+
+// The commands of the viewport's renderer, or of its layer `layer`'s; ValueError for a layer
+// it hasn't.
+std::vector<usdcc::usd::RendererCommand> rendererCommandsOf(const usdcc::usd::ViewportViewPanel& viewport, const std::string& layer) {
+    const usdcc::usd::HydraViewportWindow* const window = viewport.hydraWindow();
+    const PXR_NS::TfToken renderer = layer.empty() ? window->currentRendererPlugin() : layerWithId(viewport, layer).renderer;
+    return usdcc::usd::applyRendererCommandHints(usdcc::usd::rendererHints(renderer), window->rendererCommands(layer));
 }
 
 usdcc::usd::LayerBlend layerBlendOf(const std::string& name) {
@@ -1316,6 +1325,16 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             return ids;
         },
         py::arg("id"));
+    // Whether its own renderer is drawn under them.
+    m.def("viewport_base_shown", [](int id) { return viewportWithId(id).hydraWindow()->isBaseShown(); }, py::arg("id"));
+    m.def(
+        "set_viewport_base_shown",
+        [](int id, bool shown) {
+            usdcc::usd::HydraViewportWindow* window = viewportWithId(id).hydraWindow();
+            if (!shown && window->layers().empty()) throw py::value_error("a viewport without layers always shows its renderer");
+            window->setBaseShown(shown);
+        },
+        py::arg("id"), py::arg("shown"));
     m.def(
         "viewport_layer",
         [](int id, const std::string& layer) {
@@ -1329,6 +1348,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             result["blend"] = std::string(usdcc::usd::layerBlendName(found.blend));
             result["opacity"] = found.opacity;
             result["render_scale"] = found.renderScale;
+            result["wait_for_picture"] = found.waitForPicture;
             return result;
         },
         py::arg("id"), py::arg("layer"));
@@ -1359,7 +1379,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
         [](int id, const std::string& layer, const std::optional<std::string>& name, std::optional<bool> enabled,
            const std::optional<std::string>& renderer, const std::optional<std::string>& shading,
            const std::optional<std::string>& renderPass, const std::optional<std::string>& blend, std::optional<double> opacity,
-           std::optional<int> renderScale) {
+           std::optional<int> renderScale, std::optional<bool> waitForPicture) {
             ViewportViewPanel& viewport = viewportWithId(id);
             layerWithId(viewport, layer);
             // All of them read first: one that is refused leaves the layer as it was.
@@ -1384,11 +1404,13 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
                 if (blended) edited.blend = *blended;
                 if (opacity) edited.opacity = *opacity;
                 if (renderScale) edited.renderScale = *renderScale ? renderScale : std::nullopt;
+                if (waitForPicture) edited.waitForPicture = *waitForPicture;
             });
         },
         py::arg("id"), py::arg("layer"), py::arg("name") = py::none(), py::arg("enabled") = py::none(),
         py::arg("renderer") = py::none(), py::arg("shading") = py::none(), py::arg("render_pass") = py::none(),
-        py::arg("blend") = py::none(), py::arg("opacity") = py::none(), py::arg("render_scale") = py::none());
+        py::arg("blend") = py::none(), py::arg("opacity") = py::none(), py::arg("render_scale") = py::none(),
+        py::arg("wait_for_picture") = py::none());
     m.def(
         "viewport_layer_settings",
         [](int id, const std::string& layer) {
@@ -1538,21 +1560,52 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             viewport.setRendererOverrides(overrides);
         },
         py::arg("id"), py::arg("renderer"), py::arg("key"));
-    // The current renderer's commands, (name, description) each; none before it has drawn.
+    // The commands of the current renderer, or with a `layer` of that one's, (name, label) each;
+    // none before it has drawn.
     m.def(
         "viewport_renderer_commands",
-        [](int id) {
+        [](int id, const std::string& layer) {
             std::vector<std::pair<std::string, std::string>> commands;
-            for (const PXR_NS::HdCommandDescriptor& command : viewportWithId(id).hydraWindow()->rendererCommands()) {
-                commands.emplace_back(command.commandName.GetString(), command.commandDescription);
+            for (const usdcc::usd::RendererCommand& command : rendererCommandsOf(viewportWithId(id), layer)) {
+                commands.emplace_back(command.name.GetString(), command.label);
             }
             return commands;
         },
-        py::arg("id"));
+        py::arg("id"), py::arg("layer"));
+    // The arguments one takes, (name, default) each.
+    m.def(
+        "viewport_renderer_command_args",
+        [](int id, const std::string& name, const std::string& layer) {
+            py::list args;
+            for (const usdcc::usd::RendererCommand& command : rendererCommandsOf(viewportWithId(id), layer)) {
+                if (command.name != name) continue;
+                for (const usdcc::usd::RendererCommandArgument& argument : command.args) {
+                    const std::optional<usdcc::core::SettingValue> value = usdcc::usd::toSettingValue(argument.defaultValue);
+                    args.append(py::make_tuple(argument.key.GetString(), value ? py::cast(*value) : py::none()));
+                }
+                return args;
+            }
+            throw py::key_error("the viewport's renderer has no command " + name);
+        },
+        py::arg("id"), py::arg("name"), py::arg("layer"));
     m.def(
         "run_viewport_renderer_command",
-        [](int id, const std::string& name) { return viewportWithId(id).hydraWindow()->runRendererCommand(PXR_NS::TfToken(name)); },
-        py::arg("id"), py::arg("name"));
+        [](int id, const std::string& name, const py::dict& args, const std::string& layer) {
+            ViewportViewPanel& viewport = viewportWithId(id);
+            PXR_NS::HdCommandArgs given;
+            for (const usdcc::usd::RendererCommand& command : rendererCommandsOf(viewport, layer)) {
+                if (command.name != name) continue;
+                for (const auto& [key, value] : args) {
+                    const std::string wanted = py::cast<std::string>(key);
+                    const auto found = std::find_if(command.args.begin(), command.args.end(),
+                                                    [&wanted](const auto& argument) { return argument.key == wanted; });
+                    if (found == command.args.end()) throw py::key_error(name + " has no argument " + wanted);
+                    given[wanted] = rendererValueOf(*found, py::reinterpret_borrow<py::object>(value));
+                }
+            }
+            return viewport.hydraWindow()->runRendererCommand(PXR_NS::TfToken(name), given, layer);
+        },
+        py::arg("id"), py::arg("name"), py::arg("args"), py::arg("layer"));
 
     // App events: returns an id for disconnect_event().
     m.def(

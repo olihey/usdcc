@@ -2,6 +2,7 @@
 
 #include <AutoHideDockContainer.h>
 #include <AutoHideTab.h>
+#include <DockAreaTabBar.h>
 #include <DockAreaTitleBar.h>
 #include <DockAreaWidget.h>
 #include <DockManager.h>
@@ -28,6 +29,7 @@ ads::CFloatingDragPreview* shownPreview() {
 SlidOutDrag::SlidOutDrag(ads::CAutoHideDockContainer* container)
     : QObject(container), m_container(container), m_tab(container->autoHideTab()) {
     container->installEventFilter(this);
+    container->dockAreaWidget()->installEventFilter(this);
     container->dockAreaWidget()->titleBar()->installEventFilter(this);
 }
 
@@ -37,6 +39,13 @@ bool SlidOutDrag::eventFilter(QObject* watched, QEvent* event) {
     if (watched == m_container) {
         // Collapsed or closed by something else: the release won't come.
         if (event->type() == QEvent::Hide) cancel();
+        return false;
+    }
+    // Dropped beside a panel, at the window's edge or outside it, the dock area itself moves there,
+    // out of the container. ADS hides the tabs of one at the edge, and doesn't show them again.
+    if (event->type() == QEvent::ParentChange) {
+        const auto* area = qobject_cast<ads::CDockAreaWidget*>(watched);
+        if (area && !area->isAutoHide()) area->titleBar()->tabBar()->show();
         return false;
     }
     // Only the mouse's from here: the title bar also gets events as the container is destroyed,

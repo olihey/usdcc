@@ -468,6 +468,25 @@ USDCC_TEST(viewport_gate_math) {
     const double py = (1.0 - ndc[1]) / 2.0 * 900.0;
     CHECK(std::abs(px - (tall.x + tall.width)) < 1e-3 && std::abs(py - tall.y) < 1e-3,
           "the gate's corner in the widened view: %g %g (gate %g %g)", px, py, tall.x + tall.width, tall.y);
+
+    // Only the gate rendered: on whole pixels, and its picture is that part of the whole one.
+    const PixelRect pixels = gatePixels(tall, 400, 900, 500, 1125);
+    CHECK((pixels == PixelRect{0, 422, 500, 281}), "125 %%: 421.875 to 703.125 is 422 to 703, %d %d", pixels.y, pixels.height);
+    CHECK((gatePixels(ViewRect{0, 0, 640, 480}, 640, 480, 640, 480) == PixelRect{0, 0, 640, 480}), "the whole window");
+    CHECK((gatePixels(ViewRect{0, 1.2, 100, 0.1}, 100, 3, 100, 3) == PixelRect{0, 1, 100, 1}), "never less than a pixel");
+    for (const bool orthographic : {false, true}) {
+        PXR_NS::GfFrustum whole = widened;
+        if (orthographic) whole.SetOrthographic(-2, 2, -4.5, 4.5, 0.1, 100.0);
+        const PXR_NS::GfFrustum cropped = croppedFrustum(whole, pixels, 500, 1125);
+        const PXR_NS::GfVec3d seenAt(0.31, 0.17, -10.0);
+        const PXR_NS::GfVec3d inWhole = whole.ComputeProjectionMatrix().Transform(seenAt);
+        const PXR_NS::GfVec3d inPart = cropped.ComputeProjectionMatrix().Transform(seenAt);
+        const double wholeX = (inWhole[0] + 1.0) / 2.0 * 500, wholeY = (1.0 - inWhole[1]) / 2.0 * 1125;
+        const double partX = pixels.x + (inPart[0] + 1.0) / 2.0 * pixels.width;
+        const double partY = pixels.y + (1.0 - inPart[1]) / 2.0 * pixels.height;
+        CHECK(std::abs(wholeX - partX) < 1e-6 && std::abs(wholeY - partY) < 1e-6 && same(inWhole[2], inPart[2]),
+              "a point is at the same pixel and depth: %g %g and %g %g", wholeX, wholeY, partX, partY);
+    }
 }
 
 // Render scale (docs/done/VIEWPORT_CAMERA.md §5): the size Hydra renders at.
@@ -476,4 +495,24 @@ USDCC_TEST(viewport_render_scale_size) {
     CHECK(scaledBufferSize(1920, 1080, 50) == std::make_pair(960, 540), "50 %%: half each way");
     CHECK(scaledBufferSize(1001, 333, 25) == std::make_pair(250, 83), "25 %%, rounded");
     CHECK(scaledBufferSize(2, 2, 25) == std::make_pair(1, 1), "never less than a pixel");
+}
+
+// A resolution (docs/done/VIEWPORT_CAMERA.md §4): the gate is rendered at exactly that size,
+// however many pixels it covers on screen.
+USDCC_TEST(viewport_resolution_size) {
+    const PixelRect gate{0, 100, 2880, 2160};
+    const Resolution small{640, 480}, large{5760, 4320};
+    CHECK(resolutionBufferSize(gate, gate, std::nullopt, false) == std::make_pair(2880, 2160), "Fill Viewport: the screen's pixels");
+    CHECK(resolutionBufferSize(gate, gate, small, false) == std::make_pair(640, 480), "smaller than on screen");
+    CHECK(resolutionBufferSize(gate, gate, large, false) == std::make_pair(5760, 4320), "and larger");
+    CHECK(resolutionBufferSize(gate, gate, small, true) == std::make_pair(640, 480), "a cap leaves the smaller one");
+    CHECK(resolutionBufferSize(gate, gate, large, true) == std::make_pair(2880, 2160), "and not the larger");
+    // A gate on whole pixels is a little off the resolution's shape, and the size exact.
+    CHECK(resolutionBufferSize({0, 422, 500, 281}, {0, 422, 500, 281}, Resolution{1920, 1080}, false) == std::make_pair(1920, 1080),
+          "exact with the gate's edges rounded");
+    // The scene around the gate too, at the gate's density.
+    const PixelRect window{0, 0, 2880, 2360};
+    CHECK(resolutionBufferSize(window, gate, small, false) == std::make_pair(640, 524), "as many pixels to the gate");
+    const auto [width, height] = resolutionBufferSize({0, 0, 4000, 1000}, {1950, 0, 100, 1000}, Resolution{1600, 16000}, false);
+    CHECK(width == usdcc::usd::kMaxResolution && height == 4096, "no longer than a renderer takes, in its shape: %d by %d", width, height);
 }

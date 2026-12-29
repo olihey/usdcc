@@ -15,7 +15,12 @@ using usdcc::core::LogRecord;
 
 namespace {
 constexpr const char* kSource = "usd";
+thread_local int quietScopes = 0;
 }  // namespace
+
+QuietDiagnostics::QuietDiagnostics() { ++quietScopes; }
+
+QuietDiagnostics::~QuietDiagnostics() { --quietScopes; }
 
 TfDiagnosticBridge::TfDiagnosticBridge() { PXR_NS::TfDiagnosticMgr::GetInstance().AddDelegate(this); }
 
@@ -23,7 +28,7 @@ TfDiagnosticBridge::~TfDiagnosticBridge() { PXR_NS::TfDiagnosticMgr::GetInstance
 
 LogRecord TfDiagnosticBridge::toRecord(const PXR_NS::TfDiagnosticBase& diagnostic, LogLevel level) {
     LogRecord record;
-    record.level = diagnostic.GetQuiet() ? LogLevel::Debug : level;
+    record.level = diagnostic.GetQuiet() || quietScopes > 0 ? LogLevel::Debug : level;
     record.source = kSource;
     record.category = diagnostic.GetDiagnosticCodeAsString();
     record.message = diagnostic.GetCommentary();

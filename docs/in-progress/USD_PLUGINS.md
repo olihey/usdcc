@@ -379,7 +379,9 @@ Notes:
   out in groups ([RENDERER_HINTS.md](../done/RENDERER_HINTS.md) §8).
 - What usdcc Line's adds: `min_alpha` and `max_alpha` in a `render` entry, for the mean of the
   picture's alpha. Its lines are black on a transparent background, so the mean of the colors is 0
-  whether it drew them or not.
+  whether it drew them or not. The check's scene gives 0.043 with lines 1.5 pixels wide, and 0.0098
+  from the version that has `line:referenceHeight`: its widths are pixels of 1080 rows, so a line is
+  a third of a pixel wide in the check's picture of 240. `min_alpha` is 0.002, below both.
 - A pack names no folder of the machine it was built on. `check_usd_plugin.py` fails a text
   file that names a `--forbid` folder (the build's) or the folder of an SDK given with
   `--sdk`: RenderMan's `oslc` writes its own folder into each shader it compiles, which the
@@ -1145,6 +1147,7 @@ packs/
       pack.json                    what was installed, and its content hash
       plugin/usd/plugInfo.json     includes */resources/
       plugin/usd/<its folders>/    as the pack is built
+      python/                      only if it brings Python of usdcc's (§10.3)
       bin/                         Windows only: the pack's own DLLs
       lib -> <usdcc>/lib           Linux and macOS: a link, made again at every start
       licenses/  .in-use
@@ -1203,6 +1206,12 @@ How they are made:
   signed copy of the bundle, so each binary has its own signature), and on Windows from the
   pack itself. Title and description come from [deps/packs.json](../../deps/packs.json), not the
   pins: an edit to a pin, or to `usd_plugin_asset.py`, renames and rebuilds packs.
+- **A pack may bring Python of usdcc's,** such as a panel for its renderer: a plugin folder
+  ([PLUGINS.md](../done/PLUGINS.md) §1) that its build installs in `plugin/usdcc/<name>`. An
+  installed pack is one plugin, so `deploy.py` moves that folder's `python` to the pack's own
+  and puts its manifest's `"python"` into the pack's. It fails on a second one, and on one with a USD
+  or C++ part. usdcc Line's panel for line styles is made so. A deploy that ships a pack in it
+  doesn't load that part.
 - **On Linux and macOS a pack may have nothing in `lib/`,** where the installed pack has its link:
   it keeps its own libraries under `plugin/usd/`, as MoonRay's does, and Cycles' (Open Image
   Denoise in `plugin/usd/hdCycles/lib`, §7 phase 5). `deploy.py` fails on one that doesn't.
@@ -1388,7 +1397,7 @@ and keep, what a new version means for the chosen packs, the unattended install)
   `make_test_pack.py` folder for both versions. The packs' side of it is in `app_packs_test.cpp`;
   the questions before the download, in an install, weren't seen. It needs `vpk`.
 - **A real pack through the whole route,** and a `release.yml` run with the new steps.
-- **A pack that isn't render delegates or a schema:** file formats, a usdcc plugin in Python or C++.
+- **A pack that isn't render delegates or a schema:** file formats, a usdcc plugin of its own.
 - **Two usdcc at once from one AppImage** are mounted in two places and share one link. While
   the first runs, the second loads through the first's mount, which is the same version; when
   the first quits, what the second loads afterwards (a shader, a new `execComp`) is missing. A

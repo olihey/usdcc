@@ -30,6 +30,7 @@
 #include <QPoint>
 #include <QPointer>
 #include <QImage>
+#include <QRect>
 #include <QString>
 #include <QWindow>
 
@@ -131,7 +132,11 @@ struct ViewportLayer {
     PXR_NS::SdfPath renderPass;  // the RenderPass prim it's drawn as; empty: the full scene
     LayerBlend blend = LayerBlend::Over;
     double opacity = 1.0;  // 0-1
-    std::optional<int> renderScale;  // one of kRenderScales, of the viewport's size; none: the viewport's
+    std::optional<int> renderScale;  // one of kRenderScales, of the viewport's resolution or size; none: the viewport's
+    // A frame in which something moved is shown once this renderer has drawn it too, or after
+    // ViewportLayers::kLongestWait. Without it, one that works in the background shows its last
+    // picture until it has the next, over a base that has moved on.
+    bool waitForPicture = false;
     bool operator==(const ViewportLayer&) const = default;
 };
 
@@ -189,14 +194,26 @@ public:
     // Drive or Locked: done with a drag now (for a drag that ends some other way).
     bool isDriving() const { return m_driving; }
     ViewRect gate() const;
+    // The part of the window Hydra renders, in the window's pixels: the gate, on whole ones, or
+    // all of it (Fill Viewport, or DisplayOptions::renderOutsideGate). Around it there is only
+    // the background, and nothing to pick.
+    PixelRect renderedPixels() const;
 
     // Whether firstFrameRendered() has already fired for the current stage.
     bool hasRenderedFirstFrame() const { return m_firstFrameRendered; }
-    // The last frame drawn, at the window's size in pixels; null before the first. For a
+    // The last frame drawn, at the window's size in pixels, or the picture's while
+    // setRendersPicture() is on; null before the first. For a
     // session's preview where the screen can't be captured (docs/done/SESSIONS.md §6.2). A
     // change still waiting for its frame (setSelectedPaths(), setDisplayOptions(), a camera
     // move) is drawn first, so the picture is the viewport's as it is now.
     QImage grabFrame();
+    // The same without what is around renderedPixels(): the gate alone where only that is
+    // rendered; or the picture, while setRendersPicture() is on.
+    QImage grabRendered();
+    // For a playblast (docs/done/VIEWPORT_CAMERA.md §4): while on, and with a resolution, each
+    // frame is the gate alone at exactly that size, the grid and the overlays included. The
+    // window shows it scaled to where the gate is, and the mouse goes by the window as ever.
+    void setRendersPicture(bool on);
     // How many frames the window has set out to draw while on screen: each one presented,
     // unless there's no GL (tests, offscreen) or the engine failed. A burst of changes before
     // the next frame (requestUpdate()) is one. For tests that count redraws.
@@ -237,6 +254,12 @@ public:
     bool setLayerRenderer(const std::string& id, const PXR_NS::TfToken& renderer);
     // Its name, or the renderer's: its id where it isn't installed.
     QString layerTitle(const ViewportLayer& layer) const;
+    // Whether the viewport's own renderer, under the layers, is drawn. Without its picture they lie
+    // over the background, and it doesn't work meanwhile. Always true without layers, so that
+    // taking the last one away never leaves an empty viewport. An AOV other than color is shown
+    // whatever this is.
+    bool isBaseShown() const { return m_baseShown; }
+    void setBaseShown(bool shown);
     // Settings > Renderers has other values: the layers' renderers take them.
     void layerSettingsChanged();
 
@@ -252,10 +275,12 @@ public:
     // defaults. Only values that differ from the delegate's are set, so a progressive
     // renderer restarts only for a real change.
     void setRendererSettings(const PXR_NS::TfToken& pluginId, const RendererSettingValues& values);
-    // The current delegate's commands ("Reload Shaders", ...); none before the first frame.
-    PXR_NS::HdCommandDescriptors rendererCommands() const;
-    // Runs one with its arguments' defaults; false if the delegate doesn't have it.
-    bool runRendererCommand(const PXR_NS::TfToken& name);
+    // The current delegate's commands ("Reload Shaders", ...), or with the id of one of the
+    // layers() its delegate's; none before the first frame, nor for a layer that is off.
+    PXR_NS::HdCommandDescriptors rendererCommands(const std::string& layer = {}) const;
+    // Runs one, with the delegate's defaults for the arguments `args` leaves out. False if the
+    // delegate doesn't have it or it failed.
+    bool runRendererCommand(const PXR_NS::TfToken& name, const PXR_NS::HdCommandArgs& args = {}, const std::string& layer = {});
 
     // The orbit/pan/zoom camera's state. Exposed so a caller duplicating a
     // ViewportViewPanel (see ViewPanel::duplicate()) can make the copy start
@@ -424,6 +449,12 @@ public:
         // "<width>x<height>"; and how dark the mask outside it is (0-1).
         std::string resolution = "fill";
         double gateMaskOpacity = 0.7;
+        // Whether Hydra renders the scene around the gate too. Off, it renders the gate alone,
+        // which has fewer pixels.
+        bool renderOutsideGate = false;
+        // Whether a resolution larger than the gate on screen is rendered at the gate's own
+        // pixels. Off, it's rendered as large as it is, and scaled down.
+        bool capResolution = false;
         // Safe frames over the gate (§6): action and title safe as a percentage of it, a
         // centre cross, and an aspect guide's width over height (0: none).
         bool safeAction = false;
@@ -432,8 +463,9 @@ public:
         double safeTitlePercent = 90.0;
         bool safeCenter = false;
         double safeAspect = 0.0;
-        // Render scale (§5): Hydra renders at this percentage of the device pixels (100, 75,
-        // 50 or 25), scaled up, and the grid, outline and gizmos are drawn at full size.
+        // Render scale (§5): Hydra renders at this percentage of the resolution, or of the device
+        // pixels without one (100, 75, 50 or 25), and the grid, outline and gizmos are drawn at
+        // full size.
         int renderScale = 100;
         // What a tumble, pan or dolly does through a stage camera (§2): "detach" leaves it for
         // the orbit camera, "drive" moves it (one undo step a drag), "locked" does nothing.
@@ -584,7 +616,8 @@ Q_SIGNALS:
     void rendererPluginsChanged();
     // setRendererPlugin() switched it.
     void rendererChanged();
-    // layers() is another list: setLayers(), or one was switched off.
+    // layers() is another list, by setLayers() or as one was switched off, or isBaseShown()
+    // changed.
     void layersChanged();
 
     // Any mouse button pressed in the viewport. Its panel takes this as
@@ -678,6 +711,11 @@ private:
     void startGlDebugLog();
     // Binds m_framebuffer, (re)made at `width` x `height` device pixels.
     void bindFramebuffer(int width, int height);
+    // Draws the colors of `from` over `area` of the framebuffer `target`, scaled smoothly, also to
+    // less than half the size.
+    void blitColor(const QOpenGLFramebufferObject& from, unsigned int target, const QRect& area);
+    // Shows m_framebuffer in the window, with the HUD over it.
+    void present();
     // Draws a frame at once: only where one must exist before returning (grabFrame(), an
     // expose). Everything else asks with scheduleFrame().
     void renderNow();
@@ -738,6 +776,22 @@ private:
     PXR_NS::GfFrustum computeFrustum() const;
     // Width over height of the window, in device pixels.
     double windowAspect() const;
+    // setRendersPicture() is on, and there is a resolution to render at.
+    bool m_rendersPicture = false;
+    bool rendersPicture() const { return m_rendersPicture && !m_previewMode && gateResolution().has_value(); }
+    // While a picture is drawn, the view is the picture: as a window of the resolution's size that
+    // the gate fills, a pixel for each of its own. Everything that draws goes by viewSize(),
+    // pixelSize() and uiPixelRatio(), so it needs no other case. Only within PictureScope.
+    class PictureScope;
+    bool m_drawsPicture = false;
+    // The window's size in logical pixels, or the picture's.
+    QSize viewSize() const;
+    // Framebuffer pixels to a UI pixel at 100 %, for the widths of lines: the screen's, or what
+    // gives a picture lines as wide for its size as on screen, at least a pixel.
+    double uiPixelRatio() const;
+    // The width of a line that is a device pixel wide on screen, whatever the UI's scale: that, or
+    // as wide for a picture's size.
+    float thinLine() const;
     // Whether the camera looked through is orthographic: the stage camera's, or the
     // orbit camera's.
     bool orthographicNow() const;
@@ -769,6 +823,10 @@ private:
     usdcc::tools::ToolContext buildToolContext();
     PXR_NS::GfVec2d ndcFromPixel(const QPointF& pixelPos) const;
     PXR_NS::SdfPath pickPrim(const PXR_NS::GfVec2d& ndcPos);
+    // Whether a point of the window is in renderedPixels(): nothing outside can be picked.
+    bool rendersAt(const PXR_NS::GfVec2d& ndcPos) const;
+    // The window's size in device pixels, or the picture's.
+    QSize pixelSize() const;
     // What Hydra draws under `ndcPos`, and where: geometry only, not a light's or a
     // camera's lines.
     struct SurfaceHit {
@@ -844,13 +902,19 @@ private:
     std::vector<ViewportLayer> m_layers;
     // Whether the next frame has any of them.
     bool layersShown() const;
-    // Says how the frame's layers are drawn: onto m_framebuffer, `size` large, rendered at
-    // `renderSize` with the frame's lights. Then drawLayers(), after the engine has drawn, does it.
+    bool m_baseShown = true;
+    // Whether the next frame has the engine's picture.
+    bool drawsBase() const;
+    // Says how the frame's layers are drawn: onto `area` of m_framebuffer (from the bottom left),
+    // which `projection` sees, rendered at `renderSize` with the frame's lights,
+    // or at their own share of `fullSize`. Then drawLayers(),
+    // after the engine has drawn, does it.
     // Draws and returns their lines in mirrors, which the engine takes.
     std::vector<MirrorLinesLayer> prepareLayers(const usdcc::tools::ToolContext& ctx,
                                                 const std::vector<PXR_NS::GlfSimpleLight>& lights,
                                                 const PXR_NS::GlfSimpleMaterial& material, const PXR_NS::GfVec4f& ambient,
-                                                const QSize& renderSize, const QSize& size);
+                                                const PXR_NS::GfMatrix4d& projection, const QSize& fullSize,
+                                                const QSize& renderSize, const QRect& area);
     void drawLayers();
     // Draws the grid, the gizmos and the HUD's image; made and freed with the engine.
     std::unique_ptr<ViewportOverlayRenderer> m_overlayRenderer;
@@ -883,8 +947,9 @@ private:
     RendererSettingValues m_rendererSettings;
     // What Storm and the gizmo draw into; copied to the window each frame.
     std::unique_ptr<QOpenGLFramebufferObject> m_framebuffer;
-    // What Hydra renders into at a render scale below 100 %, then scaled up into m_framebuffer,
-    // and with layers, which are blended over the copy.
+    // What Hydra renders into when that isn't as large as where it goes in m_framebuffer (a
+    // resolution, a render scale), then scaled into it, and with layers, which are blended over
+    // the copy.
     std::unique_ptr<QOpenGLFramebufferObject> m_scaledFramebuffer;
     // The framebuffer Hydra renders into this frame: m_framebuffer, or the scaled one.
     QOpenGLFramebufferObject* bindHydraFramebuffer(int width, int height);

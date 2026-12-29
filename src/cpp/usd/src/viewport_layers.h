@@ -18,13 +18,16 @@
 #include <pxr/base/tf/token.h>
 #include <pxr/imaging/glf/simpleLight.h>
 #include <pxr/imaging/glf/simpleMaterial.h>
+#include <pxr/imaging/hd/command.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usdImaging/usdImagingGL/renderParams.h>
 
 #include <QColor>
+#include <QPoint>
 #include <QSize>
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -67,6 +70,8 @@ public:
     // `hydra` has just drawn `of` into it.
     void drawn(PictureOf of, const ViewportHydra& hydra);
     void drop();
+    // Whether the framebuffer has a picture of `wanted`, finished or not.
+    bool isOf(const PictureOf& wanted) const { return m_of == wanted; }
     // Whether the frame it was drawn in was the last one. Not asked of the renderer later: a path
     // tracer may have finished since, with samples that aren't in the picture yet.
     bool finished() const { return m_finished; }
@@ -80,6 +85,10 @@ class USDCC_USD_UI_API ViewportLayers {
 public:
     // Makes a layer's engine: makeViewportHydra(), or a test's stand-in.
     using MakeEngine = std::function<std::unique_ptr<ViewportHydra>(const PXR_NS::TfToken& renderer)>;
+
+    // How long one layer with ViewportLayer::waitForPicture can hold up a frame: the window
+    // answers nothing meanwhile, and a path tracer may take minutes.
+    static constexpr std::chrono::milliseconds kLongestWait{500};
 
     // Needs the viewport's GL context current in keepOnly(), draw(), releaseStage() and the
     // destructor: the engines and the framebuffers are made and freed there. Without any context
@@ -104,9 +113,16 @@ public:
         // The viewport's selection, not drawn by a layer: a render index shared with the
         // viewport's own renderer holds it.
         PXR_NS::SdfPathVector selected;
+        QSize fullSize;                  // what a layer's own render scale is a share of
         QSize size;                      // what a layer without a render scale of its own renders at
         unsigned int target = 0;         // the framebuffer blended onto, bound again afterwards
+        // The part of it the layers cover, with its GL viewport left there: its size, and where
+        // it is, from the bottom left as GL counts.
         QSize targetSize;
+        QPoint targetOrigin;
+        // Without the picture of the viewport's own renderer under them: all of them leave their
+        // depth in the target, as that would, for what is drawn after the layers.
+        bool alone = false;
         // The viewport's own renderer takes lines in mirrors (drawMirrorLines()), so the layers
         // leave them out of their pictures.
         bool mirrorLinesTaken = false;
@@ -155,6 +171,11 @@ public:
     // wasn't drawn.
     std::optional<HudProgress> progress(const std::string& id) const;
 
+    // The commands of the layer `id`'s renderer, and running one. None, and false, without an
+    // engine: for a layer that is off or wasn't drawn yet.
+    PXR_NS::HdCommandDescriptors rendererCommands(const std::string& id) const;
+    bool runRendererCommand(const std::string& id, const PXR_NS::TfToken& name, const PXR_NS::HdCommandArgs& args);
+
     // Whether every layer drawn last is finished. Yes while they are halted.
     bool isConverged() const;
     // Pauses the renderers that work between frames (or stops those that can't pause), and
@@ -164,6 +185,8 @@ public:
     void releaseStage();
     // Settings > Renderers changed: the next frame hands the renderers their values again.
     void settingsChanged();
+    // Another limit than kLongestWait, for tests.
+    void setLongestWait(std::chrono::milliseconds wait) { m_longestWait = wait; }
 
 private:
     struct Engine;
@@ -180,7 +203,9 @@ private:
     std::unique_ptr<Blender> m_blender;
     std::optional<PXR_NS::UsdImagingGLRenderParams> m_lastParams;  // the last draw()'s
     std::vector<Failure> m_failuresAhead;                          // drawMirrorLines()'s, for draw() to name
+    std::chrono::milliseconds m_longestWait = kLongestWait;
     bool m_running = true;
+    bool m_alone = false;  // the last draw()'s Frame::alone
 };
 
 }  // namespace usdcc::usd

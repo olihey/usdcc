@@ -17,7 +17,9 @@
 #include <QOpenGLVertexArrayObject>
 
 #include <algorithm>
+#include <chrono>
 #include <exception>
+#include <thread>
 #include <utility>
 
 namespace usdcc::usd {
@@ -77,6 +79,8 @@ void main() {
 // How far behind what is there a pixel may be and still count as on it, as a fraction of the
 // distance: the selection overlay's.
 constexpr float kDepthTolerance = 0.003f;
+// Never behind: the layer is drawn everywhere, and leaves its depth where it's the nearer one.
+constexpr float kAnyDepth = 1e30f;
 
 // A framebuffer's depth as a texture, which a shader can read.
 class DepthCopy {
@@ -86,8 +90,8 @@ public:
     DepthCopy(const DepthCopy&) = delete;
     DepthCopy& operator=(const DepthCopy&) = delete;
 
-    // Leaves another framebuffer bound.
-    void take(unsigned int framebuffer, const QSize& size) {
+    // Takes `size` of it from `origin` on. Leaves another framebuffer bound.
+    void take(unsigned int framebuffer, const QPoint& origin, const QSize& size) {
         auto* gl = QOpenGLContext::currentContext()->extraFunctions();
         if (size != m_size) {
             release();
@@ -111,8 +115,8 @@ public:
         gl->glDisable(GL_SCISSOR_TEST);
         gl->glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
         gl->glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_framebuffer);
-        gl->glBlitFramebuffer(0, 0, size.width(), size.height(), 0, 0, size.width(), size.height(), GL_DEPTH_BUFFER_BIT,
-                              GL_NEAREST);
+        gl->glBlitFramebuffer(origin.x(), origin.y(), origin.x() + size.width(), origin.y() + size.height(), 0, 0,
+                              size.width(), size.height(), GL_DEPTH_BUFFER_BIT, GL_NEAREST);
     }
     unsigned int texture() const { return m_texture; }
     void release() {
@@ -285,7 +289,7 @@ void ViewportLayers::render(Engine& engine, const ViewportLayer& layer, const Fr
     }
     QSize size = frame.size;
     if (layer.renderScale) {
-        const auto [width, height] = scaledBufferSize(frame.targetSize.width(), frame.targetSize.height(), *layer.renderScale);
+        const auto [width, height] = scaledBufferSize(frame.fullSize.width(), frame.fullSize.height(), *layer.renderScale);
         size = QSize(width, height);
     }
     const bool drawsModes = HydraViewportWindow::rendererDrawsShadingModes(layer.renderer);
@@ -309,6 +313,8 @@ void ViewportLayers::render(Engine& engine, const ViewportLayer& layer, const Fr
     wanted.shading = shading;
     wanted.mirrorLinesApart = frame.mirrorLinesTaken && hydra.tellsMirrorLines();
     if (!engine.redrawDue && engine.picture.stands(wanted, hydra)) return;
+    // A picture that only refines isn't waited for again.
+    const bool waits = layer.waitForPicture && m_running && !engine.picture.isOf(wanted);
     engine.picture.drop();  // whatever happens to it below
 
     hydra.requestColorAov();
@@ -332,17 +338,31 @@ void ViewportLayers::render(Engine& engine, const ViewportLayer& layer, const Fr
             format.setInternalTextureFormat(GL_RGBA8);
             engine.framebuffer = std::make_unique<QOpenGLFramebufferObject>(size, format);
         }
-        engine.framebuffer->bind();
-        clearToNothing(size, true);
     }
     engine.redrawDue = false;
     const PXR_NS::UsdPrim root = frame.stage->GetPseudoRoot();
-    if (shading == ShadingMode::HiddenLine) {
-        renderHiddenLineSurfaces(hydra, root, params, frame.view, frame.projection);
+    const auto drawOnce = [&]() {
         if (engine.framebuffer) engine.framebuffer->bind();
-        clearToNothing(size, false);
+        clearToNothing(size, true);
+        if (shading == ShadingMode::HiddenLine) {
+            renderHiddenLineSurfaces(hydra, root, params, frame.view, frame.projection);
+            if (engine.framebuffer) engine.framebuffer->bind();
+            clearToNothing(size, false);
+        }
+        hydra.render(root, params);
+    };
+    drawOnce();
+    if (waits) {
+        // Drawn again until it's done: a frame pass finds out about its buffers only as it draws,
+        // and a renderer may start on what changed only when it's asked again. Each pause is a
+        // tenth of the time so far, so that drawing doesn't take the time the renderer needs.
+        using Clock = std::chrono::steady_clock;
+        const Clock::time_point start = Clock::now();
+        for (Clock::duration waited{}; !hydra.isConverged() && waited < m_longestWait; waited = Clock::now() - start) {
+            std::this_thread::sleep_for(std::clamp<Clock::duration>(waited / 10, std::chrono::milliseconds(1), std::chrono::milliseconds(20)));
+            drawOnce();
+        }
     }
-    hydra.render(root, params);
     engine.picture.drawn(std::move(wanted), hydra);
     const PXR_NS::HdFormat format = hydra.colorBufferFormat();
     if (format == PXR_NS::HdFormatInvalid || isDisplayReferred(format) == engine.displayReferred) return;
@@ -356,21 +376,22 @@ void ViewportLayers::blend(Engine& engine, const ViewportLayer& layer, const Fra
     if (!m_blender->ready) return;
     auto* gl = QOpenGLContext::currentContext()->extraFunctions();
     const bool depthTested = layer.blend == LayerBlend::DepthTested;
-    QOpenGLShaderProgram& program = depthTested ? m_blender->depthTested : m_blender->over;
-    if (depthTested) {
+    const bool withDepth = depthTested || frame.alone;
+    QOpenGLShaderProgram& program = withDepth ? m_blender->depthTested : m_blender->over;
+    if (withDepth) {
         // The target's again for each layer: the last one may have left its own there.
-        m_blender->layerDepth.take(engine.framebuffer->handle(), engine.framebuffer->size());
-        m_blender->targetDepth.take(frame.target, frame.targetSize);
+        m_blender->layerDepth.take(engine.framebuffer->handle(), QPoint(), engine.framebuffer->size());
+        m_blender->targetDepth.take(frame.target, frame.targetOrigin, frame.targetSize);
         gl->glActiveTexture(GL_TEXTURE1);
         gl->glBindTexture(GL_TEXTURE_2D, m_blender->layerDepth.texture());
         gl->glActiveTexture(GL_TEXTURE2);
         gl->glBindTexture(GL_TEXTURE_2D, m_blender->targetDepth.texture());
     }
     gl->glBindFramebuffer(GL_FRAMEBUFFER, frame.target);
-    gl->glViewport(0, 0, frame.targetSize.width(), frame.targetSize.height());
+    gl->glViewport(frame.targetOrigin.x(), frame.targetOrigin.y(), frame.targetSize.width(), frame.targetSize.height());
     GLint depthFunction = GL_LESS;
     gl->glGetIntegerv(GL_DEPTH_FUNC, &depthFunction);
-    if (depthTested) {
+    if (withDepth) {
         // The shader tests, and writes the depth: GL writes none with its own test off.
         gl->glEnable(GL_DEPTH_TEST);
         gl->glDepthFunc(GL_ALWAYS);
@@ -385,27 +406,31 @@ void ViewportLayers::blend(Engine& engine, const ViewportLayer& layer, const Fra
     gl->glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     gl->glActiveTexture(GL_TEXTURE0);
     gl->glBindTexture(GL_TEXTURE_2D, engine.framebuffer->texture());
-    // Only a render scale below 100 % needs more than the nearest.
-    const GLint filter = engine.framebuffer->size() == frame.targetSize ? GL_NEAREST : GL_LINEAR;
-    gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+    // Only a picture of another size (a resolution, a render scale) needs more than the nearest;
+    // one more than twice as large its mipmaps too, or pixels would be skipped.
+    const QSize drawn = engine.framebuffer->size();
+    const GLint filter = drawn == frame.targetSize ? GL_NEAREST : GL_LINEAR;
+    const bool mipmaps = drawn.width() > frame.targetSize.width() * 2 || drawn.height() > frame.targetSize.height() * 2;
+    if (mipmaps) gl->glGenerateMipmap(GL_TEXTURE_2D);
+    gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mipmaps ? GL_LINEAR_MIPMAP_LINEAR : filter);
     gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
     program.bind();
     program.setUniformValue("picture", 0);
     program.setUniformValue("opacity", static_cast<float>(std::clamp(layer.opacity, 0.0, 1.0)));
-    if (depthTested) {
+    if (withDepth) {
         const PXR_NS::GfMatrix4d& p = frame.projection;
         program.setUniformValue("pictureDepth", 1);
         program.setUniformValue("targetDepth", 2);
         program.setUniformValue("depthRows", static_cast<float>(p[2][2]), static_cast<float>(p[3][2]),
                                 static_cast<float>(p[2][3]), static_cast<float>(p[3][3]));
-        program.setUniformValue("tolerance", kDepthTolerance);
+        program.setUniformValue("tolerance", depthTested ? kDepthTolerance : kAnyDepth);
     }
     m_blender->vao.bind();
     gl->glDrawArrays(GL_TRIANGLES, 0, 3);
     // Back to what the drawing after this (the grid) expects.
     m_blender->vao.release();
     program.release();
-    if (depthTested) {
+    if (withDepth) {
         for (const GLenum unit : {GL_TEXTURE2, GL_TEXTURE1}) {
             gl->glActiveTexture(unit);
             gl->glBindTexture(GL_TEXTURE_2D, 0);
@@ -437,9 +462,9 @@ void ViewportLayers::keepOnly(const std::vector<ViewportLayer>& layers) {
         });
     });
     if (m_engines.empty()) m_blender.reset();
-    const bool depths = std::any_of(layers.begin(), layers.end(), [](const ViewportLayer& layer) {
-        return layer.enabled && layer.blend == LayerBlend::DepthTested;
-    });
+    const bool depths = m_alone || std::any_of(layers.begin(), layers.end(), [](const ViewportLayer& layer) {
+                            return layer.enabled && layer.blend == LayerBlend::DepthTested;
+                        });
     if (m_blender && !depths) {
         m_blender->layerDepth.release();
         m_blender->targetDepth.release();
@@ -502,6 +527,7 @@ std::vector<ViewportLayers::Failure> ViewportLayers::draw(const std::vector<View
     for (const std::unique_ptr<Engine>& engine : m_engines) engine->drawn = false;
     if (!frame.stage || frame.size.isEmpty()) return failures;
     m_lastParams = frame.params;
+    m_alone = frame.alone;
 
     for (const ViewportLayer& layer : layers) {
         if (!layer.enabled) continue;
@@ -517,7 +543,8 @@ std::vector<ViewportLayers::Failure> ViewportLayers::draw(const std::vector<View
     }
     if (QOpenGLContext* context = QOpenGLContext::currentContext()) {
         context->functions()->glBindFramebuffer(GL_FRAMEBUFFER, frame.target);
-        context->functions()->glViewport(0, 0, frame.targetSize.width(), frame.targetSize.height());
+        context->functions()->glViewport(frame.targetOrigin.x(), frame.targetOrigin.y(), frame.targetSize.width(),
+                                         frame.targetSize.height());
     }
     return failures;
 }
@@ -593,6 +620,23 @@ void ViewportLayers::releaseStage() {
         engine->picture.drop();
         engine->drawn = false;
     }
+}
+
+PXR_NS::HdCommandDescriptors ViewportLayers::rendererCommands(const std::string& id) const {
+    for (const std::unique_ptr<Engine>& engine : m_engines) {
+        if (engine->id == id && engine->hydra) return engine->hydra->rendererCommands();
+    }
+    return {};
+}
+
+bool ViewportLayers::runRendererCommand(const std::string& id, const PXR_NS::TfToken& name, const PXR_NS::HdCommandArgs& args) {
+    for (const std::unique_ptr<Engine>& engine : m_engines) {
+        if (engine->id != id || !engine->hydra) continue;
+        const bool ran = engine->hydra->runRendererCommand(name, args);
+        engine->picture.drop();
+        return ran;
+    }
+    return false;
 }
 
 void ViewportLayers::settingsChanged() {

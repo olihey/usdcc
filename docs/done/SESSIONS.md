@@ -95,6 +95,7 @@ What each panel would store:
 | Outliner | Expanded paths, search text, type filter, scroll position. **Done.** Exactly the saved rows come back open: a stage with a single root prim shows it expanded by default, but one that was collapsed stays collapsed. |
 | USDA | What it shows (a layer, flattened, or a file) and the scroll position. **Done.** |
 | Python panels | Whatever `save_state()` returns (anything that converts to JSON); `restore_state(state)` gets it back. **Done.** |
+| Viewport Renderer | The viewport picked, by its panel's name, and the layer ([VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §7). **Done.** |
 | Attributes, Material Editor | Nothing of their own: they show the selection, which the stage brings back. |
 | Layer Editor, Dependencies | Nothing yet: they come back as they start. |
 

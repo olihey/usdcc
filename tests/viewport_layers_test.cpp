@@ -10,6 +10,7 @@
 #include "usdcc/tools/tool_set.h"
 #include "usdcc/usd/hydra_viewport_window.h"
 #include "usdcc/usd/stage_manager.h"
+#include "usdcc/usd/viewport_renderer_view_panel.h"
 #include "usdcc/usd/viewport_view_panel.h"
 
 #include <pxr/base/gf/half.h>
@@ -20,6 +21,7 @@
 
 #include <QAbstractItemModel>
 #include <QAction>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDialog>
@@ -33,6 +35,7 @@
 #include <QPushButton>
 #include <QSpinBox>
 
+#include <chrono>
 #include <cmath>
 #include <map>
 #include <memory>
@@ -46,12 +49,19 @@ using usdcc::usd::ShadingMode;
 using usdcc::usd::ViewportHydra;
 using usdcc::usd::ViewportLayer;
 using usdcc::usd::ViewportLayers;
+using usdcc::usd::ViewportRendererViewPanel;
 using usdcc::usd::ViewportViewPanel;
 
 namespace {
 const PXR_NS::TfToken kEmbree("HdEmbreeRendererPlugin");
 const PXR_NS::TfToken kStorm("HdStormRendererPlugin");
 const PXR_NS::TfToken kMissing("HdNoSuchRendererPlugin");
+
+// Whether `panel` shows the settings of `layer` of `viewport`; empty: of its own renderer.
+bool showsLayer(const ViewportRendererViewPanel& panel, const ViewportViewPanel& viewport, const char* layer) {
+    const ViewportRendererViewPanel::Target target = panel.target();
+    return target.viewport == viewport.id() && target.layer == layer;
+}
 
 // What the engines made for one ViewportLayers were asked, by renderer.
 struct Record {
@@ -62,6 +72,7 @@ struct Record {
     int selections = 0;
     bool halted = false;
     bool converged = true;
+    int rendersLeft = 0;  // until it has converged, whatever `converged` says
     int throwsLeft = 0;
     std::map<PXR_NS::TfToken, PXR_NS::VtValue> settings;
     PXR_NS::GfVec2i size{0, 0};
@@ -76,6 +87,7 @@ struct Record {
     bool tellsMirrorLines = false;
     bool mirrorLinesApart = false;
     std::shared_ptr<const usdcc::usd::MirrorLines> mirrorLines;
+    std::vector<std::pair<std::string, PXR_NS::HdCommandArgs>> commands;
 };
 using Records = std::map<PXR_NS::TfToken, Record>;
 
@@ -91,8 +103,14 @@ public:
         return found == m_record.settings.end() ? PXR_NS::VtValue() : found->second;
     }
     void setRendererSetting(const PXR_NS::TfToken& key, const PXR_NS::VtValue& value) override { m_record.settings[key] = value; }
-    PXR_NS::HdCommandDescriptors rendererCommands() const override { return {}; }
-    bool runRendererCommand(const PXR_NS::TfToken&) override { return false; }
+    PXR_NS::HdCommandDescriptors rendererCommands() const override {
+        return {PXR_NS::HdCommandDescriptor(PXR_NS::TfToken("write"), "Write",
+                                            {PXR_NS::HdCommandArgDescriptor(PXR_NS::TfToken("file"), PXR_NS::VtValue(std::string()))})};
+    }
+    bool runRendererCommand(const PXR_NS::TfToken& name, const PXR_NS::HdCommandArgs& args) override {
+        m_record.commands.emplace_back(name.GetString(), args);
+        return name == "write";
+    }
     bool isPauseSupported() const override { return true; }
     bool isStopSupported() const override { return false; }
     bool pauseRenderer() override { return m_record.halted = true; }
@@ -103,7 +121,7 @@ public:
     bool stopRenderer() override { return false; }
     bool restartRenderer() override { return false; }
     PXR_NS::VtDictionary renderStats() const override { return m_record.stats; }
-    bool isConverged() const override { return m_record.converged; }
+    bool isConverged() const override { return m_record.converged && m_record.rendersLeft == 0; }
     void requestColorAov() override {}
     PXR_NS::HdFormat colorBufferFormat() const override { return m_record.format; }
     std::vector<PXR_NS::TfToken> aovs() const override { return {PXR_NS::HdAovTokens->color}; }
@@ -132,6 +150,7 @@ public:
             throw std::runtime_error("a stand-in's failure");
         }
         m_record.rendered.push_back(params);
+        if (m_record.rendersLeft > 0) --m_record.rendersLeft;
     }
     void setPrimvarColoring(std::shared_ptr<const usdcc::usd::PrimvarColorSceneIndex::State>) override {}
     void setRenderPass(const PXR_NS::SdfPath& pass) override { m_record.renderPass = pass; }
@@ -140,6 +159,7 @@ public:
         m_record.selected = paths;
         ++m_record.selections;
     }
+    std::shared_ptr<const usdcc::usd::SelectedPixels> selectedPixels() override { return nullptr; }
     std::optional<Hit> pick(const PXR_NS::GfMatrix4d&, const PXR_NS::GfMatrix4d&, const PXR_NS::UsdPrim&,
                             const PXR_NS::UsdImagingGLRenderParams& params) override {
         if (m_record.pickThrows) throw std::runtime_error("a stand-in's failure");
@@ -171,6 +191,7 @@ ViewportLayer layerOf(const std::string& id, const PXR_NS::TfToken& renderer, Sh
 ViewportLayers::Frame frameOf(const PXR_NS::UsdStageRefPtr& stage) {
     ViewportLayers::Frame frame;
     frame.stage = stage;
+    frame.fullSize = QSize(640, 400);
     frame.size = QSize(320, 200);
     frame.targetSize = QSize(640, 400);
     frame.params.highlight = true;
@@ -323,6 +344,57 @@ USDCC_TEST(viewport_layers_keep_their_pictures) {
     CHECK(storm.scenesLeft == 1, "once");
 }
 
+USDCC_TEST(viewport_layers_that_are_waited_for) {
+    TestSettings testSettings;
+    const auto stage = PXR_NS::UsdStage::CreateInMemory();
+    Records records;
+    ViewportLayers renderers(standIns(records));
+    renderers.setLongestWait(std::chrono::seconds(60));  // more than the slowest machine needs
+    ViewportLayers::Frame frame = frameOf(stage);
+    std::vector<ViewportLayer> layers{layerOf("1", kEmbree)};
+    Record& embree = records[kEmbree];
+    // How often a frame asks for the picture, of a renderer that has it after `needed` times.
+    const auto asked = [&](int needed) {
+        embree.rendersLeft = needed;
+        const std::size_t before = embree.rendered.size();
+        renderers.draw(layers, frame);
+        return static_cast<int>(embree.rendered.size() - before);
+    };
+    CHECK(asked(3) == 1 && !renderers.isConverged(), "not waited for: shown as far as it is");
+    layers[0].waitForPicture = true;
+    CHECK(asked(3) == 1, "nor once it is, while the picture only refines");
+    frame.view.SetTranslate(PXR_NS::GfVec3d(0, 0, -5));
+    CHECK(asked(3) == 3 && renderers.isConverged(), "the camera moved: done in the same frame");
+    CHECK(asked(0) == 0, "and kept");
+    ++frame.stageSerial;
+    CHECK(asked(1) == 1, "one that is done at once isn't asked again");
+    layers[0].shading = ShadingMode::HiddenLine;
+    layers[0].renderer = kStorm;
+    records[kStorm].rendersLeft = 4;
+    renderers.draw(layers, frame);
+    CHECK(records[kStorm].rendered.size() == 4 && records[kStorm].rendered[2].drawMode == PXR_NS::UsdImagingGLDrawMode::DRAW_GEOM_ONLY,
+          "Hidden Line again with its surfaces: %zu", records[kStorm].rendered.size());
+    layers[0] = layerOf("1", kEmbree);
+    layers[0].waitForPicture = true;
+
+    renderers.draw(layers, frame);
+    renderers.setRunning(false);
+    ++frame.stageSerial;
+    CHECK(asked(3) == 1, "a halted one would never be done");
+    renderers.setRunning(true);
+
+    // One that takes longer is shown as far as it is, and refines from there.
+    renderers.setLongestWait(std::chrono::milliseconds(20));
+    embree.converged = false;
+    ++frame.stageSerial;
+    CHECK(asked(0) > 1 && !renderers.isConverged(), "asked until the time is up");
+    CHECK(asked(0) == 1, "once a frame after that");
+    embree.converged = true;
+    embree.throwsLeft = 1;
+    ++frame.stageSerial;
+    CHECK(renderers.draw(layers, frame).empty(), "one that fails is started afresh as ever");
+}
+
 USDCC_TEST(viewport_layers_have_settings_of_their_own) {
     TestSettings testSettings;
     const auto stage = PXR_NS::UsdStage::CreateInMemory();
@@ -347,6 +419,28 @@ USDCC_TEST(viewport_layers_have_settings_of_their_own) {
     layers[0].settings.clear();
     renderers.draw(layers, frame);
     CHECK(embree.settings.at(samples) == defaults.at(samples) && embree.made == 1, "and without it, the default, in the same engine");
+}
+
+USDCC_TEST(viewport_layers_run_commands) {
+    TestSettings testSettings;
+    const auto stage = PXR_NS::UsdStage::CreateInMemory();
+    Records records;
+    ViewportLayers renderers(standIns(records));
+    std::vector<ViewportLayer> layers{layerOf("1", kEmbree), layerOf("2", kStorm)};
+    const PXR_NS::TfToken write("write");
+    const PXR_NS::HdCommandArgs args{{"file", PXR_NS::VtValue(std::string("a.svg"))}};
+    CHECK(renderers.rendererCommands("1").empty() && !renderers.runRendererCommand("1", write, args), "none before it is drawn");
+    renderers.draw(layers, frameOf(stage));
+    const std::size_t drawn = records[kEmbree].rendered.size();
+    CHECK(renderers.rendererCommands("1").size() == 1 && renderers.rendererCommands("3").empty(), "its renderer's, and none of a layer there isn't");
+    CHECK(renderers.runRendererCommand("1", write, args), "it runs");
+    CHECK(records[kEmbree].commands.size() == 1 && records[kEmbree].commands[0].second == args && records[kStorm].commands.empty(),
+          "in that layer's renderer, with its arguments");
+    renderers.draw(layers, frameOf(stage));
+    CHECK(records[kEmbree].rendered.size() == drawn + 1, "which draws again, as a command may change its picture");
+    layers[0].enabled = false;
+    renderers.draw(layers, frameOf(stage));
+    CHECK(renderers.rendererCommands("1").empty(), "none while it is off");
 }
 
 USDCC_TEST(viewport_layers_picking_and_progress) {
@@ -565,6 +659,7 @@ USDCC_TEST(viewport_layers_in_the_window_and_sessions) {
     layers[0].opacity = 0.5;
     layers[0].name = "Lines";
     layers[0].renderScale = 50;
+    layers[0].waitForPicture = true;
     layers[0].blend = LayerBlend::DepthTested;
     layers[0].renderPass = PXR_NS::SdfPath("/Render/Characters");
     layers[0].settings[PXR_NS::TfToken("volumeRaymarchingStepSize")] = PXR_NS::VtValue(2.5f);
@@ -586,7 +681,7 @@ USDCC_TEST(viewport_layers_in_the_window_and_sessions) {
     entries.append(QJsonObject{{"id", "1"}, {"renderer", "HdEmbreeRendererPlugin"}});
     entries.append(QJsonObject{{"id", "3"}});
     entries.append(QJsonObject{{"renderer", "HdEmbreeRendererPlugin"}});
-    entries.append(QJsonObject{{"id", "4"}, {"renderer", "HdEmbreeRendererPlugin"}, {"opacity", 7}, {"shading", "sparkly"}, {"blend", "sideways"}, {"renderScale", 60}, {"renderPass", "not a path"}, {"settings", 3}});
+    entries.append(QJsonObject{{"id", "4"}, {"renderer", "HdEmbreeRendererPlugin"}, {"opacity", 7}, {"shading", "sparkly"}, {"blend", "sideways"}, {"renderScale", 60}, {"waitForPicture", "maybe"}, {"renderPass", "not a path"}, {"settings", 3}});
     broken.insert("layers", entries);
     restored->restoreSessionState(broken);
     std::vector<ViewportLayer> kept = layers;
@@ -629,6 +724,38 @@ USDCC_TEST(viewport_layers_list) {
     CHECK(window->layer("1")->renderPass.IsEmpty() && window->layers().size() == 3, "another stage: its pass was the last one's");
 }
 
+USDCC_TEST(viewport_layers_without_the_base) {
+    TestSettings testSettings;
+    usdcc::usd::StageManager stages;
+    auto toolSet = std::make_shared<usdcc::tools::ToolSet>();
+    auto panel = std::make_unique<ViewportViewPanel>(&stages, nullptr, toolSet, nullptr);
+    usdcc::usd::HydraViewportWindow* window = panel->hydraWindow();
+    int changes = 0;
+    QObject::connect(window, &usdcc::usd::HydraViewportWindow::layersChanged, window, [&changes]() { ++changes; });
+    window->setBaseShown(false);
+    CHECK(window->isBaseShown() && changes == 0 && !panel->saveSessionState().contains("baseShown"), "always shown without layers");
+
+    window->setLayers({layerOf("1", kStorm), layerOf("2", kEmbree)});
+    changes = 0;
+    window->setBaseShown(false);
+    window->setBaseShown(false);
+    CHECK(!window->isBaseShown() && changes == 1, "hidden, and said once");
+    std::unique_ptr<usdcc::ui::ViewPanel> copy(panel->duplicate());
+    CHECK(!static_cast<ViewportViewPanel*>(copy.get())->hydraWindow()->isBaseShown(), "in a duplicate too");
+    auto restored = std::make_unique<ViewportViewPanel>(&stages, nullptr, toolSet, nullptr);
+    QJsonObject state = panel->saveSessionState();
+    restored->restoreSessionState(state);
+    CHECK(!restored->hydraWindow()->isBaseShown(), "and in a session");
+    state.remove("baseShown");
+    restored->restoreSessionState(state);
+    CHECK(restored->hydraWindow()->isBaseShown() && restored->hydraWindow()->layers().size() == 2, "an older session shows it");
+
+    window->removeLayer("1");
+    CHECK(!window->isBaseShown(), "still hidden with one layer left");
+    window->removeLayer("2");
+    CHECK(window->isBaseShown(), "and back with the last one gone");
+}
+
 USDCC_TEST(viewport_layers_dialog) {
     TestSettings testSettings;
     usdcc::usd::StageManager stages;
@@ -645,18 +772,22 @@ USDCC_TEST(viewport_layers_dialog) {
     auto* pass = dialog->findChild<QComboBox*>("layerPass");
     auto* opacity = dialog->findChild<QDoubleSpinBox*>("layerOpacity");
     auto* scale = dialog->findChild<QComboBox*>("layerScale");
+    auto* wait = dialog->findChild<QCheckBox*>("layerWait");
     auto* up = dialog->findChild<QPushButton*>("layersUp");
     auto* down = dialog->findChild<QPushButton*>("layersDown");
     auto* remove = dialog->findChild<QPushButton*>("layersRemove");
     auto* settings = dialog->findChild<QPushButton*>("layerSettings");
-    CHECK(list && name && shading && blend && renderer && pass && opacity && scale && up && down && remove && settings, "its fields");
-    if (!(list && name && shading && blend && renderer && pass && opacity && scale && up && down && remove && settings)) return;
-    CHECK(list->count() == 0 && !name->isEnabled() && !remove->isEnabled(), "nothing to edit without layers");
+    CHECK(list && name && shading && blend && renderer && pass && opacity && scale && wait && up && down && remove && settings, "its fields");
+    if (!(list && name && shading && blend && renderer && pass && opacity && scale && wait && up && down && remove && settings)) return;
+    CHECK(list->count() == 1 && list->item(0)->text() == "Base" && !(list->item(0)->flags() & Qt::ItemIsUserCheckable) &&
+              list->item(0)->checkState() == Qt::Checked && !name->isEnabled() && !remove->isEnabled(),
+          "only the base without layers, which can't be hidden");
 
     window->addLayer(kStorm, "Lines");
     window->addLayer(kEmbree);
-    CHECK(list->count() == 2 && list->item(0)->text() == "HdEmbreeRendererPlugin" && list->item(1)->text() == "Lines",
-          "it follows, the one on top first");
+    CHECK(list->count() == 3 && list->item(0)->text() == "HdEmbreeRendererPlugin" && list->item(1)->text() == "Lines" &&
+              list->item(2)->text() == "Base",
+          "it follows, the one on top first and the base last");
     list->setCurrentRow(1);
     CHECK(name->isEnabled() && name->text() == "Lines" && shading->isEnabled() && !down->isEnabled() && up->isEnabled(), "Storm's, at the bottom");
     CHECK(shading->currentText() == "Hidden Line" && renderer->currentData().toString() == "HdStormRendererPlugin", "as it is");
@@ -679,6 +810,9 @@ USDCC_TEST(viewport_layers_dialog) {
           "each at once");
     choose(scale, "As the viewport");
     CHECK(!edited->renderScale, "and the viewport's scale again");
+    CHECK(!wait->isChecked() && !edited->waitForPicture, "not waited for");
+    wait->click();
+    CHECK(edited->waitForPicture && wait->isChecked() && !window->layer("2")->waitForPicture, "or waited for");
     CHECK(window->layer("2")->opacity == 1.0 && window->layer("2")->name.empty(), "the other one isn't touched");
     CHECK(pass->count() == 1, "no passes without a stage");
 
@@ -693,12 +827,29 @@ USDCC_TEST(viewport_layers_dialog) {
     QCoreApplication::processEvents();
     CHECK(window->layers()[1].id == "1" && window->layers().size() == 2, "a drag puts them in order");
 
-    // Its Renderer Settings.
+    // The base: its tick, its place and its own settings.
+    list->item(2)->setCheckState(Qt::Unchecked);
+    CHECK(!window->isBaseShown() && window->layer("1") && window->layer("2"), "its tick hides it");
+    window->setBaseShown(true);
+    CHECK(list->item(2)->checkState() == Qt::Checked, "and follows");
+    CHECK(!(list->item(2)->flags() & Qt::ItemIsDragEnabled) && (list->item(0)->flags() & Qt::ItemIsDragEnabled), "it stays where it is");
+    list->model()->moveRow(QModelIndex(), 1, QModelIndex(), 3);
+    QCoreApplication::processEvents();
+    CHECK(list->item(2)->text() == "Base" && window->layers()[0].id == "2" && window->layers().size() == 2,
+          "also when a layer is dropped under it");
+    list->setCurrentRow(2);
+    CHECK(!name->isEnabled() && !remove->isEnabled() && !up->isEnabled() && !down->isEnabled() && settings->isEnabled(), "nothing else to edit");
+    ViewportRendererViewPanel settingsPanel(&stages, nullptr);
+    settingsPanel.show();
+    settings->click();
+    CHECK(showsLayer(settingsPanel, *panel, ""), "the viewport's own settings");
+
+    // A layer's settings.
     list->setCurrentRow(1);
     settings->click();
-    const QPointer<QDialog> layerSettings = panel->findChild<QDialog*>("layerRendererSettingsDialog");
-    auto* samples = layerSettings ? layerSettings->findChild<QSpinBox*>("rendererSetting_ambientOcclusionSamples") : nullptr;
-    CHECK(samples != nullptr, "Embree's, in a dialog of their own");
+    CHECK(showsLayer(settingsPanel, *panel, "2"), "the picked layer's");
+    auto* samples = settingsPanel.findChild<QSpinBox*>("rendererSetting_ambientOcclusionSamples");
+    CHECK(samples != nullptr, "Embree's");
     if (samples) {
         samples->setValue(7);
         const PXR_NS::TfToken key("ambientOcclusionSamples");
@@ -707,9 +858,10 @@ USDCC_TEST(viewport_layers_dialog) {
               "the layer's, not the viewport's");
     }
     remove->click();
-    CHECK(window->layers().size() == 1 && window->layers()[0].id == "1" && list->count() == 1, "Remove");
-    CHECK(!layerSettings || !layerSettings->isVisible(), "whose settings close with it");
-    CHECK(!panel->showLayerSettingsDialog("2"), "and don't open again");
+    CHECK(window->layers().size() == 1 && window->layers()[0].id == "1" && list->count() == 2, "Remove");
+    CHECK(showsLayer(settingsPanel, *panel, "") && settingsPanel.isPinned(),
+          "whose settings give way to the viewport's own");
+    CHECK(!panel->showRendererSettings("2"), "and don't open again");
 }
 
 USDCC_TEST(viewport_layers_menu) {
@@ -736,11 +888,12 @@ USDCC_TEST(viewport_layers_menu) {
         QMenu menu;
         Opener::populate(panel.get(), &menu);
         auto* layers = menu.findChild<QMenu*>("viewportLayersMenu");
-        CHECK(layers && layers->actions().size() == 5, "two layers, a separator, Add Layer and Edit Layers...");
-        if (layers && layers->actions().size() == 5) {
+        CHECK(layers && layers->actions().size() == 6, "two layers, the base, a separator, Add Layer and Edit Layers...");
+        if (layers && layers->actions().size() == 6) {
             CHECK(layers->actions()[0]->menu()->objectName() == "viewportLayer_2" &&
-                      layers->actions()[1]->menu()->objectName() == "viewportLayer_1",
-                  "the one on top first");
+                      layers->actions()[1]->menu()->objectName() == "viewportLayer_1" &&
+                      layers->actions()[2]->menu()->objectName() == "viewportBase",
+                  "the one on top first, the base last");
         }
         auto* storm = menu.findChild<QMenu*>("viewportLayer_1");
         auto* hidden = storm ? storm->findChild<QAction*>("layerShading_hiddenLine") : nullptr;
@@ -748,9 +901,25 @@ USDCC_TEST(viewport_layers_menu) {
         CHECK(hidden && hidden->isChecked() && full && full->isChecked(), "its shading and opacity are ticked");
         auto* embree = menu.findChild<QMenu*>("viewportLayer_2");
         CHECK(embree && !embree->findChild<QAction*>("layerShading_hiddenLine"), "only Storm draws the shading modes");
+        const QList<QAction*> entries = embree ? embree->actions() : QList<QAction*>();
+        const qsizetype last = entries.size() - 1;
+        CHECK(last >= 4 && entries[last]->objectName() == "layerRemove" && entries[last - 1]->isSeparator() &&
+                  entries[last - 2]->objectName() == "layerRendererSettings" && entries[last - 3]->isSeparator(),
+              "Settings in Viewport Renderer between separators, above Remove");
     }
     CHECK(choose("viewportLayer_1", "layerShading_wireframe") && window->layers()[0].shading == ShadingMode::Wireframe, "Shading");
     CHECK(choose("viewportLayer_1", "layerOpacity_25") && window->layers()[0].opacity == 0.25, "Opacity");
+    CHECK(choose("viewportLayer_2", "layerWait") && window->layers()[1].waitForPicture && !window->layers()[0].waitForPicture &&
+              choose("viewportLayer_2", "layerWait") && !window->layers()[1].waitForPicture,
+          "Wait for Its Picture, on and off");
     CHECK(choose("viewportLayer_2", "layerShow") && !window->layers()[1].enabled && window->layers()[0].enabled, "Show");
+    CHECK(choose("viewportBase", "baseShow") && !window->isBaseShown() && choose("viewportBase", "baseShow") && window->isBaseShown(),
+          "the base's Show, off and on");
+    ViewportRendererViewPanel settingsPanel(&stages, nullptr);
+    settingsPanel.show();
+    CHECK(choose("viewportLayer_2", "layerRendererSettings"), "Settings in Viewport Renderer");
+    CHECK(showsLayer(settingsPanel, *panel, "2") &&
+              settingsPanel.findChild<QSpinBox*>("rendererSetting_ambientOcclusionSamples"),
+          "the layer's own, of its renderer");
     CHECK(choose("viewportLayer_1", "layerRemove") && window->layers().size() == 1 && window->layers()[0].id == "2", "Remove");
 }

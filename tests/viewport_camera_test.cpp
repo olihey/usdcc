@@ -11,6 +11,7 @@
 #include "usdcc/scripting/python_runtime.h"
 #include "usdcc/tools/tool_set.h"
 #include "usdcc/ui/app_settings.h"
+#include "usdcc/usd/camera_framing.h"
 #include "usdcc/usd/hydra_viewport_window.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
@@ -645,6 +646,20 @@ USDCC_TEST(viewport_resolution_gate) {
     // The orbit camera's vertical field of view now spans the gate, so the window sees 4 times as much up and down.
     const double filledHeight = filled.GetWindow().GetSize()[1];
     CHECK(std::abs(size[1] / filledHeight - 4.0) < 1e-6, "the field of view spans the gate: %g", size[1] / filledHeight);
+
+    // What Hydra renders of it: the gate alone, or with the option the window.
+    const double ratio = window->devicePixelRatio();
+    const int wide = int(400 * ratio), high = int(900 * ratio);
+    const usdcc::usd::PixelRect rendered = window->renderedPixels();
+    CHECK(rendered == usdcc::usd::gatePixels(gate, 400, 900, wide, high) && rendered.width == wide && rendered.height < high / 3,
+          "only the gate is rendered: %d by %d", rendered.width, rendered.height);
+    overrides.renderOutsideGate = true;
+    viewport->setDisplayOverrides(overrides);
+    CHECK((window->renderedPixels() == usdcc::usd::PixelRect{0, 0, wide, high}), "Render Outside the Gate: all of the window");
+    CHECK(window->frustum() == gated, "and the view is the same either way");
+    overrides = {};
+    viewport->setDisplayOverrides(overrides);
+    CHECK((window->renderedPixels() == usdcc::usd::PixelRect{0, 0, wide, high}), "as with Fill Viewport");
     viewport.reset();
 }
 

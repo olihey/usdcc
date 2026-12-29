@@ -29,8 +29,10 @@ class QTimer;
 
 namespace usdcc::usd {
 
+struct RendererCommand;
 class StageManager;
 class HydraViewportWindow;
+class ViewportRendererViewPanel;
 class ViewportViewPanel;
 
 // An entry added to every viewport's menus, by a plugin say (docs/done/PLUGINS.md): at the end
@@ -111,7 +113,7 @@ public:
     QColor borderColor() const;
 
     // Fit to View: moves the camera so the selected prims fill the view, or the whole
-    // stage when nothing is selected (sceneBounds()). Selected prims without bounds are
+    // stage when nothing is selected (measuredBounds()). Selected prims without bounds are
     // left out; when none of them has any (or the stage is empty), a warning toast says
     // so and the camera stays. Returns whether it moved the camera.
     bool fitToView();
@@ -147,6 +149,9 @@ public:
     // Where a Look Through on `stage`'s camera goes, or a render pass to show: the active viewport
     // when it shows the stage, else the oldest open one that does. Null for none.
     static ViewportViewPanel* viewportFor(const StageRefPtr& stage);
+    // The open viewport showing `stage` that was used last, else the oldest open one. A null
+    // `stage`: of those without one. Null for none.
+    static ViewportViewPanel* lastUsedOn(const StageRefPtr& stage);
 
     // Workspaces (docs/done/WORKSPACES.md §3.5): a workspace entry's camera, the view as a
     // workspace names it, and fitting without a toast. A fit asked for before the
@@ -246,15 +251,14 @@ public:
     // starts with (HydraViewportWindow::setRendererPlugin()). Tells anyRendererSettingsChanged()
     // either way.
     void setRenderer(const PXR_NS::TfToken& pluginId);
-    // The Renderer Settings dialog for the current renderer (the Renderer menu's entry);
-    // one at a time, raised if it's already open.
-    QDialog* showRendererSettingsDialog();
+    // The current renderer's settings, or those of one of the layers, in a Viewport Renderer
+    // panel (ViewportRendererViewPanel::showFor()): what the menus' entries do. Makes this the
+    // active viewport. Null for a layer there isn't.
+    ViewportRendererViewPanel* showRendererSettings(const std::string& layer = {});
 
     // The layers over the renderer (docs/in-progress/VIEWPORT_LAYERS.md §6) are
-    // hydraWindow()'s. These open Edit Layers... and the Renderer Settings of one of them:
-    // null for an id none has.
+    // hydraWindow()'s. This opens Edit Layers...
     QDialog* showLayersDialog();
-    QDialog* showLayerSettingsDialog(const std::string& id);
     // Overrides one of a layer's settings, or drops the override.
     void setLayerSetting(const std::string& id, const PXR_NS::TfToken& key, const std::optional<PXR_NS::VtValue>& value);
 
@@ -318,6 +322,11 @@ private:
     void addAovEntries(QMenu* menu);
     // The layers over the renderer (docs/in-progress/VIEWPORT_LAYERS.md §6): Renderer > Layers.
     void addLayerEntries(QMenu* menu);
+    // The commands of the renderer, or of a layer's, by its id. Each is named `prefix` and its
+    // own name. None, and no separator, for a renderer without.
+    void addCommandEntries(QMenu* menu, const std::string& layer, const QString& prefix);
+    // Asks for the command's arguments first, if it has any, and says how it went.
+    void runRendererCommandInteractively(const RendererCommand& command, const std::string& layer);
     void addShadingEntries(QMenu* menu);
     void addCameraEntries(QMenu* menu);
     // The workspace camera's "path" (docs/done/WORKSPACES.md §3.5.5): looks through it, once the
@@ -347,10 +356,7 @@ private:
     ViewportDisplayOverrides m_displayOverrides;
     QPointer<QDialog> m_displayDialog;
     RendererOverrides m_rendererOverrides;
-    QPointer<QDialog> m_rendererSettingsDialog;
     QPointer<QDialog> m_layersDialog;
-    QPointer<QDialog> m_layerSettingsDialog;
-    std::string m_layerSettingsDialogOf;  // the layer it edits
     // What anyRendererSettingsChanged() last told, to tell only a real change.
     struct RendererState {
         PXR_NS::TfToken pluginId;

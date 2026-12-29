@@ -75,10 +75,10 @@ ctest --test-dir out/sanitize --output-on-failure
   later step) and `abort_on_error=1`. `ASAN_OPTIONS` and `UBSAN_OPTIONS` add to them.
 - One test is skipped in such a build, and says so: `python_standalone_module` loads
   usdcc's module into a plain python, which has no sanitizer runtime.
-- CI: the workflow `sanitize.yml`, on `ubuntu-24.04` x64 with GCC: for each push to
-  master that changes more than `docs/`, by hand, and for a pull request that changes the sanitizer setup. Not a
-  required check until it has stayed green for a while. Its first run built and ran
-  the tests, and stopped at the OpenImageIO report above and at the harness's own crash
+- CI: the workflow `sanitize.yml`, on `ubuntu-24.04` x64 with GCC: every night on
+  master, by hand, and for a pull request that changes the sanitizer setup
+  ([CI.md](../CI.md) §4.2). Not a required check until it has stayed green for a while.
+  Its first run built and ran the tests, and stopped at the OpenImageIO report above and at the harness's own crash
   check, which UBSan reported before the harness could; both are dealt with. Its second
   stopped at two more: `usdcc_node`, which the tests start, didn't have the options
   (they were in the test harness only), and UBSan's check of enum values on copying a
@@ -87,6 +87,10 @@ ctest --test-dir out/sanitize --output-on-failure
   attribute instead (`emptyXformOp()`). Its third stopped at one: `UsdPhysicsCollisionGroupDesc`
   has a flag OpenUSD leaves unset, which usdcc gave its value only after copying the
   whole description. `physics_desc.cpp` now copies those member by member.
+- A static library that a shared one has inside is linked into a test program with care:
+  on Linux, a global that both have is an `odr-violation`, which ends the program before
+  its first test (AppleClang's ASan doesn't report it). `usdcc_audio` is one: on Linux only
+  `usdcc_audio_tests` calls its decoder and its output, which bring miniaudio along.
 
 *As found on macOS (Apple Silicon, AppleClang), the first time:* the whole build took
 about 4.5 minutes with 6 jobs, and the test programs ran from as fast as usual to a

@@ -91,7 +91,7 @@
       "properties": {
         "panel": {
           "type": "string",
-          "description": "A view panel type: viewport, outliner, attributes, layers, usda, materialEditor, dependencies, or a plugin's."
+          "description": "A view panel type: viewport, outliner, attributes, layers, usda, materialEditor, dependencies, viewportRenderer, or a plugin's."
         },
         "title": { "type": "string" },
         "optionsPinned": { "type": "boolean" },

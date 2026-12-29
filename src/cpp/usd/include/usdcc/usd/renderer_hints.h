@@ -4,11 +4,13 @@
 // are shown in, and a label, a help text and a range for those that need one. Hydra's
 // descriptors have none of it, so it comes from a JSON file that a plugin names in its
 // manifest. rendererSettings() applies it to what the delegate lists. The file can also
-// name a schema with the renderer's options, which then join that list.
+// name a schema with the renderer's options, which then join that list, and say how the
+// arguments of the delegate's commands are asked for.
 
 #include "usdcc/usd/renderer_settings.h"
 
 #include <pxr/base/tf/token.h>
+#include <pxr/imaging/hd/command.h>
 
 #include <map>
 #include <optional>
@@ -16,6 +18,14 @@
 #include <vector>
 
 namespace usdcc::usd {
+
+// What a text names on disk, and so how it is picked.
+enum class RendererPathKind {
+    None,      // any text
+    OpenFile,  // a file there is
+    SaveFile,  // a file to write
+    Folder,
+};
 
 // A hints file, as written.
 struct RendererHints {
@@ -51,8 +61,43 @@ struct RendererHints {
         std::optional<double> maximum;
         // What a text can be: shown as a list to pick from. Empty: any text.
         std::vector<std::string> choices;
+        // Not shown (RendererSettingInfo::hidden).
+        bool hidden = false;
     };
     std::map<std::string, Setting> settings;  // by key
+
+    // What is said of a command's argument: what is said of a setting, and more.
+    struct Argument : Setting {
+        RendererPathKind path = RendererPathKind::None;
+        // The files offered: "SVG Files (*.svg)". The first one's extension is added to a name
+        // to save to that has none.
+        std::vector<std::string> filters;
+        // The command can't run while it is empty.
+        bool required = false;
+    };
+    struct Command {
+        std::string label;  // empty: the delegate's description
+        std::string help;
+        std::map<std::string, Argument> args;  // by name
+    };
+    std::map<std::string, Command> commands;  // by name
+};
+
+// An argument of a delegate's command: its name as the key, and its default.
+struct RendererCommandArgument : RendererSettingInfo {
+    RendererPathKind path = RendererPathKind::None;
+    std::vector<std::string> filters;
+    bool required = false;
+};
+
+// A command of a delegate.
+struct RendererCommand {
+    PXR_NS::TfToken name;  // what the delegate takes it by: "writeSvg"
+    std::string label;     // "Write SVG"
+    std::string help;
+    // Those of a type a setting can have, in the delegate's order. Any other is left to the
+    // delegate's default.
+    std::vector<RendererCommandArgument> args;
 };
 
 // The group of the settings no group of a hints file names.
@@ -99,5 +144,9 @@ bool addRendererHintsFile(const std::string& file);
 void clearRendererHints();
 // The hints of `pluginId`, or null.
 const RendererHints* rendererHints(const PXR_NS::TfToken& pluginId);
+
+// The commands a delegate lists, in its order, with what `hints` (null: none) say of them. A
+// command or an argument the hints name that the delegate doesn't list is ignored.
+std::vector<RendererCommand> applyRendererCommandHints(const RendererHints* hints, const PXR_NS::HdCommandDescriptors& listed);
 
 }  // namespace usdcc::usd

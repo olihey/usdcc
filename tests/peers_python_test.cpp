@@ -237,13 +237,14 @@ USDCC_TEST(peers_python_member_in_cpp_room) {
     const QString script = QStringLiteral(R"(
 import json, sys, threading, usdcc_peers
 room = usdcc_peers.join(sys.argv[1], name="Render Farm", key_file=sys.argv[2], app="farm 1.0")
-answers, refused = threading.Event(), []
+answers, told, refused = threading.Event(), threading.Event(), []
 room.channel("chat").on_message(lambda m: m.body.get("text") == "hello Python" and answers.set())
-room.channel("notify").on_refused(lambda t, r: refused.append(r))
+room.channel("notify").on_refused(lambda t, r: (refused.append(r), told.set()))
 room.channel("chat").send("say", {"text": "hello from Python"})
 room.state("farm.jobs").set("8812", {"progress": 0.5})
 room.notify("Not mine to send")
 answers.wait(10)
+told.wait(5)
 print(json.dumps({"answered": answers.is_set(), "refused": refused, "host": room.host.name,
                   "peers": sorted(p.name for p in room.peers())}), flush=True)
 room.close()

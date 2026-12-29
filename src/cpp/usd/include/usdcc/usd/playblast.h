@@ -3,8 +3,9 @@
 // A viewport playblast (docs/done/ANIMATION.md phase 5): the viewport's picture at each frame of a
 // range, written as an image sequence, or as one video (docs/done/VIDEO.md). Each frame is
 // drawn at its time and grabbed once the renderer has converged (Storm at once, a path tracer when
-// it's done), as grabFrame() has it: the scene with the grid and the selection outline, without
-// the HUD.
+// it's done), as grabRendered() has it: the scene with the grid and the selection outline, without
+// the HUD. With a resolution a picture is the gate alone, at exactly that size
+// (docs/done/VIEWPORT_CAMERA.md §4); without one it is the viewport, at its size on screen.
 
 #include "usdcc/core/export.h"
 

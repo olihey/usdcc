@@ -7,6 +7,7 @@
 #include "usdcc/usd/viewport_view_panel.h"
 
 #include <QAbstractItemModel>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -57,7 +58,9 @@ public:
         m_list = new QListWidget(this);
         m_list->setObjectName(QStringLiteral("layersList"));
         m_list->setDragDropMode(QAbstractItemView::InternalMove);
-        m_list->setToolTip(tr("The layers over the viewport's renderer, the one on top first. Drag one to move it."));
+        m_list->setToolTip(tr(
+            "The layers over the viewport's renderer, the one on top first. Drag one to move it.\n"
+            "The viewport's own renderer, the base, is always at the bottom."));
         listRow->addWidget(m_list, 1);
         auto* side = new QVBoxLayout();
         const auto addButton = [&](const QString& text, const char* name) {
@@ -97,7 +100,7 @@ public:
         m_scale->setObjectName(QStringLiteral("layerScale"));
         m_scale->addItem(tr("As the viewport"), 0);
         for (const int scale : kRenderScales) m_scale->addItem(tr("%1 %").arg(scale), scale);
-        m_scale->setToolTip(tr("Of the viewport's size: a lower one renders faster, and is scaled up"));
+        m_scale->setToolTip(tr("Of the viewport's resolution, or its size on screen: a lower one renders faster, and is scaled up"));
         m_shading = new QComboBox(this);
         m_shading->setObjectName(QStringLiteral("layerShading"));
         for (const ShadingMode shading : kShadingModes) {
@@ -108,7 +111,12 @@ public:
         m_pass->setObjectName(QStringLiteral("layerPass"));
         m_pass->setToolTip(tr("The RenderPass prim it's drawn as"));
         m_pass->fill = [this]() { fillPasses(); };
-        m_settings = new QPushButton(tr("Renderer Settings..."), this);
+        m_wait = new QCheckBox(tr("Wait for its picture"), this);
+        m_wait->setObjectName(QStringLiteral("layerWait"));
+        m_wait->setToolTip(
+            tr("Shows a frame only once this renderer has drawn it too, so that it isn't behind the others while something "
+               "moves.\nThe viewport is then as slow as this renderer. It waits for half a second a frame at most."));
+        m_settings = new QPushButton(tr("Settings in Viewport Renderer"), this);
         m_settings->setObjectName(QStringLiteral("layerSettings"));
         m_settings->setAutoDefault(false);
         form->addRow(tr("Name:"), m_name);
@@ -118,6 +126,7 @@ public:
         form->addRow(tr("Blend:"), m_blend);
         form->addRow(tr("Opacity:"), m_opacity);
         form->addRow(tr("Render Scale:"), m_scale);
+        form->addRow(QString(), m_wait);
         form->addRow(QString(), m_settings);
         layout->addLayout(form);
 
@@ -129,6 +138,10 @@ public:
         connect(m_list, &QListWidget::currentItemChanged, this, [this]() { showPicked(); });
         connect(m_list, &QListWidget::itemChanged, this, [this](QListWidgetItem* item) {
             const bool on = item->checkState() == Qt::Checked;
+            if (isBase(item)) {
+                m_viewport->setBaseShown(on);
+                return;
+            }
             m_viewport->editLayer(idOf(item), [on](ViewportLayer& layer) { layer.enabled = on; });
         });
         // Once the drop is over: the list is filled again by what this changes.
@@ -167,10 +180,16 @@ public:
                 layer.renderScale = scale ? std::optional<int>(scale) : std::nullopt;
             });
         });
-        connect(m_settings, &QPushButton::clicked, this, [this]() { m_panel->showLayerSettingsDialog(picked()); });
+        connect(m_wait, &QCheckBox::clicked, this, [this](bool on) {
+            m_viewport->editLayer(picked(), [on](ViewportLayer& layer) { layer.waitForPicture = on; });
+        });
+        connect(m_settings, &QPushButton::clicked, this, [this]() {
+            m_panel->showRendererSettings(picked());  // empty with the base picked: its own
+        });
 
         // The names of the renderers are there once the viewport has drawn.
         connect(m_viewport, &HydraViewportWindow::rendererPluginsChanged, this, [this]() { refresh(); });
+        connect(m_viewport, &HydraViewportWindow::rendererChanged, this, [this]() { refresh(); });
         connect(m_viewport, &HydraViewportWindow::layersChanged, this, [this]() { refresh(); });
         refresh();
     }
@@ -179,7 +198,17 @@ private:
     static std::string idOf(const QListWidgetItem* item) {
         return item ? item->data(kIdRole).toString().toStdString() : std::string();
     }
+    // The picked layer's id, empty with the base picked.
     std::string picked() const { return idOf(m_list->currentItem()); }
+    // The viewport's own renderer has the last row, without an id.
+    static bool isBase(const QListWidgetItem* item) { return item && idOf(item).empty(); }
+
+    QString baseTitle() const {
+        const PXR_NS::TfToken renderer = m_viewport->currentRendererPlugin();
+        const QString name = m_viewport->rendererDisplayName(renderer);
+        if (!name.isEmpty()) return tr("%1 (base)").arg(name);
+        return renderer.IsEmpty() ? tr("Base") : tr("%1 (base)").arg(QString::fromStdString(renderer.GetString()));
+    }
 
     void fillAddMenu(QMenu* menu) {
         menu->clear();
@@ -213,6 +242,7 @@ private:
         }
         // One that came or went since: the next refresh() has the list right again.
         if (layers.size() == m_viewport->layers().size()) m_viewport->setLayers(layers);
+        refresh();  // also when the order is as it was: one may have been dropped under the base
     }
 
     void refresh() {
@@ -220,17 +250,25 @@ private:
         {
             const QSignalBlocker block(m_list);
             const std::string kept = picked();
+            const bool keptBase = isBase(m_list->currentItem());
             const int row = std::max(0, m_list->currentRow());
-            while (m_list->count() > static_cast<int>(layers.size())) delete m_list->takeItem(m_list->count() - 1);
-            while (m_list->count() < static_cast<int>(layers.size())) m_list->addItem(QString());
-            int current = std::min(row, m_list->count() - 1);
-            for (int i = 0; i < m_list->count(); ++i) {
+            const int count = static_cast<int>(layers.size());
+            while (m_list->count() > count + 1) delete m_list->takeItem(m_list->count() - 1);
+            while (m_list->count() < count + 1) m_list->addItem(QString());
+            QListWidgetItem* base = m_list->item(count);
+            base->setData(kIdRole, QString());
+            base->setText(baseTitle());
+            // Without layers it's always shown.
+            base->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | (count > 0 ? Qt::ItemIsUserCheckable : Qt::NoItemFlags));
+            base->setCheckState(m_viewport->isBaseShown() ? Qt::Checked : Qt::Unchecked);
+            int current = keptBase ? count : std::min(row, std::max(0, count - 1));
+            for (int i = 0; i < count; ++i) {
                 const ViewportLayer& layer = layers[layers.size() - 1 - static_cast<std::size_t>(i)];
                 QListWidgetItem* item = m_list->item(i);
                 item->setData(kIdRole, QString::fromStdString(layer.id));
                 item->setText(m_viewport->layerTitle(layer));
                 // Dropped between two others, never onto one, which would replace it.
-                item->setFlags((item->flags() | Qt::ItemIsUserCheckable) & ~Qt::ItemIsDropEnabled);
+                item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable | Qt::ItemIsDragEnabled);
                 item->setCheckState(layer.enabled ? Qt::Checked : Qt::Unchecked);
                 if (layer.id == kept) current = i;
             }
@@ -259,18 +297,20 @@ private:
     // The picked layer in the fields.
     void showPicked() {
         const ViewportLayer* layer = m_viewport->layer(picked());
-        for (QWidget* widget : std::initializer_list<QWidget*>{m_remove, m_name, m_renderer, m_shading, m_pass, m_blend, m_opacity, m_scale, m_settings}) {
+        for (QWidget* widget : std::initializer_list<QWidget*>{m_remove, m_name, m_renderer, m_shading, m_pass, m_blend, m_opacity, m_scale, m_wait, m_settings}) {
             widget->setEnabled(layer != nullptr);
         }
         const int row = m_list->currentRow();
         m_up->setEnabled(layer && row > 0);
-        m_down->setEnabled(layer && row + 1 < m_list->count());
+        m_down->setEnabled(layer && row + 2 < m_list->count());  // the base stays below
+        if (isBase(m_list->currentItem())) m_settings->setEnabled(true);
         fillPasses();
         const QSignalBlocker blockName(m_name), blockOpacity(m_opacity);
         m_renderer->clear();
         if (!layer) {
             m_name->clear();
             m_name->setPlaceholderText(QString());
+            m_wait->setChecked(false);
             return;
         }
         // Not while it's typed in, where a space at the end isn't the name's yet.
@@ -290,6 +330,7 @@ private:
         m_blend->setCurrentIndex(m_blend->findData(static_cast<int>(layer->blend)));
         m_opacity->setValue(layer->opacity * 100.0);
         m_scale->setCurrentIndex(m_scale->findData(layer->renderScale.value_or(0)));
+        m_wait->setChecked(layer->waitForPicture);
     }
 
     ViewportViewPanel* m_panel;
@@ -305,6 +346,7 @@ private:
     QComboBox* m_blend = nullptr;
     QDoubleSpinBox* m_opacity = nullptr;
     QComboBox* m_scale = nullptr;
+    QCheckBox* m_wait = nullptr;
     QPushButton* m_settings = nullptr;
 };
 

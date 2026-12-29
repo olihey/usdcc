@@ -68,7 +68,7 @@ blank `UsdImagingGLRenderParams`, and Fit to View's bounds hard-coded default + 
      complexity, culling); Hidden Line picks its surfaces, which hide what's behind them.
    - `SelectionOverlay` draws the selection with the frame's purposes, complexity and
      culling, in its own draw mode and colors.
-   - `sceneBounds()` (Fit to View) takes the purposes the viewport draws (`viewportPurposes()`).
+   - `measuredBounds()` (Fit to View) takes the purposes the viewport draws (`viewportPurposes()`).
 2. **Lights: Scene Lights, Camera Light, Dome Light**, usdview's three, with its defaults.
    - **Scene Lights** is `params.enableSceneLights`. With it off and both default lights off
      the frame is black, as in usdview: it's what was asked for.
@@ -247,7 +247,7 @@ Display options' model: app-wide defaults with a viewport's own overrides.
   carries a hints file for the renderer, as the Cycles pack does, the list comes group by group, with
   a description and a range for a setting, and the three places below show the groups. Without one
   they show the plain list, as they do for every renderer while **Group settings**, first on
-  Settings > Renderers, is off; the dialog and the Renderer tab have the same switch as
+  Settings > Renderers, is off; the Viewport Renderer panel and the Renderer tab have the same switch as
   **Show in groups**. Hints can also name a schema with the renderer's options, as RenderMan's
   do: those join the list, and the delegate is handed one only once it isn't at its default
   (RENDERER_HINTS.md §7).
@@ -277,16 +277,36 @@ Display options' model: app-wide defaults with a viewport's own overrides.
   the current renderer's values to `HydraViewportWindow::setRendererSettings()`, which sets those that
   differ from the delegate's, and again whenever the engine gets a new delegate (a new stage, a switch
   of renderer), which starts from its defaults. A value it doesn't override follows its setting.
-- **Renderer > Renderer Settings...** (the options menu and the HUD's Renderer label): a row per setting
-  of the current renderer, with a Reset button, enabled while it's overridden; rebuilt for another renderer.
-  With hints the rows are in collapsible sections, one for each group.
-- **Commands** (`GetRendererCommandDescriptors()`): listed under it in the Renderer menu, run with their
-  arguments' defaults. Here only Gatling has one: Print Licenses.
+- **The Viewport Renderer panel** (`viewport_renderer_view_panel.h`, type `viewportRenderer`): a row per
+  setting of a viewport's renderer, with a Reset button, enabled while it's overridden; made again for
+  another renderer. With hints the rows are in collapsible sections, one for each group, unless **Show in
+  Groups** in its options menu is off. It is a view panel, so there can be several, side by side.
+  - **Showing**, beside the Stage dropdown, says whose settings: **Last Used Viewport**, of those open on
+    the panel's stage, or a viewport or one of its layers ([VIEWPORT_LAYERS.md](../in-progress/VIEWPORT_LAYERS.md)
+    §6), picked. Viewports of the same title are numbered.
+  - **It starts** with Follow Current Stage on, unless it's made for another stage than the current one, so a
+    click in a viewport shows that one's settings, whatever its stage.
+  - **A picked one stays,** whatever else is used. The panel stops following the current stage and goes along
+    when that viewport is switched to another. Last Used Viewport, picked, lets go of it, and the panel
+    follows the current stage again if it did before; so does Follow Current Stage.
+  - **What goes away** never closes the panel, as that would move the panels around it: a removed layer gives
+    way to its viewport's own renderer, a closed viewport to the one used last until it's open again, and a
+    deleted one for good. With no open viewport on its stage it says so.
+  - **Settings in Viewport Renderer** in the Renderer menu (the options menu's and the HUD's), in a layer's
+    submenu and in Edit Layers brings forward a panel that shows those settings already; else it sets one that
+    is on Last Used Viewport; else it opens one (`ViewportRendererViewPanel::showFor()`). A viewport can use it
+    without a stage.
+  - **Sessions** keep the viewport picked, by its panel's name, and the layer. A plain restart brings the
+    panel back on Last Used Viewport.
+- **Commands** (`GetCommandDescriptors()`): listed under it in the Renderer menu, and a layer's renderer's in
+  the layer's submenu. One with arguments asks for them first ([RENDERER_HINTS.md](RENDERER_HINTS.md) §2.1):
+  usdcc Line's Write SVG for the file. Gatling has Print Licenses. From Python nothing asks:
+  `run_renderer_command("writeSvg", file=path)`, on a `Viewport` or a `ViewportLayer`.
 - **Sessions** keep the overrides as `"rendererSettings": {"HdEmbreeRendererPlugin": {"ambientOcclusionSamples": 8}}`;
   a renderer this installation hasn't keeps its values for the next save. Duplicate copies them.
 - **Python** (`usdcc.app`, [SCRIPTING.md](SCRIPTING.md) §4.1): `viewports()` and `active_viewport()` give
   `Viewport` handles, by `ViewportViewPanel::id()`. A `Viewport` reads and switches its renderer and
-  reads, overrides and resets its renderer's settings, as the dialog does, with `renderer=` for one
+  reads, overrides and resets its renderer's settings, as the panel does, with `renderer=` for one
   it isn't using; values are bools, ints, floats and strs, checked against the setting's type (an
   int does for a float). `renderer_settings_info(renderer)` lists a renderer's settings and defines
   their defaults, which `usdcc.settings` then reads and changes by `settings_key`. The
@@ -308,7 +328,7 @@ Display options' model: app-wide defaults with a viewport's own overrides.
   and `UsdRenderSettings` prims in viewports. Final renders read and write those
   ([FINAL_RENDER.md](FINAL_RENDER.md) §2), starting from these Settings > Renderers values.
 - **Tests:** `renderer_settings_test` (Embree's list and types, the conversions, the Settings
-  defaults, the file kept between runs, overrides through a duplicate and a session, the dialog) and
+  defaults, the file kept between runs, overrides through a duplicate and a session, the panel's rows), `viewport_renderer_panel_test` (whose settings the panel shows) and
   `viewport_renderer_python_test` (the Python API, its errors, another renderer's overrides, a
   closed viewport, and the event: what calls it, what doesn't, and disconnecting). What reaches the engine is checked in the app.
 

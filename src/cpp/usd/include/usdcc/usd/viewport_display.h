@@ -53,6 +53,8 @@ inline constexpr const char* kViewportHudRolloverKey = "Viewport/hudRollover";
 
 // The resolution gate and safe frames' (docs/done/VIEWPORT_CAMERA.md §7).
 inline constexpr const char* kViewportResolutionKey = "Viewport/resolution";
+inline constexpr const char* kViewportRenderOutsideGateKey = "Viewport/renderOutsideGate";
+inline constexpr const char* kViewportCapResolutionKey = "Viewport/capResolution";
 inline constexpr const char* kViewportGateMaskOpacityKey = "Viewport/gateMaskOpacity";
 inline constexpr const char* kViewportSafeActionKey = "Viewport/safeAction";
 inline constexpr const char* kViewportSafeActionPercentKey = "Viewport/safeActionPercent";
@@ -167,6 +169,8 @@ struct ViewportDisplayOverrides {
     std::optional<GizmoDisplay> lightGizmos;
     std::optional<GizmoDisplay> cameraGizmos;
     std::optional<std::string> resolution;  // "fill", "renderSettings" or "WxH"
+    std::optional<bool> renderOutsideGate;
+    std::optional<bool> capResolution;
     std::optional<double> gateMaskOpacity;
     std::optional<bool> safeAction;
     std::optional<double> safeActionPercent;
@@ -193,7 +197,8 @@ struct ViewportDisplayOverrides {
     //  "hudAxes", "hudStats", "hudPerformance", "hudToolReadout", "hudRollover", "showColliders",
     //  "lightGizmos", "cameraGizmos": "off", "selected" or "on",
     //  "colorView": the OCIO view's name, "resolution": "fill"/"renderSettings"/"WxH",
-    //  "gateMaskOpacity": 0-1, "safeAction", "safeTitle", "safeCenter": bools,
+    //  "gateMaskOpacity": 0-1, "renderOutsideGate", "capResolution", "safeAction", "safeTitle",
+    //  "safeCenter": bools,
     //  "safeActionPercent", "safeTitlePercent": 1-100, "safeAspect": 0 or more,
     //  "renderScale": 100, 75, 50 or 25, "cameraNavigation": "detach"/"drive"/"locked"}.
     QJsonObject toJson() const;

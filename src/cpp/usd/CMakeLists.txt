@@ -53,12 +53,16 @@ add_library(usdcc_usd SHARED
     src/layered_layout.cpp
     include/usdcc/usd/shade_graph.h
     src/shade_graph.cpp
+    include/usdcc/usd/private_stage.h
+    src/private_stage.cpp
     include/usdcc/usd/shading_preview.h
     src/shading_preview.cpp
     include/usdcc/usd/shade_connections.h
     include/usdcc/usd/stage_manager.h
     include/usdcc/usd/asset_servers.h
     include/usdcc/usd/asset_sources.h
+    include/usdcc/usd/thumbnail_scene.h
+    src/thumbnail_scene.cpp
     include/usdcc/usd/thumbnail_sources.h
     src/thumbnail_sources.cpp
     include/usdcc/usd/stage_names.h
@@ -222,6 +226,8 @@ add_library(usdcc_render SHARED
     src/render/render_network.cpp
     include/usdcc/usd/render/render_queue.h
     src/render/render_queue.cpp
+    include/usdcc/usd/render/thumbnail_renderer.h
+    src/render/thumbnail_renderer.cpp
 )
 target_link_libraries(usdcc_render PUBLIC usdcc_usd usdcc_peers Qt6::Core Qt6::Gui)
 target_compile_definitions(usdcc_render PRIVATE USDCC_RENDER_BUILD)
@@ -376,6 +382,7 @@ add_library(usdcc_usd_ui SHARED
     include/usdcc/usd/usda_view.h
     include/usdcc/usd/usda_view_panel.h
     include/usdcc/usd/viewport_tool_bars.h
+    include/usdcc/usd/viewport_renderer_view_panel.h
     include/usdcc/usd/viewport_view_panel.h
     include/usdcc/usd/viewport_display.h
     include/usdcc/usd/viewport_hud.h
@@ -430,6 +437,8 @@ add_library(usdcc_usd_ui SHARED
     src/element_tools.cpp
     src/viewport_visualizers.cpp
     src/primvars_view_panel.cpp
+    src/selected_pixels.cpp
+    src/selected_pixels.h
     src/selection_overlay.cpp
     src/selection_overlay.h
     src/selection_scene_filter.cpp
@@ -444,6 +453,8 @@ add_library(usdcc_usd_ui SHARED
     src/viewport_hydra.h
     src/viewport_layers.cpp
     src/viewport_layers.h
+    src/renderer_command_dialog.cpp
+    src/renderer_command_dialog.h
     src/viewport_layers_dialog.cpp
     src/viewport_layers_dialog.h
     src/viewport_display.cpp
@@ -517,6 +528,7 @@ add_library(usdcc_usd_ui SHARED
     src/usda_view.cpp
     src/usda_view_panel.cpp
     src/viewport_tool_bars.cpp
+    src/viewport_renderer_view_panel.cpp
     src/viewport_view_panel.cpp
     src/undo_manager.cpp
     include/usdcc/usd/share/layer_ops.h

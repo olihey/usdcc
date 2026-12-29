@@ -74,6 +74,8 @@ JSON, one file for one renderer, or for several that list the same:
 | `settings.<key>.help` | A description, shown in the tooltip and under the setting in Settings |
 | `settings.<key>.min`, `.max` | A range for a number. Either alone leaves the other end open |
 | `settings.<key>.choices` | What a text setting can be: shown as a list to pick from |
+| `settings.<key>.hidden` | `true`: the setting has no row. It keeps its value, and a script or a stage can set it. For one that only makes sense in another host |
+| `commands` | What is said of the delegate's commands (§2.1) |
 
 How a setting finds its group:
 
@@ -102,8 +104,42 @@ What isn't taken:
   ignored, so a file written for a later usdcc is read.
 
 The reader is `usdcc/usd/renderer_hints.h`: `parseRendererHints()`, `applyRendererHints()`,
-`rendererSchemaOptions()`, and `rendererHintsDrift()`, which says what a hints file and a list
-of keys don't agree on.
+`rendererSchemaOptions()`, `applyRendererCommandHints()`, and `rendererHintsDrift()`, which says
+what a hints file and a list of keys don't agree on.
+
+### 2.1 Commands
+
+A delegate lists its commands with a description, and the name and default of each argument
+(`HdRenderDelegate::GetCommandDescriptors()`). The hints say how to ask for the arguments:
+
+```json
+"commands": {
+  "writeSvg": {
+    "label": "Write SVG",
+    "args": {
+      "file": {"label": "File", "type": "saveFile", "filters": ["SVG Files (*.svg)"], "required": true}
+    }
+  }
+}
+```
+
+| Member | What it is |
+|---|---|
+| `commands.<name>.label`, `.help` | A label in place of the delegate's description, and a tooltip |
+| `....args.<name>.label`, `.help`, `.min`, `.max`, `.choices` | As a setting's |
+| `....args.<name>.type` | For a text: `openFile`, `saveFile` or `folder`. Another one is read as any text |
+| `....args.<name>.filters` | The files to pick from. A name to save to gets the extension of the filter picked |
+| `....args.<name>.required` | `true`: the command can't run while it is empty |
+
+What an entry of the Renderer menu does (`renderer_command_dialog.h`):
+
+- **No arguments:** it runs.
+- **One, a file or a folder:** the system's dialog, which asks before a file is replaced. A file to
+  write is offered with the stage's name, in the folder used last, or at first beside the stage.
+- **Any others:** a form with a row for each. So also for a renderer without hints.
+
+A command that wrote a file says so in a notification with a button for its folder, and one that
+failed says that. An argument of a type that a setting can't have is left to the delegate's default.
 
 ## 3. Where hints come from
 
@@ -145,33 +181,31 @@ The three places that show a delegate's settings follow it:
 
 | Where | With hints |
 |---|---|
-| A viewport's **Renderer > Renderer Settings...** | A collapsible section for each group, a group inside another as a section inside its section |
+| The **Viewport Renderer** panel ([VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §7) | A collapsible section for each group, a group inside another as a section inside its section |
 | The Render Settings panel's **Renderer** tab ([FINAL_RENDER.md](FINAL_RENDER.md) §2) | The same sections (`RenderSettingsForm::setSections()`) |
 | **Settings > Renderers** | A group for each, titled `Cycles / Light Paths / Max Bounces`, after the renderer's own |
 
 - **The switch.** **Group settings**, first on Settings > Renderers and on by default
-  (`USD/groupRendererSettings`), says whether the groups are used at all. The dialog and the
-  tab have it as **Show in groups**, above their rows, for a renderer that has hints; a
-  renderer without has nothing to switch. It is one setting for all three places:
+  (`USD/groupRendererSettings`), says whether the groups are used at all. The panel has it as
+  **Show in Groups** in its options menu, and the tab as **Show in groups** above its rows, for
+  a renderer that has hints; a renderer without has nothing to switch. It is one setting for
+  all three places:
   - Off, every renderer's settings are what the delegate lists, in its order, with its labels
     and no description or range: the list as it is without hints. `rendererSettings()` gives
     that list and `rendererSettingGroups()` nothing; `hasRendererSettingGroups()` still says
     that there are groups to show.
-  - A change builds an open dialog and an open tab again, and puts the settings already on
+  - A change builds an open panel and an open tab again, and puts the settings already on
     Settings > Renderers under the headings of that layout, in its order
     (`core::Settings::reorder()`, then defined again). The values, a viewport's overrides and
     the attributes on a RenderSettings prim are untouched: only where a row is shown changes.
 - **A choice** (a text with `choices`, or a schema's token with allowed values, §7) is a list
   to pick from in all three places.
-- **The dialog's size.** It opens as wide as its widest row and as high as all of them, up to
-  three quarters of the screen. Rows that need more room (another renderer's, the other
-  layout's) make an open dialog larger, never smaller: its size may be the user's by then.
 - **Folded state.** A section starts as the hints say. What the user folds or opens is
-  remembered for the renderer, for the dialog and the tab together (`RendererSettings/folded/`
+  remembered for the renderer, for the panel and the tab together (`RendererSettings/folded/`
   in the interface's settings), and only while it differs from the hints: hints that change a
   group's start change it for everyone who didn't touch it.
 - **Rows of no group** come first, above the sections. Without hints every row is one, so the
-  dialog and the tab look as they did.
+  panel and the tab look as they did.
 - **The options menu's Render Settings** of a render view panel
   ([RENDER_VIEW_PANEL.md](RENDER_VIEW_PANEL.md) §9) is the same form inside a menu, where
   sections that fold don't fit: it keeps a bold heading for each group, a group inside another
@@ -433,5 +467,5 @@ at. A setting the build leaves out only leaves its group shorter. To check:
   delegate gives no names for. `choices` is for a text; names for numbers would need more.
 - **A setting that depends on another** (`shownIf`): the denoiser's settings without Use
   Denoiser.
-- **A filter box** in the dialog and the tab.
+- **A filter box** in the panel and the tab.
 - **Hints from the user's folder**, without a plugin.

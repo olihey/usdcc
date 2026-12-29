@@ -557,6 +557,17 @@ void sourceUnits(const PXR_NS::SdfLayerHandle& layer, const std::string& source,
     }
 }
 
+void correctCopy(const PXR_NS::SdfLayerHandle& layer, const std::string& source) {
+    if (!layer || !canImport(source)) return;
+    PXR_NS::TfToken upAxis;
+    double metersPerUnit = 1.0;
+    sourceUnits(layer, source, &upAxis, &metersPerUnit);
+    const PXR_NS::SdfPrimSpecHandle root = layer->GetPseudoRoot();
+    root->SetInfo(PXR_NS::UsdGeomTokens->upAxis, PXR_NS::VtValue(upAxis));
+    root->SetInfo(PXR_NS::UsdGeomTokens->metersPerUnit, PXR_NS::VtValue(metersPerUnit));
+    if (hasAdobeEmission(source)) scaleAdobeEmission(layer);
+}
+
 Conversion convert(const std::string& source, const std::string& folder, const Options& options) {
     Conversion result;
     std::error_code error;

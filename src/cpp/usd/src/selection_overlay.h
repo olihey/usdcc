@@ -5,6 +5,7 @@
 // shader passes turn that into lines over the viewport's frame. Private to
 // HydraViewportWindow, which owns one per window while a line style is in use.
 
+#include "selected_pixels.h"
 #include "selection_scene_filter.h"
 #include "usdcc/usd/hydra_viewport_window.h"
 
@@ -15,6 +16,7 @@
 #include <pxr/usdImaging/usdImagingGL/renderParams.h>
 
 #include <QColor>
+#include <QPoint>
 #include <QSize>
 
 #include <cstdint>
@@ -50,11 +52,18 @@ public:
         double width = 2.0;  // the lines' width in device pixels
         PXR_NS::GfMatrix4d viewMatrix{}, projMatrix{};
         double nearClip = 0.1, farClip = 10000.0;  // of projMatrix, to compare depths
-        QSize size;  // the viewport framebuffer's, in device pixels
+        QSize size;  // of what projMatrix sees, in device pixels
         unsigned int targetFramebuffer = 0;  // drawn onto; holds Hydra's color and depth
+        QPoint origin;  // where in it `size` goes, from the bottom left as GL counts
         // The viewport's params: the overlay draws the geometry they do (purposes,
         // complexity, culling), in its own draw mode and colors.
         PXR_NS::UsdImagingGLRenderParams params;
+        // Where the viewport's renderer shows something selected, by its ids
+        // (ViewportHydra::selectedPixels()), over the same part of the target as `size`, of
+        // any size itself. A selected pixel there is one the viewport shows, whatever its
+        // depth is: the renderer's surfaces needn't be the mask's (§3). Null to go by the
+        // depth alone.
+        std::shared_ptr<const SelectedPixels> shown;
         // Changes with every edit of `stage` (HydraViewportWindow::stageSerial()): the mask
         // is drawn again when it does.
         std::uint64_t stageSerial = 0;
@@ -130,6 +139,12 @@ private:
     unsigned int m_sceneDepthFbo = 0, m_sceneDepth = 0;
     // The first pass's result: the horizontal distances to the nearest line pixels.
     unsigned int m_rowsFbo = 0, m_rows = 0;
+    // Frame::shown as a texture of its size, and the pixels it holds, null while a frame has
+    // none.
+    unsigned int m_shown = 0;
+    QSize m_shownSize;
+    std::shared_ptr<const SelectedPixels> m_shownPixels;
+    void uploadShown(const std::shared_ptr<const SelectedPixels>& shown);
     QSize m_size;
 
     std::unique_ptr<QOpenGLShaderProgram> m_rowsProgram, m_compositeProgram;

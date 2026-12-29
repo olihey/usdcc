@@ -79,6 +79,92 @@ std::optional<Place> placeOf(const RendererHints& hints, const std::string& key)
     return std::nullopt;
 }
 
+// What is said of a setting or an argument, into `setting`. Why it can't be read, naming it as
+// `what`; empty when it can.
+std::string readSetting(const JsObject& from, const std::string& what, RendererHints::Setting* setting) {
+    setting->label = textIn(from, "label");
+    setting->help = textIn(from, "help");
+    setting->minimum = numberIn(from, "min");
+    setting->maximum = numberIn(from, "max");
+    if (setting->minimum && setting->maximum && *setting->minimum > *setting->maximum) {
+        return "The \"min\" of its " + what + " is above its \"max\".";
+    }
+    if (const JsValue* choices = member(from, "choices")) {
+        if (!choices->IsArray() || !textsIn(*choices, &setting->choices)) {
+            return "The \"choices\" of its " + what + " isn't a list of texts.";
+        }
+    }
+    if (const JsValue* hidden = member(from, "hidden")) {
+        if (!hidden->IsBool()) return "The \"hidden\" of its " + what + " isn't true or false.";
+        setting->hidden = hidden->GetBool();
+    }
+    return {};
+}
+
+// A type this version doesn't know is any text.
+RendererPathKind pathKindOf(const std::string& type) {
+    if (type == "openFile") return RendererPathKind::OpenFile;
+    if (type == "saveFile") return RendererPathKind::SaveFile;
+    if (type == "folder") return RendererPathKind::Folder;
+    return RendererPathKind::None;
+}
+
+// The same for a command, with its arguments.
+std::string readCommand(const JsObject& from, const std::string& name, RendererHints::Command* command) {
+    command->label = textIn(from, "label");
+    command->help = textIn(from, "help");
+    const JsValue* args = member(from, "args");
+    if (!args) return {};
+    if (!args->IsObject()) return "The \"args\" of its command \"" + name + "\" isn't an object.";
+    for (const auto& [key, each] : args->GetJsObject()) {
+        const std::string what = "argument \"" + key + "\" of \"" + name + "\"";
+        if (!each.IsObject()) return "Its " + what + " isn't an object.";
+        const JsObject& own = each.GetJsObject();
+        RendererHints::Argument argument;
+        if (std::string problem = readSetting(own, what, &argument); !problem.empty()) return problem;
+        argument.path = pathKindOf(textIn(own, "type"));
+        if (const JsValue* filters = member(own, "filters")) {
+            if (!filters->IsArray() || !textsIn(*filters, &argument.filters)) {
+                return "The \"filters\" of its " + what + " isn't a list of texts.";
+            }
+        }
+        if (const JsValue* required = member(own, "required")) {
+            if (!required->IsBool()) return "The \"required\" of its " + what + " isn't true or false.";
+            argument.required = required->GetBool();
+        }
+        command->args.emplace(key, std::move(argument));
+    }
+    return {};
+}
+
+// What `hint` says of `setting`, as far as it fits what the delegate says of it.
+void applyHint(const RendererHints::Setting& hint, RendererSettingInfo& setting) {
+    if (!hint.label.empty()) setting.label = hint.label;
+    if (!hint.help.empty()) setting.help = hint.help;
+    setting.hidden = hint.hidden;
+    // A range the delegate's own default is outside of isn't the delegate's range.
+    const VtValue asDouble = VtValue::Cast<double>(setting.defaultValue);
+    const double minimum = hint.minimum.value_or(-kUnbounded);
+    const double maximum = hint.maximum.value_or(kUnbounded);
+    const bool number = setting.type == core::SettingType::Int || setting.type == core::SettingType::Float;
+    if (number && (hint.minimum || hint.maximum) && asDouble.IsHolding<double>() &&
+        asDouble.UncheckedGet<double>() >= minimum && asDouble.UncheckedGet<double>() <= maximum) {
+        setting.hasRange = true;
+        setting.minimum = minimum;
+        setting.maximum = maximum;
+    }
+    // Choices the delegate's own default isn't one of aren't all it takes.
+    const VtValue& fallback = setting.defaultValue;
+    const std::string text = fallback.IsHolding<TfToken>()       ? fallback.UncheckedGet<TfToken>().GetString()
+                             : fallback.IsHolding<std::string>() ? fallback.UncheckedGet<std::string>()
+                                                                 : std::string();
+    if (setting.type == core::SettingType::String && (fallback.IsHolding<TfToken>() || fallback.IsHolding<std::string>()) &&
+        std::find(hint.choices.begin(), hint.choices.end(), text) != hint.choices.end()) {
+        setting.type = core::SettingType::Choice;
+        setting.choices = hint.choices;
+    }
+}
+
 std::map<std::string, RendererHints>& registry() {
     static std::map<std::string, RendererHints> hints;
     return hints;
@@ -180,21 +266,21 @@ std::optional<RendererHints> parseRendererHints(const std::string& json, std::st
         if (!settings->IsObject()) return fail("Its \"settings\" isn't an object.");
         for (const auto& [key, each] : settings->GetJsObject()) {
             if (!each.IsObject()) return fail("Its setting \"" + key + "\" isn't an object.");
-            const JsObject& from = each.GetJsObject();
             RendererHints::Setting setting;
-            setting.label = textIn(from, "label");
-            setting.help = textIn(from, "help");
-            setting.minimum = numberIn(from, "min");
-            setting.maximum = numberIn(from, "max");
-            if (setting.minimum && setting.maximum && *setting.minimum > *setting.maximum) {
-                return fail("The \"min\" of its setting \"" + key + "\" is above its \"max\".");
-            }
-            if (const JsValue* choices = member(from, "choices")) {
-                if (!choices->IsArray() || !textsIn(*choices, &setting.choices)) {
-                    return fail("The \"choices\" of its setting \"" + key + "\" isn't a list of texts.");
-                }
-            }
+            std::string reason = readSetting(each.GetJsObject(), "setting \"" + key + "\"", &setting);
+            if (!reason.empty()) return fail(std::move(reason));
             hints.settings.emplace(key, std::move(setting));
+        }
+    }
+
+    if (const JsValue* commands = member(object, "commands")) {
+        if (!commands->IsObject()) return fail("Its \"commands\" isn't an object.");
+        for (const auto& [name, each] : commands->GetJsObject()) {
+            if (!each.IsObject()) return fail("Its command \"" + name + "\" isn't an object.");
+            RendererHints::Command command;
+            std::string reason = readCommand(each.GetJsObject(), name, &command);
+            if (!reason.empty()) return fail(std::move(reason));
+            hints.commands.emplace(name, std::move(command));
         }
     }
     return hints;
@@ -281,35 +367,13 @@ std::vector<RendererSettingInfo> applyRendererHints(const RendererHints& hints, 
             }
         } else {
             setting.group = kOtherRendererSettings;
-            anyOther = true;
         }
-        if (place) used[place->group] = true;
         if (const auto found = hints.settings.find(key); found != hints.settings.end()) {
-            const RendererHints::Setting& hint = found->second;
-            if (!hint.label.empty()) setting.label = hint.label;
-            if (!hint.help.empty()) setting.help = hint.help;
-            // A range the delegate's own default is outside of isn't the delegate's range.
-            const VtValue asDouble = VtValue::Cast<double>(setting.defaultValue);
-            const double minimum = hint.minimum.value_or(-kUnbounded);
-            const double maximum = hint.maximum.value_or(kUnbounded);
-            const bool number = setting.type == core::SettingType::Int || setting.type == core::SettingType::Float;
-            if (number && (hint.minimum || hint.maximum) && asDouble.IsHolding<double>() &&
-                asDouble.UncheckedGet<double>() >= minimum && asDouble.UncheckedGet<double>() <= maximum) {
-                setting.hasRange = true;
-                setting.minimum = minimum;
-                setting.maximum = maximum;
-            }
-            // Choices the delegate's own default isn't one of aren't all it takes.
-            const VtValue& fallback = setting.defaultValue;
-            const std::string text = fallback.IsHolding<TfToken>()       ? fallback.UncheckedGet<TfToken>().GetString()
-                                     : fallback.IsHolding<std::string>() ? fallback.UncheckedGet<std::string>()
-                                                                         : std::string();
-            if (setting.type == core::SettingType::String && (fallback.IsHolding<TfToken>() || fallback.IsHolding<std::string>()) &&
-                std::find(hint.choices.begin(), hint.choices.end(), text) != hint.choices.end()) {
-                setting.type = core::SettingType::Choice;
-                setting.choices = hint.choices;
-            }
+            applyHint(found->second, setting);
         }
+        // A group shows for what is shown in it.
+        if (place && !setting.hidden) used[place->group] = true;
+        if (!place && kept.empty() && !setting.hidden) anyOther = true;
         placed.push_back({place, std::move(kept), std::move(setting)});
     }
     // The groups settings came with: those inside one group together, where the first is.
@@ -421,6 +485,46 @@ void clearRendererHints() {
 const RendererHints* rendererHints(const TfToken& pluginId) {
     const auto found = registry().find(pluginId.GetString());
     return found == registry().end() ? nullptr : &found->second;
+}
+
+std::vector<RendererCommand> applyRendererCommandHints(const RendererHints* hints, const HdCommandDescriptors& listed) {
+    std::vector<RendererCommand> commands;
+    commands.reserve(listed.size());
+    for (const HdCommandDescriptor& descriptor : listed) {
+        const RendererHints::Command* hint = nullptr;
+        if (hints) {
+            const auto found = hints->commands.find(descriptor.commandName.GetString());
+            if (found != hints->commands.end()) hint = &found->second;
+        }
+        RendererCommand command;
+        command.name = descriptor.commandName;
+        command.label = hint && !hint->label.empty()            ? hint->label
+                        : descriptor.commandDescription.empty() ? descriptor.commandName.GetString()
+                                                                : descriptor.commandDescription;
+        if (hint) command.help = hint->help;
+        for (const HdCommandArgDescriptor& arg : descriptor.commandArgs) {
+            const std::optional<core::SettingType> type = rendererSettingType(arg.defaultValue);
+            if (!type) continue;
+            RendererCommandArgument argument;
+            argument.key = arg.argName;
+            argument.label = arg.argName.GetString();
+            argument.type = *type;
+            argument.defaultValue = arg.defaultValue;
+            if (hint) {
+                if (const auto found = hint->args.find(arg.argName.GetString()); found != hint->args.end()) {
+                    applyHint(found->second, argument);
+                    if (argument.type == core::SettingType::String) {
+                        argument.path = found->second.path;
+                        argument.filters = found->second.filters;
+                        argument.required = found->second.required;
+                    }
+                }
+            }
+            command.args.push_back(std::move(argument));
+        }
+        commands.push_back(std::move(command));
+    }
+    return commands;
 }
 
 }  // namespace usdcc::usd

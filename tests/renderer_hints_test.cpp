@@ -133,6 +133,11 @@ USDCC_TEST(renderer_hints_file) {
     refused(R"({"renderer": "R", "groups": [{"name": "A", "keys": [1]}]})", "a key that isn't text");
     refused(R"({"renderer": "R", "groups": [{"name": "A", "expanded": "no"}]})", "an expanded that isn't true or false");
     refused(R"({"renderer": "R", "settings": {"a": {"min": 2, "max": 1}}})", "a range the wrong way round");
+    refused(R"({"renderer": "R", "settings": {"a": {"hidden": 1}}})", "a hidden that isn't true or false");
+    refused(R"({"renderer": "R", "commands": []})", "commands that aren't an object");
+    refused(R"({"renderer": "R", "commands": {"c": {"args": []}}})", "arguments that aren't an object");
+    refused(R"({"renderer": "R", "commands": {"c": {"args": {"a": {"filters": "*.svg"}}}}})", "filters that aren't a list");
+    refused(R"({"renderer": "R", "commands": {"c": {"args": {"a": {"required": "yes"}}}}})", "a required that isn't true or false");
     CHECK(parseRendererHints(R"({"renderer": "R"})").has_value(), "one with only a renderer is: it lays nothing out");
 }
 
@@ -190,6 +195,66 @@ USDCC_TEST(renderer_hints_layout) {
 
 // The hints of the Cycles pack against the keys they were written for: both are written
 // by tools/cycles_renderer_hints.py, and a hand edit of one shows here.
+// A setting the hints hide keeps its place in the list, for its value, but shows no group.
+USDCC_TEST(renderer_hints_hidden) {
+    const std::optional<RendererHints> hints = parseRendererHints(R"({"renderer": "R",
+        "groups": [{"name": "Names", "keys": ["r:name"]}, {"name": "Rest", "keys": ["r:*"]}],
+        "settings": {"r:name": {"hidden": true}}})");
+    CHECK(hints.has_value(), "it is read");
+    if (!hints) return;
+    std::vector<RendererSettingGroup> groups;
+    const std::vector<RendererSettingInfo> laid = applyRendererHints(*hints, listed(), &groups);
+    const RendererSettingInfo* name = find(laid, "r:name");
+    const RendererSettingInfo* seed = find(laid, "r:seed");
+    CHECK(name && name->hidden && seed && !seed->hidden && laid.size() == listed().size(), "hidden, and still listed");
+    CHECK(namesOf(groups) == "Rest", "a group with nothing else isn't there: %s", namesOf(groups).c_str());
+}
+
+// A delegate's commands, with what the hints say of them and their arguments.
+USDCC_TEST(renderer_hints_commands) {
+    std::string problem;
+    // Its own delimiter, as a filter ends in )".
+    const char* const json = R"json({"renderer": "R", "commands": {
+        "write": {"label": "Write It", "help": "Writes.", "args": {
+            "file": {"label": "File", "type": "saveFile", "filters": ["SVG Files (*.svg)"], "required": true},
+            "mode": {"choices": ["fast", "good"]},
+            "size": {"min": 1, "max": 8, "type": "openFile"},
+            "gone": {"label": "Not there"}}},
+        "missing": {"label": "Not there"}}})json";
+    const std::optional<RendererHints> hints = parseRendererHints(json, &problem);
+    CHECK(hints.has_value(), "it is read (%s)", problem.c_str());
+    if (!hints) return;
+    const HdCommandDescriptors given{
+        HdCommandDescriptor(TfToken("reload"), "Reload"),
+        HdCommandDescriptor(TfToken("bare")),
+        HdCommandDescriptor(TfToken("write"), "Write",
+                            {HdCommandArgDescriptor(TfToken("size"), VtValue(2)),
+                             HdCommandArgDescriptor(TfToken("file"), VtValue(std::string())),
+                             HdCommandArgDescriptor(TfToken("matrix"), VtValue(std::vector<int>{1})),
+                             HdCommandArgDescriptor(TfToken("mode"), VtValue(TfToken("good")))}),
+    };
+    using usdcc::usd::RendererCommand;
+    using usdcc::usd::RendererPathKind;
+    const std::vector<RendererCommand> commands = usdcc::usd::applyRendererCommandHints(&*hints, given);
+    CHECK(commands.size() == 3 && commands[0].label == "Reload" && commands[0].args.empty() && commands[1].label == "bare",
+          "in the delegate's order, by its description, or its name without one");
+    if (commands.size() != 3) return;
+    const RendererCommand& write = commands[2];
+    CHECK(write.label == "Write It" && write.help == "Writes." && write.args.size() == 3, "the hints' label; %zu arguments of a type that can be set",
+          write.args.size());
+    if (write.args.size() != 3) return;
+    CHECK(write.args[0].key == "size" && write.args[0].hasRange && write.args[0].maximum == 8.0 && write.args[0].path == RendererPathKind::None,
+          "a range, and no file for a number");
+    CHECK(write.args[1].key == "file" && write.args[1].label == "File" && write.args[1].path == RendererPathKind::SaveFile &&
+              write.args[1].filters == std::vector<std::string>{"SVG Files (*.svg)"} && write.args[1].required,
+          "a file to write");
+    CHECK(write.args[2].type == SettingType::Choice && write.args[2].choices.size() == 2 && !write.args[2].required, "a choice");
+    const std::vector<RendererCommand> plain = usdcc::usd::applyRendererCommandHints(nullptr, given);
+    CHECK(plain.size() == 3 && plain[2].label == "Write" && plain[2].args.size() == 3 && plain[2].args[1].label == "file" &&
+              plain[2].args[1].path == RendererPathKind::None,
+          "without hints, what the delegate says");
+}
+
 USDCC_TEST(renderer_hints_of_cycles) {
     const std::string hintsFile = std::string(USDCC_TEST_DATA_DIR) + "/../deps/usd-plugins/hints/HdCyclesPlugin.json";
     std::string problem;

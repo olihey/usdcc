@@ -102,6 +102,8 @@ renderNow()
                     Wireframe: DRAW_WIREFRAME_ON_SURFACE, wireframeColor (0,0,0,0.5):
                     selected edges grey, other edges stay black
     depth copy:     the viewport FBO's depth, blitted into a texture
+    shown:          where a renderer other than Storm shows something selected, by its
+                    ids, as a texture
     pass 1:         per pixel, the horizontal distance to the nearest "strong" and
                     "weak" mask pixel (-> RG16F)
     pass 2:         the 2D distance from pass 1's rows (an exact distance transform in
@@ -119,6 +121,19 @@ renderNow()
   - Wireframe: strong = selected and visible, for the contour, drawn as Outline's ring;
     weak = a selected, visible edge pixel, drawn as it is (1 pixel, not widened). The
     edges lie on the mask's own faces, so the depth test compares surface to surface.
+- **A renderer whose surfaces aren't Storm's.** The mask is Storm's, at the viewport's
+  complexity. Another renderer can draw the same prim elsewhere: usdcc Line draws a
+  subdivision surface smooth whatever the complexity, in front of the coarse one in places
+  and behind it in others. By the depth alone, the ring around a ball that nothing hides is
+  faint except at the corners of its coarse shape. So a selected mask pixel is
+  also visible where the viewport's renderer itself shows something selected there:
+  `ViewportHydra::selectedPixels()` reads the renderer's prim, instance and element ids of
+  the last frame against Hydra's selection, as `HdxColorizeSelectionTask` does for Solid
+  (`selected_pixels.h`), and the overlay samples the result in pass 1. It is worked out
+  again when the frame or the selection changes. Not for Storm, whose surfaces are the
+  mask's, nor while the viewport's own renderer is off under its layers. What hides a
+  selected prim is still told by the depth: a pixel that shows something else is visible
+  only if the mask is in front there.
 - **The render roots.** `SelectionOverlay::renderRoots()`: the selected paths, plus
   `/UsdNiPropagatedPrototypes` when the selection is, holds or sits inside a native
   instance. Which instances are selected is then told apart by the engine's own selection
@@ -308,6 +323,7 @@ and whether Wireframe's lines flicker while orbiting.
 
 | Suite | File | Covers |
 |---|---|---|
+| `usdcc_tests` | `selection_cover_test.cpp` | the pixels that show something selected, from a renderer's ids and Hydra's selection offsets: a prim, one instance, one face, and offsets that end early |
 | `usdcc_ui_tests` | `viewport_display_test.cpp` | the three settings and their defaults, style names, the overrides' JSON (and what's ignored), the Selection submenu, the dialog's rows and Reset buttons, the Display rename |
 
 The drawing itself needs a GL context, which the test platform (offscreen) doesn't have; it

@@ -503,6 +503,17 @@ class ViewportLayer:
     def render_scale(self, percent: int | None) -> None:
         self._set(render_scale=0 if percent is None else percent)
 
+    @property
+    def wait_for_picture(self) -> bool:
+        """Whether the viewport shows a frame only once this renderer has drawn it too, so that
+        it isn't behind the others while something moves. The viewport is then as slow as this
+        renderer, and waits for half a second a frame at most."""
+        return self._get("wait_for_picture")
+
+    @wait_for_picture.setter
+    def wait_for_picture(self, on: bool) -> None:
+        self._set(wait_for_picture=on)
+
     def renderer_settings(self) -> dict[str, Any]:
         """What its renderer gets, as {key: value}: the defaults on Settings > Renderers with the
         layer's overrides applied."""
@@ -528,6 +539,22 @@ class ViewportLayer:
         """Drops the override of ``key``; with no key, all of them."""
         _app().reset_viewport_layer_setting(self._viewport.id, self._id, key or "")
 
+    def renderer_commands(self) -> dict[str, str]:
+        """Its renderer's commands, as {name: label}; none before it has drawn, or while it is off."""
+        return dict(_app().viewport_renderer_commands(self._viewport.id, self._id))
+
+    def renderer_command_args(self, name: str) -> dict[str, Any]:
+        """The arguments one of ``renderer_commands()`` takes, as {name: default}; KeyError if
+        the renderer hasn't the command."""
+        return dict(_app().viewport_renderer_command_args(self._viewport.id, name, self._id))
+
+    def run_renderer_command(self, name: str, /, **args: bool | int | float | str) -> bool:
+        """Runs one of ``renderer_commands()``: ``run_renderer_command("writeSvg",
+        file="/tmp/a.svg")``. An argument left out has the renderer's default: nothing asks for
+        it, as the menu does. Returns whether it ran and didn't fail. KeyError for an argument
+        the command hasn't, TypeError for a value of another type."""
+        return _app().run_viewport_renderer_command(self._viewport.id, name, args, self._id)
+
 
 class Viewport:
     """An open viewport (``viewports()``, ``active_viewport()``). Once it's closed, every call
@@ -535,7 +562,7 @@ class Viewport:
 
     Its renderer's own settings (docs/done/VIEWPORT_DISPLAY.md section 7): a viewport uses the
     app-wide defaults on Settings > Renderers, except for what it overrides, per renderer, as
-    its Renderer Settings dialog does. Calls about settings take ``renderer=None``, the
+    the Viewport Renderer panel does. Calls about settings take ``renderer=None``, the
     viewport's own renderer, or a renderer's id to work on one it isn't using (its overrides
     apply once it switches to it). A viewport has a renderer once it has drawn, or one has
     been set; until then, name one.
@@ -593,7 +620,9 @@ class Viewport:
         stage's playback range by default), `step` apart, to `pattern`: "####" (or
         "<frame>", "$F4") is the frame number, else it goes before the extension;
         PNG, JPEG or TIFF by the extension (docs/done/ANIMATION.md phase 5). Each frame
-        is taken once the renderer has converged. The viewport must be on screen.
+        is taken once the renderer has converged. The viewport must be on screen. With a
+        resolution each picture is the gate alone, at exactly that size; without one it is as
+        large as the viewport.
         With `sound` the stage's sound is written too, exactly as long as the frames, to
         a WAV file named as `pattern` is without the number: "shot.wav" for
         "shot.####.png". There is none for a stage without sound or a `step` other
@@ -706,7 +735,7 @@ class Viewport:
         return dict(_app().viewport_renderer_overrides(self._id, renderer or ""))
 
     def set_renderer_setting(self, key: str, value: bool | int | float | str, renderer: str | None = None) -> None:
-        """Overrides one setting in this viewport, as its Renderer Settings dialog does. The
+        """Overrides one setting in this viewport, as the Viewport Renderer panel does. The
         value is a bool, int, float or str as the setting's type takes it (an int does for a
         float); KeyError for a setting the renderer hasn't, TypeError for a value that
         doesn't fit."""
@@ -718,13 +747,20 @@ class Viewport:
         _app().reset_viewport_renderer_setting(self._id, renderer or "", key or "")
 
     def renderer_commands(self) -> dict[str, str]:
-        """Its renderer's commands, as {name: description}; none before it has drawn."""
-        return dict(_app().viewport_renderer_commands(self._id))
+        """Its renderer's commands, as {name: label}; none before it has drawn."""
+        return dict(_app().viewport_renderer_commands(self._id, ""))
 
-    def run_renderer_command(self, name: str) -> bool:
-        """Runs one of ``renderer_commands()`` with its arguments' defaults, as the Renderer
-        menu does. Returns whether the renderer ran it."""
-        return _app().run_viewport_renderer_command(self._id, name)
+    def renderer_command_args(self, name: str) -> dict[str, Any]:
+        """The arguments one of ``renderer_commands()`` takes, as {name: default}; KeyError if
+        the renderer hasn't the command."""
+        return dict(_app().viewport_renderer_command_args(self._id, name, ""))
+
+    def run_renderer_command(self, name: str, /, **args: bool | int | float | str) -> bool:
+        """Runs one of ``renderer_commands()``: ``run_renderer_command("writeSvg",
+        file="/tmp/a.svg")``. An argument left out has the renderer's default: nothing asks for
+        it, as the menu does. Returns whether it ran and didn't fail. KeyError for an argument
+        the command hasn't, TypeError for a value of another type."""
+        return _app().run_viewport_renderer_command(self._id, name, args, "")
 
     def layers(self) -> list[ViewportLayer]:
         """The renderers drawn over its own, the one at the bottom first."""
@@ -740,6 +776,17 @@ class Viewport:
     def remove_layer(self, layer: ViewportLayer | str) -> None:
         """Takes one away, by itself or its id; ValueError if the viewport hasn't it."""
         _app().remove_viewport_layer(self._id, layer.id if isinstance(layer, ViewportLayer) else layer)
+
+    @property
+    def base_shown(self) -> bool:
+        """Whether its own renderer is drawn under the layers. Without it they lie over the
+        background. A viewport without layers always shows it: False raises ValueError then, and
+        it's True again once the last layer is removed."""
+        return _app().viewport_base_shown(self._id)
+
+    @base_shown.setter
+    def base_shown(self, shown: bool) -> None:
+        _app().set_viewport_base_shown(self._id, shown)
 
 
 def viewports() -> list[Viewport]:
@@ -818,7 +865,7 @@ def connect(event: str, callback: Callable[..., Any]) -> Connection:
       viewport becomes the active one (see ``active_viewport_camera()``)
     - "viewport_renderer_settings_changed": ``callback(viewport)``, a ``Viewport``, when its
       renderer settings change: it switches renderer, a value its renderer gets changes (an
-      override, from a script or its Renderer Settings dialog, or a Settings > Renderers
+      override, from a script or the Viewport Renderer panel, or a Settings > Renderers
       default it follows), or it overrides another renderer's. Only for a real change: setting
       a value it already has doesn't call it
     """
