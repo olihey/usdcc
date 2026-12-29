@@ -1,4 +1,4 @@
-// A viewport's setup in its stage (docs/in-progress/VIEWPORT_IN_STAGE.md §4): what the viewport
+// A viewport's setup in its stage (docs/done/VIEWPORT_IN_STAGE.md §4): what the viewport
 // shows as a render::ViewportSetup and back, and the options menu's Stage Setup.
 #include "usdcc/usd/viewport_view_panel.h"
 
@@ -8,7 +8,9 @@
 #include "usdcc/usd/camera_framing.h"
 #include "usdcc/usd/hydra_viewport_window.h"
 #include "usdcc/usd/orbit_camera.h"
+#include "usdcc/usd/render/hydra_final_renderer.h"
 #include "usdcc/usd/render/render_pass.h"
+#include "usdcc/usd/render/render_spec.h"
 #include "usdcc/usd/render/viewport_setup.h"
 #include "usdcc/usd/renderer_settings.h"
 #include "usdcc/usd/undo_manager.h"
@@ -612,6 +614,73 @@ void ViewportViewPanel::applyOpeningSetup(const PXR_NS::SdfPath& path) {
          "They can name files to write or code to load. Stage Setup > " + title + " > Load in the viewport's options menu shows them.");
 }
 
+// --- The final render (§6) ---
+
+PXR_NS::SdfPath ViewportViewPanel::useForFinalRender(std::string* error) {
+    const StageRefPtr stage = currentStage();
+    if (!stage) {
+        if (error) *error = "The viewport shows no stage.";
+        return {};
+    }
+    const PXR_NS::UsdStagePtr usd = stage->usdStage();
+    const PXR_NS::TfToken renderer = m_viewport->currentRendererPlugin();
+    const auto own = m_rendererOverrides.find(renderer);
+    const RendererSettingValues settings = own == m_rendererOverrides.end() ? RendererSettingValues() : own->second;
+    PXR_NS::SdfPath path;
+    std::string problem;
+    const auto edit = [&]() {
+        path = usdcc::render::writeFinalRenderer(usd, renderer.GetString(), settings, &problem);
+        return !path.IsEmpty();
+    };
+    if (editStageSetups(tr("Use Viewport Renderer for Final Render"), {usd->GetEditTarget().GetLayer(), usd->GetRootLayer()}, edit)) return path;
+    if (error) *error = problem.empty() ? "The final render settings couldn't be written." : problem;
+    return {};
+}
+
+bool ViewportViewPanel::canTakeFromFinalRender(std::string* error) const { return finalRenderSetup(error).has_value(); }
+
+std::optional<ViewportSetup> ViewportViewPanel::finalRenderSetup(std::string* error) const {
+    const StageRefPtr stage = currentStage();
+    if (!stage) {
+        if (error) *error = "The viewport shows no stage.";
+        return std::nullopt;
+    }
+    const std::optional<ViewportSetupRenderer> final = usdcc::render::readFinalRenderer(stage->usdStage(), error);
+    if (!final) return std::nullopt;
+    const auto known = usdcc::render::FinalRenderers::instance().find(final->renderer);
+    if (!std::dynamic_pointer_cast<const usdcc::render::HydraFinalRenderer>(known)) {
+        if (error) *error = known->name() + " doesn't draw in a viewport.";
+        return std::nullopt;
+    }
+    ViewportSetup setup;
+    setup.renderers.push_back(*final);
+    return setup;
+}
+
+bool ViewportViewPanel::takeFromFinalRender(bool freeText, std::vector<std::string>* leftOut, std::string* error) {
+    if (leftOut) leftOut->clear();
+    std::optional<ViewportSetup> setup = finalRenderSetup(error);
+    if (!setup) return false;
+    ViewportSetupRenderer& final = setup->renderers.front();
+    if (!freeText) {
+        for (const StageSetupText& text : newTexts(*setup)) {
+            final.settings.erase(text.key);
+            if (leftOut) leftOut->push_back(text.attribute);
+        }
+    }
+    const PXR_NS::TfToken plugin(final.renderer);
+    // The settings first: the renderer starts with them.
+    RendererOverrides overrides = m_rendererOverrides;
+    overrides[plugin] = final.settings;
+    setRendererOverrides(overrides);
+    if (m_viewport->currentRendererPlugin() != plugin) setRenderer(plugin);
+    // Picked by the user, also where it stood in for the setup's own.
+    m_stageSetup.missingBase.clear();
+    m_stageSetup.standIn = {};
+    notifyOptionsChanged();
+    return true;
+}
+
 // --- The menu ---
 
 void ViewportViewPanel::saveStageSetupFromMenu(const std::string& name, std::optional<bool> openWith) {
@@ -691,28 +760,81 @@ void ViewportViewPanel::loadStageSetupFromMenu(const PXR_NS::SdfPath& path) {
         warn("Can't load the viewport's setup", error);
         return;
     }
-    bool freeText = false;
-    if (const std::vector<StageSetupText> texts = newTexts(*setup); !texts.empty()) {
-        QStringList lines;
-        for (const StageSetupText& text : texts) lines << qs(text.attribute) + QStringLiteral(" = ") + qs(text.value).left(200);
-        QMessageBox ask(QMessageBox::Warning, tr("Load Viewport Setup"),
-                        tr("The setup has %n renderer setting(s) that can name files to write or code to load. Load them too?", nullptr,
-                           static_cast<int>(texts.size())),
-                        QMessageBox::Cancel, this);
-        ask.setObjectName(QStringLiteral("stageSetupTexts"));
-        ask.setTextFormat(Qt::PlainText);
-        ask.setInformativeText(lines.join(QLatin1Char('\n')));
-        QPushButton* without = ask.addButton(tr("Load Without Them"), QMessageBox::AcceptRole);
-        without->setObjectName(QStringLiteral("stageSetupWithoutTexts"));
-        QPushButton* all = ask.addButton(tr("Load All"), QMessageBox::DestructiveRole);
-        all->setObjectName(QStringLiteral("stageSetupWithTexts"));
-        ask.setDefaultButton(without);
-        const QPointer<ViewportViewPanel> self(this);
-        ask.exec();
-        if (!self || currentStage() != stage || (ask.clickedButton() != without && ask.clickedButton() != all)) return;
-        freeText = ask.clickedButton() == all;
+    const std::optional<bool> freeText = askForTexts(tr("Load Viewport Setup"), newTexts(*setup));
+    if (freeText && !loadStageSetup(path, *freeText, nullptr, &error)) warn("Can't load the viewport's setup", error);
+}
+
+std::optional<bool> ViewportViewPanel::askForTexts(const QString& title, const std::vector<StageSetupText>& texts) {
+    if (texts.empty()) return false;
+    const StageRefPtr stage = currentStage();
+    QStringList lines;
+    for (const StageSetupText& text : texts) lines << qs(text.attribute) + QStringLiteral(" = ") + qs(text.value).left(200);
+    QMessageBox ask(QMessageBox::Warning, title,
+                    tr("%n renderer setting(s) can name files to write or code to load. Load them too?", nullptr,
+                       static_cast<int>(texts.size())),
+                    QMessageBox::Cancel, this);
+    ask.setObjectName(QStringLiteral("stageSetupTexts"));
+    ask.setTextFormat(Qt::PlainText);
+    ask.setInformativeText(lines.join(QLatin1Char('\n')));
+    QPushButton* without = ask.addButton(tr("Load Without Them"), QMessageBox::AcceptRole);
+    without->setObjectName(QStringLiteral("stageSetupWithoutTexts"));
+    QPushButton* all = ask.addButton(tr("Load All"), QMessageBox::DestructiveRole);
+    all->setObjectName(QStringLiteral("stageSetupWithTexts"));
+    ask.setDefaultButton(without);
+    const QPointer<ViewportViewPanel> self(this);
+    ask.exec();
+    if (!self || currentStage() != stage || (ask.clickedButton() != without && ask.clickedButton() != all)) return std::nullopt;
+    return ask.clickedButton() == all;
+}
+
+void ViewportViewPanel::useForFinalRenderFromMenu() {
+    std::string error;
+    const PXR_NS::SdfPath path = useForFinalRender(&error);
+    if (path.IsEmpty()) {
+        warn("Can't set the final render", error);
+        return;
     }
-    if (!loadStageSetup(path, freeText, nullptr, &error)) warn("Can't load the viewport's setup", error);
+    const std::optional<ViewportSetupRenderer> final = usdcc::render::readFinalRenderer(currentStage()->usdStage(), nullptr);
+    if (!final) return;
+    const auto known = usdcc::render::FinalRenderers::instance().find(final->renderer);
+    const usdcc::core::ToastRequest toast{.kind = usdcc::core::ToastKind::Success, .title = "Final render set"};
+    USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Info, "usdcc.viewport", toast, "{} with {} of its settings, on {}. Save the stage to keep it.",
+                       known->name(), final->settings.size(), path.GetString());
+}
+
+void ViewportViewPanel::takeFromFinalRenderFromMenu() {
+    std::string error;
+    const std::optional<ViewportSetup> setup = finalRenderSetup(&error);
+    if (!setup) {
+        warn("Can't take the final render's renderer", error);
+        return;
+    }
+    const std::optional<bool> freeText = askForTexts(tr("Take from Final Render"), newTexts(*setup));
+    if (freeText && !takeFromFinalRender(*freeText, nullptr, &error)) warn("Can't take the final render's renderer", error);
+}
+
+void ViewportViewPanel::addFinalRenderEntries(QMenu* menu) {
+    const PXR_NS::UsdStagePtr usd = currentStage()->usdStage();
+    const PXR_NS::SdfPath path = usdcc::render::defaultRenderSettings(usd);
+    const QString prim = qs(path.GetString());
+    std::string whyNot;
+    const auto renderer = usdcc::render::FinalRenderers::instance().find(m_viewport->currentRendererPlugin().GetString());
+    const bool canUse = renderer && usdcc::render::canWriteFinalRenderer(usd, &whyNot);
+    menu->addSeparator();
+    QAction* use = menu->addAction(tr("Use for Final Render"), this, [this]() { useForFinalRenderFromMenu(); });
+    use->setObjectName(QStringLiteral("finalRenderUse"));
+    use->setEnabled(canUse);
+    use->setToolTip(!renderer        ? tr("The viewport has no renderer yet")
+                    : !canUse        ? qs(whyNot)
+                    : path.IsEmpty() ? tr("Makes final render settings with %1 and the settings set here").arg(qs(renderer->name()))
+                                     : tr("%1 gets %2 with the settings set here. Its other %2 settings go back to their defaults")
+                                           .arg(prim, qs(renderer->name())));
+    whyNot.clear();
+    const bool canTake = canTakeFromFinalRender(&whyNot);
+    QAction* take = menu->addAction(tr("Take from Final Render"), this, [this]() { takeFromFinalRenderFromMenu(); });
+    take->setObjectName(QStringLiteral("finalRenderTake"));
+    take->setEnabled(canTake);
+    take->setToolTip(canTake ? tr("This viewport gets the renderer of %1 and its settings").arg(prim) : qs(whyNot));
 }
 
 void ViewportViewPanel::addStageSetupEntries(QMenu* menu) {
@@ -737,6 +859,8 @@ void ViewportViewPanel::addStageSetupEntries(QMenu* menu) {
     saveAs->setObjectName(QStringLiteral("stageSetupSaveAs"));
     saveAs->setEnabled(canSaveAs);
     saveAs->setToolTip(qs(whyNot));
+
+    addFinalRenderEntries(menu);
 
     const std::vector<PXR_NS::SdfPath> setups = usdcc::render::viewportSetups(usd);
     if (setups.empty()) return;

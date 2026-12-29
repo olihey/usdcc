@@ -180,7 +180,7 @@ std::string resolutionName(const Resolution& resolution) {
 
 namespace {
 // The stage's render settings: the prim its renderSettingsPrimPath names, else the first one that
-// isn't a viewport's (docs/in-progress/VIEWPORT_IN_STAGE.md §7).
+// isn't a viewport's (docs/done/VIEWPORT_IN_STAGE.md §7).
 PXR_NS::UsdRenderSettings stageRenderSettings(const PXR_NS::UsdStagePtr& stage) {
     if (!stage) return PXR_NS::UsdRenderSettings();
     PXR_NS::UsdRenderSettings settings = PXR_NS::UsdRenderSettings::GetStageRenderSettings(stage);

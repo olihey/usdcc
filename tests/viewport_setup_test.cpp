@@ -1,4 +1,4 @@
-// A viewport's setup as prims of the stage (docs/in-progress/VIEWPORT_IN_STAGE.md): written and
+// A viewport's setup as prims of the stage (docs/done/VIEWPORT_IN_STAGE.md): written and
 // read again field by field, also over one in a sublayer; which one a stage opens with; and that
 // final renders don't take its RenderSettings prims for theirs. Everything runs twice: here
 // without the schema, and in the usdcc_viewport_schema test with it.

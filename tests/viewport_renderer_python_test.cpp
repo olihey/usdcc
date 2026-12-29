@@ -11,6 +11,7 @@
 #include "usdcc/scripting/python_runtime.h"
 #include "usdcc/tools/tool_set.h"
 #include "usdcc/usd/hydra_viewport_window.h"
+#include "usdcc/usd/render/hydra_final_renderer.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
 #include "usdcc/usd/viewport_view_panel.h"
@@ -283,7 +284,7 @@ USDCC_TEST(python_viewport_primvar_coloring) {
           "an unknown colorizer, a component out of range");
 }
 
-// Its setup in the stage (docs/in-progress/VIEWPORT_IN_STAGE.md §8).
+// Its setup in the stage (docs/done/VIEWPORT_IN_STAGE.md §8).
 USDCC_TEST(python_viewport_stage_setup) {
     TestSettings testSettings;
     auto& app = pythonTestApp();
@@ -303,6 +304,15 @@ USDCC_TEST(python_viewport_stage_setup) {
     CHECK(evaluated("v.load_from_stage('Main')") == "[]" && evaluated("v.load_from_stage('/Render/Viewports/Lighting', free_text=True)") == "[]",
           "loaded by name and path, nothing left out");
     CHECK(raises("v.load_from_stage('Nope')", "ValueError"), "one there isn't");
+    // Its renderer and the final render's.
+    CHECK(raises("v.take_from_final_render()", "ValueError") && raises("v.use_for_final_render()", "RuntimeError"), "no final render, no renderer");
+    const PXR_NS::TfToken storm("HdStormRendererPlugin");
+    auto& renderers = usdcc::render::FinalRenderers::instance();
+    const bool had = renderers.find(storm.GetString()) != nullptr;
+    if (!had) renderers.add(std::make_shared<usdcc::render::HydraFinalRenderer>(storm));
+    viewport->setRenderer(storm);
+    CHECK(evaluated("v.use_for_final_render()") == "/Render/Settings" && evaluated("v.take_from_final_render()") == "[]", "there and back");
+    if (!had) renderers.remove(storm.GetString());
     stage->usdStage()->GetRootLayer()->SetPermissionToEdit(false);
     CHECK(raises("v.save_to_stage()", "RuntimeError"), "a layer that can't be edited");
     stage->usdStage()->GetRootLayer()->SetPermissionToEdit(true);

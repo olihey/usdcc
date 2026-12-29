@@ -1,6 +1,6 @@
 #pragma once
 
-// The prim type that holds how a viewport is set up (docs/in-progress/VIEWPORT_IN_STAGE.md §3.4):
+// The prim type that holds how a viewport is set up (docs/done/VIEWPORT_IN_STAGE.md §3.4):
 // a codeless schema that usdcc ships, in resources/schemas/usdccViewport. The renderers of a setup
 // are RenderSettings prims inside its prim, and a final render has to leave those alone (§7).
 // Everything here works without the schema too, as the type's name stays in the file.

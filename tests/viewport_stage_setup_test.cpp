@@ -1,4 +1,4 @@
-// A viewport's setup kept in its stage (docs/in-progress/VIEWPORT_IN_STAGE.md §4): saving it,
+// A viewport's setup kept in its stage (docs/done/VIEWPORT_IN_STAGE.md §4): saving it,
 // loading it into another viewport, undo, and the options menu's Stage Setup. The viewports are
 // never shown, so there's no engine: the renderers are the ones they would start with.
 #include "test_harness.h"
@@ -7,6 +7,7 @@
 #include "usdcc/tools/tool_set.h"
 #include "usdcc/usd/hydra_viewport_window.h"
 #include "usdcc/usd/render/hydra_final_renderer.h"
+#include "usdcc/usd/render/render_spec.h"
 #include "usdcc/usd/render/viewport_setup.h"
 #include "usdcc/usd/renderer_settings.h"
 #include "usdcc/usd/stage_manager.h"
@@ -49,6 +50,7 @@ using usdcc::render::FinalRenderer;
 using usdcc::render::FinalRenderers;
 using usdcc::render::ViewportSetup;
 using usdcc::usd::HydraViewportWindow;
+using usdcc::usd::RendererSettingValues;
 using usdcc::usd::ViewportLayer;
 using usdcc::usd::ViewportViewPanel;
 
@@ -61,9 +63,9 @@ const PXR_NS::TfToken kSamples("ambientOcclusionSamples");
 const PXR_NS::SdfPath kMain("/Render/Viewports/Main");
 
 // A renderer with a setting that names a file.
-class TextsRenderer : public FinalRenderer {
+class TextsRenderer : public usdcc::render::HydraFinalRenderer {
 public:
-    std::string id() const override { return kTexts.GetString(); }
+    TextsRenderer() : HydraFinalRenderer(kTexts) {}
     std::string name() const override { return "Texts"; }
     std::vector<std::string> namespaces() const override { return {"texts"}; }
     std::vector<usdcc::render::RenderSettingField> settingsSchema() const override {
@@ -76,8 +78,21 @@ public:
         depth.rendererKey = PXR_NS::TfToken("depth");
         depth.type = usdcc::render::RenderSettingField::Type::Int;
         depth.defaultValue = PXR_NS::VtValue(1);
+        depth.role = usdcc::render::roles::maxBounces;
         return {log, depth};
     }
+    std::unique_ptr<usdcc::render::RenderTaskHandle> start(const usdcc::render::RenderTask&, usdcc::render::TaskCallbacks) override {
+        return nullptr;
+    }
+};
+
+// One that draws in no viewport, as V-Ray and RTX.
+class OfflineRenderer : public FinalRenderer {
+public:
+    std::string id() const override { return "test.offline"; }
+    std::string name() const override { return "Offline"; }
+    std::vector<std::string> namespaces() const override { return {"offline"}; }
+    std::vector<usdcc::render::RenderSettingField> settingsSchema() const override { return {}; }
     std::unique_ptr<usdcc::render::RenderTaskHandle> start(const usdcc::render::RenderTask&, usdcc::render::TaskCallbacks) override {
         return nullptr;
     }
@@ -91,6 +106,7 @@ struct Renderers {
         for (const auto& renderer : FinalRenderers::instance().all()) before.push_back(renderer->id());
         usdcc::render::registerHydraFinalRenderers();
         FinalRenderers::instance().add(std::make_shared<TextsRenderer>());
+        FinalRenderers::instance().add(std::make_shared<OfflineRenderer>());
         for (const auto& renderer : FinalRenderers::instance().all()) {
             if (std::find(before.begin(), before.end(), renderer->id()) == before.end()) added.push_back(renderer->id());
         }
@@ -580,6 +596,150 @@ USDCC_TEST(viewport_stage_setup_opening_leaves_texts_out) {
     viewport->setRendererOverrides({});
     viewport->saveStageSetup();
     CHECK(texts() == 0, "what is taken away then is gone: %d", texts());
+}
+
+USDCC_TEST(viewport_final_render_there_and_back) {
+    using usdcc::render::readFinalRenderer;
+    Scene scene;
+    const auto viewport = scene.viewport();
+    std::string error;
+    CHECK(!viewport->takeFromFinalRender(false, nullptr, &error) && !error.empty(), "nothing to take");
+    CHECK(viewport->useForFinalRender(&error).IsEmpty() && !error.empty() && scene.undo->stack(scene.stage)->count() == 0, "no renderer yet");
+    setUp(*viewport);
+    CHECK(viewport->saveStageSetup() == kMain, "with a setup in the stage");
+    const std::string before = scene.text();
+    const int steps = scene.undo->stack(scene.stage)->count();
+
+    // The stage has no final render settings: they are made.
+    const PXR_NS::SdfPath path("/Render/Settings");
+    CHECK(viewport->useForFinalRender(&error) == path && usdcc::render::defaultRenderSettings(scene.usd) == path, "made: %s", error.c_str());
+    const auto final = readFinalRenderer(scene.usd, nullptr);
+    const RendererSettingValues own = viewport->rendererOverrides().at(kEmbree);
+    CHECK(final && final->renderer == kEmbree && final->settings == own && own.size() == 1, "the renderer and the setting set here");
+    const auto embree = FinalRenderers::instance().find(kEmbree.GetString());
+    CHECK(usdcc::render::rendererValues(usdcc::render::resolveRenderSpec(scene.usd, path, embree.get()), embree->settingsSchema()) == own,
+          "which a final render gets");
+    const std::string there = scene.text();
+    CHECK(scene.undo->stack(scene.stage)->count() == steps + 1, "one step");
+    CHECK(viewport->useForFinalRender() == path && scene.undo->stack(scene.stage)->count() == steps + 1 && scene.text() == there, "again: nothing to do");
+    scene.undo->stack(scene.stage)->undo();
+    CHECK(scene.text() == before, "undone, the prims and the metadata");
+    scene.undo->stack(scene.stage)->redo();
+    CHECK(scene.text() == there, "and redone");
+
+    // Back, in another viewport, which keeps the rest of what it shows.
+    const auto other = scene.viewport();
+    other->setRenderer(kStorm);
+    ViewportLayer layer;
+    layer.id = "1";
+    layer.renderer = kStorm;
+    other->hydraWindow()->setLayers({layer});
+    const HydraViewportWindow::CameraState camera = other->hydraWindow()->cameraState();
+    CHECK(other->takeFromFinalRender(false, nullptr, &error), "taken: %s", error.c_str());
+    CHECK(other->hydraWindow()->currentRendererPlugin() == kEmbree && other->rendererOverrides().at(kEmbree) == own, "the same values");
+    CHECK(other->hydraWindow()->layers().size() == 1 && other->hydraWindow()->cameraState().distance == camera.distance, "the rest stays");
+    CHECK(scene.text() == there, "and the stage");
+
+    // Changing one side leaves the other.
+    other->setRendererOverride(kEmbree, kSamples, PXR_NS::VtValue(9));
+    CHECK(readFinalRenderer(scene.usd, nullptr)->settings == own, "the final render's");
+    CHECK(viewport->rendererOverrides().at(kEmbree) == own && usdcc::render::readViewportSetup(scene.usd, kMain, nullptr)->renderers[0].settings == own,
+          "the setup's and the other viewport's");
+    scene.usd->GetPrimAtPath(path).GetAttribute(PXR_NS::TfToken("embree:ambientOcclusionSamples")).Set(64);
+    CHECK(other->rendererOverrides().at(kEmbree).at(kSamples) == 9, "the viewport's");
+}
+
+USDCC_TEST(viewport_final_render_replaces) {
+    using usdcc::render::readFinalRenderer;
+    Scene scene;
+    const auto viewport = scene.viewport();
+    const PXR_NS::TfToken log("log:file"), depth("depth");
+    const PXR_NS::VtValue file(std::string("final.log"));
+    const PXR_NS::SdfPath path = usdcc::render::createRenderSettings(scene.usd);
+    const PXR_NS::UsdPrim prim = scene.usd->GetPrimAtPath(path);
+    const auto custom = [&prim](const char* name, const PXR_NS::SdfValueTypeName& type, const PXR_NS::VtValue& value) {
+        prim.CreateAttribute(PXR_NS::TfToken(name), type).Set(value);
+    };
+    const auto has = [&prim](const char* name) { return prim.GetAttribute(PXR_NS::TfToken(name)).HasAuthoredValue(); };
+    const auto& types = PXR_NS::SdfValueTypeNames;
+    custom("usdcc:render:renderer", types->String, PXR_NS::VtValue(kTexts.GetString()));
+    custom("texts:log:file", types->String, file);
+    custom("texts:depth", types->Int, PXR_NS::VtValue(4));
+    custom("usdcc:render:maxBounces", types->Int, PXR_NS::VtValue(4));
+    custom("offline:quality", types->Int, PXR_NS::VtValue(2));
+    custom("usdcc:render:frameStep", types->Double, PXR_NS::VtValue(2.0));
+
+    // Text that can name a file is asked about, and the rest taken.
+    std::vector<std::string> leftOut;
+    CHECK(viewport->takeFromFinalRender(false, &leftOut) && leftOut == std::vector<std::string>{"texts:log:file"}, "%zu left out", leftOut.size());
+    CHECK(viewport->rendererOverrides().at(kTexts) == RendererSettingValues({{depth, PXR_NS::VtValue(4)}}), "the number alone");
+    CHECK(viewport->takeFromFinalRender(true, &leftOut) && leftOut.empty() && viewport->rendererOverrides().at(kTexts).at(log) == file, "all of it");
+
+    // A setting the viewport doesn't set goes, with its role, but the final render's files stay.
+    viewport->setRendererOverrides({});
+    CHECK(viewport->useForFinalRender() == path, "written");
+    CHECK(!has("texts:depth") && !has("usdcc:render:maxBounces") && has("texts:log:file"), "its default, and its file");
+    CHECK(has("offline:quality") && has("usdcc:render:frameStep") && has("resolution") && has("usdcc:render:renderer"), "the rest stays");
+    viewport->setRendererOverride(kTexts, depth, PXR_NS::VtValue(6));
+    viewport->useForFinalRender();
+    int bounces = 0;
+    prim.GetAttribute(PXR_NS::TfToken("usdcc:render:maxBounces")).Get(&bounces);
+    CHECK(bounces == 6 && readFinalRenderer(scene.usd, nullptr)->settings.at(depth) == 6, "for other renderers as the role: %d", bounces);
+    // The role alone, as another renderer saved it.
+    prim.GetAttribute(PXR_NS::TfToken("usdcc:render:maxBounces")).Set(8);
+    PXR_NS::UsdPrim(prim).RemoveProperty(PXR_NS::TfToken("texts:depth"));
+    CHECK(viewport->takeFromFinalRender(false) && viewport->rendererOverrides().at(kTexts).at(depth) == 8, "the role's value");
+
+    // A weaker layer's value is blocked, and a stronger one's reported.
+    const PXR_NS::SdfLayerRefPtr weak = PXR_NS::SdfLayer::CreateAnonymous(".usda");
+    CHECK(weak->ImportFromString(R"(#usda 1.0
+over "Render"
+{
+    over "Settings"
+    {
+        custom int texts:depth = 3
+        custom int usdcc:render:maxBounces = 3
+    }
+}
+)"),
+          "a sublayer");
+    scene.usd->GetRootLayer()->InsertSubLayerPath(weak->GetIdentifier());
+    viewport->setRendererOverrides({});
+    CHECK(viewport->useForFinalRender() == path && !readFinalRenderer(scene.usd, nullptr)->settings.count(depth), "nothing of the weaker layer's");
+    viewport->setRendererOverride(kTexts, depth, PXR_NS::VtValue(5));
+    CHECK(viewport->useForFinalRender() == path, "set in the root layer");
+    scene.usd->SetEditTarget(weak);
+    viewport->setRendererOverride(kTexts, depth, PXR_NS::VtValue(7));
+    std::string error, text, after;
+    weak->ExportToString(&text);
+    CHECK(viewport->useForFinalRender(&error).IsEmpty() && error.find("texts:depth") != std::string::npos, "a stronger layer has it: %s", error.c_str());
+    weak->ExportToString(&after);
+    CHECK(text == after, "and nothing is changed");
+    scene.usd->SetEditTarget(scene.usd->GetRootLayer());
+
+    // One that no viewport draws with, and one that isn't here.
+    prim.GetAttribute(PXR_NS::TfToken("usdcc:render:renderer")).Set(std::string("test.offline"));
+    CHECK(!viewport->canTakeFromFinalRender(&error) && error.find("Offline") != std::string::npos && !choose(*viewport, "finalRenderTake"), "%s", error.c_str());
+    prim.GetAttribute(PXR_NS::TfToken("usdcc:render:renderer")).Set(std::string("HdGoneRendererPlugin"));
+    CHECK(!viewport->takeFromFinalRender(true, nullptr, &error) && error.find("HdGone") != std::string::npos, "%s", error.c_str());
+
+    // The menu's entries.
+    viewport->setRenderer(kEmbree);
+    CHECK(choose(*viewport, "finalRenderUse") && readFinalRenderer(scene.usd, nullptr)->renderer == kEmbree, "Use for Final Render");
+    viewport->setRenderer(kStorm);
+    CHECK(choose(*viewport, "finalRenderTake") && viewport->hydraWindow()->currentRendererPlugin() == kEmbree, "Take from Final Render");
+    prim.GetAttribute(PXR_NS::TfToken("usdcc:render:renderer")).Set(kTexts.GetString());
+    for (const char* button : {"stageSetupWithoutTexts", "stageSetupWithTexts"}) {
+        viewport->setRendererOverrides({});
+        QTimer::singleShot(0, [button]() {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) box->findChild<QPushButton*>(QString::fromLatin1(button))->click();
+        });
+        CHECK(choose(*viewport, "finalRenderTake"), "asked");
+        CHECK(viewport->rendererOverrides().at(kTexts).count(log) == (button == std::string("stageSetupWithTexts") ? 1u : 0u), "%s", button);
+    }
+    scene.usd->GetRootLayer()->SetPermissionToEdit(false);
+    CHECK(!choose(*viewport, "finalRenderUse"), "a layer that can't be edited");
+    scene.usd->GetRootLayer()->SetPermissionToEdit(true);
 }
 
 USDCC_TEST(viewport_stage_setup_menu) {

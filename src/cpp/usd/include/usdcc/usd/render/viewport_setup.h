@@ -1,6 +1,6 @@
 #pragma once
 
-// How a viewport is set up, as prims of the stage (docs/in-progress/VIEWPORT_IN_STAGE.md): the
+// How a viewport is set up, as prims of the stage (docs/done/VIEWPORT_IN_STAGE.md): the
 // renderers drawn over each other with their settings, and the camera. Read from a UsdccViewport
 // prim and written to one. Nothing here knows a viewport: the panel turns its state into a
 // ViewportSetup and back.
@@ -156,5 +156,22 @@ USDCC_RENDER_API std::vector<PXR_NS::SdfLayerHandle> viewportSetupLayers(const P
 // setting's choices. Some name files to write or code to load, so a stage's are never applied
 // without asking (§5).
 USDCC_RENDER_API std::vector<PXR_NS::TfToken> freeTextSettings(const ViewportSetupRenderer& renderer);
+
+// --- The final render (§6) ---
+
+// The renderer and the settings the stage's final render has: of its default RenderSettings prim
+// (defaultRenderSettings()), a setting it doesn't have from its role. Only `id`, the prim's name,
+// `renderer` and `settings` are set. Nothing, with `error`, without such a prim or if its renderer
+// isn't installed.
+USDCC_RENDER_API std::optional<ViewportSetupRenderer> readFinalRenderer(const PXR_NS::UsdStagePtr& stage, std::string* error);
+// Gives that prim `renderer` with `settings`, by key, and returns its path; the prim is made if
+// there is none (createRenderSettings()). The renderer's other settings and their roles are
+// cleared, but for free text, which `settings` has to replace: files are the final render's own.
+// Another renderer's settings, the camera, the resolution and the products stay. In the edit
+// target's layer, outside any variant. Empty, with `error`, if it can't be written.
+USDCC_RENDER_API PXR_NS::SdfPath writeFinalRenderer(const PXR_NS::UsdStagePtr& stage, const std::string& renderer,
+                                                    const std::map<PXR_NS::TfToken, PXR_NS::VtValue>& settings, std::string* error);
+// Whether it can, with why not.
+USDCC_RENDER_API bool canWriteFinalRenderer(const PXR_NS::UsdStagePtr& stage, std::string* error);
 
 }  // namespace usdcc::render

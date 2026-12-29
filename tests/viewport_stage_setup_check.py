@@ -1,5 +1,5 @@
 """A viewport's setup saved to its stage and back after opening the file again, checked on screen
-(docs/in-progress/VIEWPORT_IN_STAGE.md section 10), run by hand, the second line after the first:
+(docs/done/VIEWPORT_IN_STAGE.md section 10), run by hand, the second line after the first:
 
     VS_OUT=<folder> usdcc --no-startup-scripts --no-editor-link --script tests/viewport_stage_setup_check.py
     VS_OUT=<folder> usdcc --no-startup-scripts --no-editor-link --script tests/viewport_stage_setup_check.py <folder>/scene.usda
@@ -11,7 +11,8 @@ named on the command line. VS_BASE and VS_LAYER are the renderers (default Embre
 
 VS_OUT/result.json has how much of the picture differs with each: a lot for `ignored` and `asking`,
 next to nothing for `loaded` from the menu, `asked` and `applied`; `noise` is what two pictures of
-one viewport differ by. `state` has what isn't as it was, which has to be empty.
+one viewport differ by. `other_renderer` is without the base's, and `taken` with it back from the
+final render, which has to be next to nothing too. `state` has what isn't as it was, which has to be empty.
 VS_OUT/result-start.json has `started` and `state` for the second run. VS_OUT/*.png are the pictures,
 also of the menu and the question. The app quits at the end. The window must be visible: macOS stops
 drawing one that is covered.
@@ -209,6 +210,16 @@ try:
     open_again("Apply")
     log["applied"] = differs(first, picture(viewport, "6-applied"))
     log["state"]["applied"] = changed(viewport, wanted)
+
+    # The final render's renderer, there and back.
+    log["final"] = viewport.use_for_final_render()
+    for key in viewport.renderer_setting_overrides():
+        viewport.reset_renderer_setting(key)
+    viewport.set_renderer(LAYER)
+    log["other_renderer"] = differs(first, picture(viewport, "8-other-renderer"))
+    log["left_out"] += viewport.take_from_final_render()
+    log["taken"] = differs(first, picture(viewport, "9-taken"))
+    log["state"]["taken"] = changed(viewport, wanted)
 
     # The menu, as it is drawn. It is open in a loop of its own, from which it is closed again.
     viewport.save_to_stage("Lighting", open_with=False)

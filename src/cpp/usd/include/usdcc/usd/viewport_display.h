@@ -64,7 +64,7 @@ inline constexpr const char* kViewportSafeCenterKey = "Viewport/safeCenter";
 inline constexpr const char* kViewportSafeAspectKey = "Viewport/safeAspect";
 inline constexpr const char* kViewportRenderScaleKey = "Viewport/renderScale";
 inline constexpr const char* kViewportCameraNavigationKey = "Viewport/cameraNavigation";
-// What becomes of the viewport setup a stage opens with (docs/in-progress/VIEWPORT_IN_STAGE.md §5):
+// What becomes of the viewport setup a stage opens with (docs/done/VIEWPORT_IN_STAGE.md §5):
 // one of the three below.
 inline constexpr const char* kViewportStageSetupKey = "Viewport/stageSetup";
 inline constexpr const char* kStageSetupApply = "Apply";

@@ -268,7 +268,7 @@ public:
     void setLayerSetting(const std::string& id, const PXR_NS::TfToken& key, const std::optional<PXR_NS::VtValue>& value);
 
     // How this viewport is set up, kept in the stage as a prim
-    // (docs/in-progress/VIEWPORT_IN_STAGE.md §4): the camera, the renderer, the layers and their
+    // (docs/done/VIEWPORT_IN_STAGE.md §4): the camera, the renderer, the layers and their
     // settings. The options menu's Stage Setup.
     usdcc::render::ViewportSetup stageSetup() const;
     // Where a save goes: with a `name`, or a path, to the stage's setup of that name or a new one.
@@ -291,6 +291,14 @@ public:
     // now if one shows it already. Settings > Viewport > The stage's viewport setup may ask first,
     // or leave it. For a stage opened by the user or a script, not one a session restores.
     static void openWithStageSetup(const StageRefPtr& stage);
+    // The renderer and the settings set in this viewport, copied to the stage's final render, as
+    // one undo step, and back (§6: writeFinalRenderer(), readFinalRenderer()). The first returns
+    // the RenderSettings prim's path; empty with `error` if it can't. The second leaves free text
+    // out as loadStageSetup() does. False with `error`: canTakeFromFinalRender().
+    PXR_NS::SdfPath useForFinalRender(std::string* error = nullptr);
+    bool takeFromFinalRender(bool freeText, std::vector<std::string>* leftOut = nullptr, std::string* error = nullptr);
+    // Whether the stage has a final render whose renderer draws in a viewport, with why not.
+    bool canTakeFromFinalRender(std::string* error = nullptr) const;
     // One undo step each. An empty path: the stage opens without a setup.
     bool deleteStageSetup(const PXR_NS::SdfPath& path, std::string* error = nullptr);
     bool setStageOpensWith(const PXR_NS::SdfPath& path, std::string* error = nullptr);
@@ -395,6 +403,13 @@ private:
     // Takes the setup of a stage openWithStageSetup() was given, if no viewport has yet.
     void setUpAsStageOpens();
     void askForOpeningSetup(const PXR_NS::SdfPath& path);
+    // Whether to load `texts` too; nothing: not to load at all.
+    std::optional<bool> askForTexts(const QString& title, const std::vector<StageSetupText>& texts);
+    // The final render's renderer as the base of a setup without anything else.
+    std::optional<usdcc::render::ViewportSetup> finalRenderSetup(std::string* error) const;
+    void useForFinalRenderFromMenu();
+    void takeFromFinalRenderFromMenu();
+    void addFinalRenderEntries(QMenu* menu);
     void applyOpeningSetup(const PXR_NS::SdfPath& path);
     // The workspace camera's "path" (docs/done/WORKSPACES.md §3.5.5): looks through it, once the
     // stage has it. Whether it does.

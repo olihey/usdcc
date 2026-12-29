@@ -127,7 +127,7 @@ void showStagesAsTheyOpen(AppContext& ctx) {
             // the current stage stays (docs/done/WORKSPACES.md §8.2).
             const usd::StageOpener::Options* opening = stageOpener->adopting();
             // The first viewport to show it, which may be one of those below, is set up as the
-            // stage says (docs/in-progress/VIEWPORT_IN_STAGE.md §5).
+            // stage says (docs/done/VIEWPORT_IN_STAGE.md §5).
             usd::ViewportViewPanel::openWithStageSetup(stage);
             const bool behind = opening && opening->makeCurrent == usd::StageOpener::Options::MakeCurrent::No;
             auto focus = [&](ui::ViewPanel* panel) {
