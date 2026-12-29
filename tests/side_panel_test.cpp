@@ -11,6 +11,7 @@
 
 #include <AutoHideDockContainer.h>
 #include <AutoHideTab.h>
+#include <DockAreaTabBar.h>
 #include <DockAreaTitleBar.h>
 #include <DockAreaWidget.h>
 #include <DockManager.h>
@@ -348,6 +349,10 @@ USDCC_TEST(side_panel_slid_out_drag_by_the_title) {
     // focus, which closes the panels in them, and a closed one isn't floating.
     CHECK(panel->isInFloatingContainer(), "dropped outside the window, the panel floats: closed %d collapsed %d",
           panel->isClosed(), panel->isCollapsed());
+    // ADS hides the title bar of a panel alone in its window, but not the tabs in it, for when it
+    // is docked again.
+    const ads::CDockAreaTitleBar* title = panel->dockAreaWidget()->titleBar();
+    CHECK(title->tabBar()->isVisibleTo(title), "with its tab");
 }
 
 // Dropped on a panel, a slid-out one docks there: ADS's own drop, with its drop areas.
@@ -379,6 +384,63 @@ USDCC_TEST(side_panel_slid_out_drag_docks) {
     settle(window);
     CHECK(!panel->isAutoHide() && !panel->isFloating(), "the panel is docked");
     CHECK(panel->dockAreaWidget() == panels.left->dockAreaWidget(), "as a tab of the one it was dropped on");
+}
+
+// Dropped beside a panel or at the window's edge, a slid-out one keeps the dock area it had at the
+// edge, whose tab bar ADS hides there: docked, the panel has its tab again.
+USDCC_TEST(side_panel_slid_out_drag_docks_with_its_tab) {
+    TestSettings settings;
+    MainWindow window;
+    Panels panels(window);
+    window.restoreLayout();
+    window.show();
+    settle(window);
+    SidePanel* panel = panels.scripts;
+    const auto dropAt = [&](const char* where, const std::function<QPoint()>& target) {
+        panel->reveal();
+        settle(window);
+        QPointer<ads::CDockAreaTitleBar> bar = panel->dockAreaWidget()->titleBar();
+        const auto send = [bar](QEvent::Type type, QPoint onScreen, Qt::MouseButton button, Qt::MouseButtons buttons) {
+            if (!bar) return;
+            QCursor::setPos(onScreen);
+            QMouseEvent event(type, bar->mapFromGlobal(onScreen), onScreen, button, buttons, Qt::NoModifier);
+            QApplication::sendEvent(bar, &event);
+            QApplication::processEvents();
+        };
+        send(QEvent::MouseButtonPress, bar->mapToGlobal(bar->rect().center()), Qt::LeftButton, Qt::LeftButton);
+        // The first move starts the drag, the second shows the drop areas.
+        const QPoint middle = panels.left->mapToGlobal(panels.left->rect().center());
+        send(QEvent::MouseMove, middle, Qt::NoButton, Qt::LeftButton);
+        send(QEvent::MouseMove, middle, Qt::NoButton, Qt::LeftButton);
+        const QPoint onto = target();
+        send(QEvent::MouseMove, onto, Qt::NoButton, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, onto, Qt::LeftButton, Qt::NoButton);
+        settle(window);
+        CHECK(!panel->isAutoHide() && !panel->isFloating() && !panel->isClosed(), "%s: the panel is docked", where);
+        const ads::CDockAreaWidget* area = panel->dockAreaWidget();
+        CHECK(area != panels.left->dockAreaWidget() && area != panels.right->dockAreaWidget(), "%s: on its own", where);
+        CHECK(area->titleBar()->isVisible(), "%s: with a title bar", where);
+        CHECK(panel->tabWidget()->isVisible(), "%s: and its tab in it", where);
+    };
+    // The middle of the button on the right: of the cross on the panel under the mouse, or of the
+    // one for the whole window, which is as wide as the dock manager.
+    const auto button = [&](bool ofWindow) {
+        for (const QWidget* widget : QApplication::allWidgets()) {
+            if (!widget->inherits("ads::CDockOverlayCross") || !widget->isVisible()) continue;
+            if ((widget->width() == window.dockManager()->width()) != ofWindow) continue;
+            for (const QLabel* label : widget->findChildren<QLabel*>()) {
+                if (label->property("dockWidgetArea").toInt() != ads::RightDockWidgetArea) continue;
+                return label->mapToGlobal(label->rect().center());
+            }
+        }
+        CHECK(false, "no drop area shown for the %s", ofWindow ? "window" : "panel");
+        return QPoint();
+    };
+    dropAt("beside a panel", [&] { return button(false); });
+    panel->collapseAt(Qt::RightDockWidgetArea);
+    settle(window);
+    CHECK(panel->isCollapsed(), "collapsed again");
+    dropAt("at the window's edge", [&] { return button(true); });
 }
 
 // A menu's parent is the top-level window, never a widget in the panel: in the app a slid-out
