@@ -379,7 +379,9 @@ Notes:
   out in groups ([RENDERER_HINTS.md](../done/RENDERER_HINTS.md) §8).
 - What usdcc Line's adds: `min_alpha` and `max_alpha` in a `render` entry, for the mean of the
   picture's alpha. Its lines are black on a transparent background, so the mean of the colors is 0
-  whether it drew them or not.
+  whether it drew them or not. The check's scene gives 0.043 with lines 1.5 pixels wide, and 0.0098
+  from the version that has `line:referenceHeight`: its widths are pixels of 1080 rows, so a line is
+  a third of a pixel wide in the check's picture of 240. `min_alpha` is 0.002, below both.
 - A pack names no folder of the machine it was built on. `check_usd_plugin.py` fails a text
   file that names a `--forbid` folder (the build's) or the folder of an SDK given with
   `--sdk`: RenderMan's `oslc` writes its own folder into each shader it compiles, which the

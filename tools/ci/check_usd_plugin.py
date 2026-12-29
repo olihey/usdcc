@@ -171,7 +171,7 @@ for entry in spec.get("render", []):
             # A picture without an alpha is opaque.
             opaque = sum(sum(line[channels - 1::channels]) for line in rows) / (width * height * 255.0) if channels in (2, 4) else 1.0
             check(entry.get("min_alpha", 0.0) <= opaque <= entry.get("max_alpha", 1.0),
-                  f"{name} covers as much of the picture as it should (mean alpha {opaque:.3f})")
+                  f"{name} covers as much of the picture as it should (mean alpha {opaque:.4f})")
         if "min_red_over_green" in entry:
             # A colour a renderer's fallback material wouldn't have: its own network was read.
             red = sum(line[i] for line in rows for i in range(0, stride, channels))
