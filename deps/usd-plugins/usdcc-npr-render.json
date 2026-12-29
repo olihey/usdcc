@@ -1,7 +1,7 @@
 {
   "repository": "https://github.com/olihey/usdcc-npr-render",
   "commit": "5b756e37e5d4e6695a7e79c02d1a5b0de301d398",
-  "version": "0.1.0 (5b756e3)",
+  "version": "26.12.2",
   "cmake": ["-DUSDCC_NPR_PXR_ROOT={usd}", "-DBUILD_TESTING=OFF"],
   "platforms": ["macos-arm64", "win64", "win-arm64", "linux-x64", "linux-arm64"],
   "license": "BSD-3-Clause",
