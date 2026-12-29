@@ -245,6 +245,46 @@ python tools/deploy.py D:\dist\usdcc --clean # delete the folder first, whatever
 Build first. An earlier deploy in the folder is replaced; any other non-empty folder is
 refused, unless `--clean` says to delete it first.
 
+### usdcc, usdcc-render and usdcc-line-render together (macOS, Windows)
+
+[tools/build_deploy.py](../tools/build_deploy.py) updates the three repositories, builds what
+changed and deploys a usdcc with every pack, so changes in all of them can be tried without a
+release. It works in a folder of its own, with its own clones, as it switches their branches; in
+any other clone it refuses to run.
+
+```
+python3 tools/build_deploy.py --init ~/usdcc_deploy     # once
+cd ~/usdcc_deploy
+./build_deploy.py --run                                 # the latest main of each, then start it
+./build_deploy.py --branch usdcc-render=feat/x          # a pushed branch of one of them
+./build_deploy.py --no-update                           # what is checked out there
+```
+
+The first run builds vcpkg's packages too, which takes half an hour. The deploy is
+`deploy/usdcc.app`, with settings of its own: an installed usdcc isn't touched.
+
+On Windows the workspace has a `build_deploy.cmd`, with the same options:
+
+```
+python tools\build_deploy.py --init C:\usdcc_deploy
+cd C:\usdcc_deploy
+.\build_deploy --run
+.\build_deploy --ovrtx-root C:\sdk\ovrtx --ovstage-root C:\sdk\ovstage   # with RTX Render
+```
+
+- **Start it with `deploy\usdcc.cmd`**, which gives it its own settings
+  (`%LOCALAPPDATA%\qttest\usdcc-test-deploy_config`). `deploy\usdcc\bin\usdcc.exe` started by
+  itself uses an installed usdcc's.
+- **RTX Render** needs NVIDIA's ovrtx and ovstage packages, unpacked from their GitHub releases
+  ([RTX_RENDER.md](done/RTX_RENDER.md)), and a CUDA 12 toolkit. The script remembers their
+  folders, and the deploy uses them where they are. `--without-rtx` forgets them.
+- **Not for distribution:** the deploy has the GPL-covered Blender mesh tools beside RTX Render,
+  V-Ray Render and Arnold's and RenderMan's plugins, which no release has together
+  ([RELEASE.md](RELEASE.md) §6).
+- **A short path** for the workspace, near the root of the drive, keeps the deepest source trees
+  within Windows' 260 characters.
+- While the deployed usdcc runs, or a terminal is in one of its folders, the deploy waits.
+
 ## 12. Repository layout
 
 ```

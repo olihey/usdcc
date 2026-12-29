@@ -35,8 +35,9 @@ endif()
 # another machine it doesn't, and then its find_package(Python3) only asks for
 # the libraries: there would be no interpreter to embed (Python3_EXECUTABLE),
 # so scripting would be off. So find this machine's own Python of the same
-# version first, where Python's installer registers it or on PATH, and set it
-# as pxrConfig would. (Never a vcpkg python3: usdcc's manifest installs none,
+# version first, in the Python3_ROOT_DIR of the environment (CMake's own name for
+# it), where Python's installer registers it or on PATH, and set it as pxrConfig
+# would. (Never a vcpkg python3: usdcc's manifest installs none,
 # cmake/ports/pybind11, but another one's tree may have it.)
 if(WIN32 AND NOT DEFINED Python3_EXECUTABLE AND EXISTS "${USD_INSTALL}/pxrConfig.cmake")
     file(READ "${USD_INSTALL}/pxrConfig.cmake" _usd_config)
@@ -48,6 +49,10 @@ if(WIN32 AND NOT DEFINED Python3_EXECUTABLE AND EXISTS "${USD_INSTALL}/pxrConfig
        AND _usd_config MATCHES "find_dependency\\(Python3 \"([0-9]+)\\.([0-9]+)\"")
         set(_usd_python_version "${CMAKE_MATCH_1}.${CMAKE_MATCH_2}")
         set(_usd_python_candidates "")
+        if(DEFINED ENV{Python3_ROOT_DIR})
+            file(TO_CMAKE_PATH "$ENV{Python3_ROOT_DIR}/python.exe" _python)
+            list(APPEND _usd_python_candidates "${_python}")
+        endif()
         foreach(_root HKEY_CURRENT_USER HKEY_LOCAL_MACHINE)
             get_filename_component(_dir "[${_root}\\SOFTWARE\\Python\\PythonCore\\${_usd_python_version}\\InstallPath]"
                                    ABSOLUTE)
