@@ -234,6 +234,9 @@ jobs:
           if ($LASTEXITCODE) { throw 'build failed' }
           ctest --test-dir $build -C Release --output-on-failure -V
           if ($LASTEXITCODE) { throw 'check failed' }
+          # deps/patches/windows links Draco in: RTX Render doesn't start beside a draco.dll
+          # (docs/done/RTX_RENDER.md).
+          if (Test-Path "$sdk\bin\draco.dll") { throw 'There is a draco.dll: was deps/patches/windows applied?' }
 
       - name: Publish
         if: steps.published.outputs.found != 'true'
@@ -245,7 +248,7 @@ jobs:
           - Source: $($spec.repository) at ``$($spec.commit)``
           - Patches: $($spec.patches -join ', ')
           - ``build_usd.py`` flags: ``$($spec.flags -join ' ')`` (on Linux without ``--generator``)
-          - ``win64``: Python $($spec.python) x64, Visual Studio 2022 (runner image ``windows-2022``)
+          - ``win64``: Python $($spec.python) x64, Visual Studio 2022 (runner image ``windows-2022``); both Windows ones with the patches in ``deps/patches/windows`` too, whose hash is in their names
           - ``win-arm64``: Python $($spec.python) arm64 (python.org's NuGet package), Visual Studio 2026, with ``--onetbb``, in an ARM64 developer shell, with Boost 1.91 and Embree 4.5.0 (runner image ``windows-11-arm``)
           - ``linux-x64``: Python $($spec.python) from actions/setup-python, GCC 13 (runner image ``ubuntu-24.04``)
           - ``linux-arm64``: the same on aarch64 (runner image ``ubuntu-24.04-arm``)

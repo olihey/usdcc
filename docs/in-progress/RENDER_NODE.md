@@ -464,7 +464,7 @@ pages (`HostOptions::pageDirectory`, [PEERS.md](../done/PEERS.md) §6.1).
 |---|---|---|---|---|
 | Embree, Arnold, other CPU delegates | Nothing | Yes | Yes | Yes |
 | V-Ray | Its helper process and a licence | Yes, if the licence server is reached | Yes | Not built for Linux |
-| RTX (ovrtx) | CUDA, Vulkan | Expected: no window involved. *Not tried* | Expected | Expected |
+| RTX (ovrtx) | CUDA, Vulkan | Expected: no window involved. *Not tried* | Yes (Windows x64, with a monitor) | Expected |
 | Storm | An OpenGL 4.5 context on the GPU | **No**: session 0 gets Windows' software OpenGL 1.1 | Usually; some GPUs want a monitor or a dummy plug. *Not tried* | With EGL. *Not tried* |
 
 - **Storm is only offered when it works.** At start the node makes a `QOpenGLContext` and reads

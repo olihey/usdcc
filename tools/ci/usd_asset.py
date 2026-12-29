@@ -15,7 +15,8 @@ $GITHUB_OUTPUT for later workflow steps:
   base    usd-<short commit>-<hash>, what every platform's asset shares
   tag     deps/<base>
   zip     <name>.zip
-  commit, repository, python, patches (;-separated)
+  commit, repository, python
+  patches the pin's, then this platform's own (;-separated)
   flags   build_usd.py's flags on this platform (space-separated)
 
     python tools/ci/usd_asset.py
@@ -88,7 +89,7 @@ def describe(pin):
         "repository": spec["repository"],
         "python": spec["python"],
         "flags": " ".join(platform_flags(spec["flags"])),
-        "patches": ";".join(patch.as_posix() for patch in patches),
+        "patches": ";".join(patch.as_posix() for patch in [*patches, *platform_patches(pin.parent)]),
     }
 
 

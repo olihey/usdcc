@@ -17,12 +17,15 @@
 #include <ovx/path_dictionary/path_dictionary.h>
 
 #include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -46,6 +49,50 @@ HMODULE loadVendor(const QString& root, const char* name) {
             QStringLiteral("Could not load %1 (Windows %2)").arg(path).arg(GetLastError()).toStdString());
     return value;
 }
+
+// While it lives, this thread and those it starts get ovrtx's own copy of the libraries that
+// usdcc has others of under the same name. Windows otherwise gives a library that asks for a
+// name the one already loaded, and usdcc's lack functions that ovrtx needs.
+// It has no say where the library asking has a manifest inside, as ovrtx's OpenUSD has:
+// tests/rtx_library_names_test.py knows which names that leaves.
+class OwnLibraries {
+public:
+    explicit OwnLibraries(const QString& root) {
+        QString files;
+        for (const char* name : {"openvdb.dll"})
+            files += QStringLiteral("<v3:file name=\"%1\" loadFrom=\"%2\"/>")
+                         .arg(name, QDir::toNativeSeparators(root + "/bin/plugins/" + name).toHtmlEscaped());
+        // CreateActCtx() reads a manifest from a file only, and has done so when it returns.
+        QTemporaryDir folder;
+        QFile manifest(folder.filePath("ovrtx.manifest"));
+        if (!manifest.open(QIODevice::WriteOnly))
+            throw std::runtime_error("Could not write a manifest for ovrtx: " + manifest.errorString().toStdString());
+        manifest.write(QStringLiteral("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                                      "<assembly manifestVersion=\"1.0\" xmlns=\"urn:schemas-microsoft-com:asm.v1\" "
+                                      "xmlns:v3=\"urn:schemas-microsoft-com:asm.v3\">%1</assembly>")
+                           .arg(files)
+                           .toUtf8());
+        manifest.close();
+        const auto path = QDir::toNativeSeparators(manifest.fileName()).toStdWString();
+        ACTCTXW description{};
+        description.cbSize = sizeof description;
+        description.lpSource = path.c_str();
+        context = CreateActCtxW(&description);
+        if (context == INVALID_HANDLE_VALUE || !ActivateActCtx(context, &cookie))
+            throw std::runtime_error("Could not keep ovrtx's libraries apart from usdcc's (Windows " +
+                                     std::to_string(GetLastError()) + ")");
+    }
+    ~OwnLibraries() {
+        DeactivateActCtx(0, cookie);
+        ReleaseActCtx(context);
+    }
+    OwnLibraries(const OwnLibraries&) = delete;
+    OwnLibraries& operator=(const OwnLibraries&) = delete;
+
+private:
+    HANDLE context = INVALID_HANDLE_VALUE;
+    ULONG_PTR cookie = 0;
+};
 }  // namespace
 extern "C" const PfnDliHook __pfnDliNotifyHook2 = resolveVendorLoader;
 
@@ -98,6 +145,7 @@ void stageWait(ovstage_instance_t* stage, ovstage_enqueue_result_t operation) {
 struct Runtime {
     QString root, stageRoot;
     std::vector<DLL_DIRECTORY_COOKIE> directories;
+    std::optional<OwnLibraries> ownLibraries;
     bool initialized = false;
     std::mutex progressMutex;
     std::shared_ptr<State> progressState;
@@ -149,6 +197,7 @@ struct Runtime {
                     if (cookie) directories.push_back(cookie);
                 }
         }
+        if (!ownLibraries) ownLibraries.emplace(root);
         if (!rtxLoader) rtxLoader = loadVendor(root, "ovrtx-dynamic.dll");
         if (!stageLoader) stageLoader = loadVendor(stageRoot, "ovstage-dynamic.dll");
         uint32_t major = 0, minor = 0, patch = 0;
