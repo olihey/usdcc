@@ -513,12 +513,18 @@ else()
 endif()
 
 # The schema tests again, with a codeless schema library registered at startup
-# (docs/done/SCHEMAS.md). Not for every test: its prim type would land in the Create
-# menu's Plugins, which the Create menu tests say USD's own types never do.
+# (docs/done/SCHEMAS.md).
 add_test(NAME usdcc_schema_info COMMAND usdcc_tests schema_info)
 get_test_property(usdcc_tests ENVIRONMENT_MODIFICATION _usdcc_schema_info_env)
 set_tests_properties(usdcc_schema_info PROPERTIES ENVIRONMENT_MODIFICATION
     "${_usdcc_schema_info_env};PXR_PLUGINPATH_NAME=path_list_append:${CMAKE_SOURCE_DIR}/test_data/schemas/usdccTestSchemas")
+# And the tests of what USD's own types have in the app, with that library in the place of a
+# USD plugin pack's: a release runs all tests with the optional packs installed.
+foreach(_filter create_catalog schema_library_delete)
+    add_test(NAME usdcc_pack_schema_${_filter} COMMAND usdcc_tests ${_filter})
+    set_tests_properties(usdcc_pack_schema_${_filter} PROPERTIES ENVIRONMENT_MODIFICATION
+        "${_usdcc_schema_info_env};PXR_PLUGINPATH_NAME=path_list_append:${CMAKE_SOURCE_DIR}/test_data/schemas/usdccTestSchemas")
+endforeach()
 # The viewport setups again, with usdcc's own schema registered as the app does it
 # (docs/done/VIEWPORT_IN_STAGE.md §3.4): usdcc_tests runs them without.
 add_test(NAME usdcc_viewport_schema COMMAND usdcc_tests viewport_setup)
@@ -530,6 +536,12 @@ add_test(NAME usdcc_ui_schema_adopt COMMAND usdcc_ui_tests schema_explorer_adopt
 get_test_property(usdcc_ui_tests_1 ENVIRONMENT_MODIFICATION _usdcc_ui_schema_env)
 set_tests_properties(usdcc_ui_schema_adopt PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" ENVIRONMENT_MODIFICATION
     "${_usdcc_ui_schema_env};PXR_PLUGINPATH_NAME=path_list_append:${CMAKE_SOURCE_DIR}/test_data/schemas/usdccTestSchemas")
+# And the Create menu and the prim icons with it, as usdcc_pack_schema_* above.
+foreach(_filter create_menu_entries prim_icons_every)
+    add_test(NAME usdcc_ui_pack_schema_${_filter} COMMAND usdcc_ui_tests ${_filter})
+    set_tests_properties(usdcc_ui_pack_schema_${_filter} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" ENVIRONMENT_MODIFICATION
+        "${_usdcc_ui_schema_env};PXR_PLUGINPATH_NAME=path_list_append:${CMAKE_SOURCE_DIR}/test_data/schemas/usdccTestSchemas")
+endforeach()
 # And what the panel says of a schema its library no longer has, and Delete Library:
 # the test registers a copy of that library itself, to rewrite and delete its files.
 add_test(NAME usdcc_ui_schema_removed COMMAND usdcc_ui_tests schema_explorer_removed)
@@ -915,15 +927,15 @@ foreach(_usdcc_test_program usdcc_tests usdcc_ui_tests usdcc_python_tests usdcc_
 endforeach()
 
 # What ctest -j runs at once. The shards of usdcc_ui_tests with anything. usdcc_tests,
-# usdcc_schema_info and usdcc_viewport_schema, the same program with the same settings folder,
-# never together. The other tests one at a time: some share fixed temporary files, and some run
-# single tests of a program that also runs whole.
+# usdcc_schema_info, usdcc_viewport_schema and usdcc_pack_schema_*, the same program with the
+# same settings folder, never together. The other tests one at a time: some share fixed
+# temporary files, and some run single tests of a program that also runs whole.
 get_property(_usdcc_all_tests DIRECTORY PROPERTY TESTS)
 foreach(_usdcc_test ${_usdcc_all_tests})
     if(_usdcc_test IN_LIST _usdcc_ui_test_shards)
         continue()
     elseif(_usdcc_test STREQUAL "usdcc_tests" OR _usdcc_test STREQUAL "usdcc_schema_info"
-           OR _usdcc_test STREQUAL "usdcc_viewport_schema")
+           OR _usdcc_test STREQUAL "usdcc_viewport_schema" OR _usdcc_test MATCHES "^usdcc_pack_schema_")
         set_property(TEST ${_usdcc_test} APPEND PROPERTY RESOURCE_LOCK usdcc_tests_program)
     else()
         set_property(TEST ${_usdcc_test} APPEND PROPERTY RESOURCE_LOCK usdcc_one_at_a_time)

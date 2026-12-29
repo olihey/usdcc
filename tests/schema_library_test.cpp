@@ -355,6 +355,8 @@ USDCC_TEST(schema_library_delete) {
     QTemporaryDir user;
     SchemaLibraries& libraries = SchemaLibraries::instance();
     libraries.configure({}, user.path().toStdString(), 1);
+    // A USD plugin pack's schema library is listed too.
+    const std::size_t others = libraries.libraries().size();
     auto write = [](const QString& path) {
         QDir().mkpath(QFileInfo(path).path());
         QFile file(path);
@@ -415,7 +417,7 @@ USDCC_TEST(schema_library_delete) {
     // The whole plugin, and its name is free again.
     CHECK(libraries.create("whole", &made, &error) && libraries.remove("whole", &error), "a library of its own: %s", error.c_str());
     CHECK(!QFileInfo::exists(user.filePath(QStringLiteral("whole"))) && !libraries.find("whole"), "its folder is gone");
-    CHECK(libraries.create("whole", &made, &error) && libraries.libraries().size() == 1, "and can be made anew: %s", error.c_str());
+    CHECK(libraries.create("whole", &made, &error) && libraries.libraries().size() == others + 1, "and can be made anew: %s", error.c_str());
 
     CHECK(!libraries.remove("nope", &error) && error.find("No schema library nope") != std::string::npos, "one that isn't there: %s",
           error.c_str());
