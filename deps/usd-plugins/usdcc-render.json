@@ -1,7 +1,7 @@
 {
   "repository": "https://github.com/olihey/usdcc-render",
-  "commit": "b7c1e20e2c94f0f9fbae072e94892a1915469557",
-  "version": "26.12.5",
+  "commit": "8764e1f0a0658f248d8a8be3a90778e552c0af0f",
+  "version": "26.12.6",
   "hook": "usdcc-render.py",
   "downloads": {
     "oidn": {
