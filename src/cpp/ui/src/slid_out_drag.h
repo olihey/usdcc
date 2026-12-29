@@ -19,6 +19,8 @@ namespace usdcc::ui {
 // preview, the drop areas and the drop are ADS's own: the panel's tab at the edge, which can be
 // dragged too and hides nothing, is given the drag.
 //
+// Dropped from either, the panel gets its tab back.
+//
 // Private to usdcc_ui. A child of the panel's container.
 class SlidOutDrag : public QObject {
     Q_OBJECT
