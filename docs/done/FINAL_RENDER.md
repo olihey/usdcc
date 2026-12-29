@@ -67,9 +67,9 @@ them. A field can name one as its `role` (C++ `RenderSettingField::role`, Python
 
 | Role | Means | Kept as | Taken by |
 |---|---|---|---|
-| `samples` | samples (paths) per pixel at most | `usdcc:render:samples`, int | V-Ray panel's Max samples, RTX panel's Path Tracing samples; a Hydra delegate's `…convergedSamplesPerPixel` / `…samplesToConvergence` |
+| `samples` | samples (paths) per pixel at most | `usdcc:render:samples`, int | V-Ray panel's Max samples, RTX panel's Path Tracing samples; a Hydra delegate's `…convergedSamplesPerPixel` / `…samplesToConvergence`; Cycles' `cycles:samples` |
 | `noiseThreshold` | stop refining a pixel below this noise | `usdcc:render:noiseThreshold`, float | V-Ray's Noise threshold (panel and final); a Hydra delegate's `…convergedVariance` |
-| `maxBounces` | ray depth at most | `usdcc:render:maxBounces`, int | a Hydra delegate's `…maxBounces` (Embree has none) |
+| `maxBounces` | ray depth at most | `usdcc:render:maxBounces`, int | a Hydra delegate's `…maxBounces` (Embree has none); Cycles' `cycles:integrator:max_bounce` |
 | `timeLimit` | seconds at most, 0: none | `usdcc:render:timeLimit`, double: the job's time limit (§2.3) | V-Ray panel's Max time, in minutes (`role_scale=60`) |
 
 - **A renderer's own attribute comes first.** Where the prim doesn't set it, the role's
@@ -82,7 +82,9 @@ them. A field can name one as its `role` (C++ `RenderSettingField::role`, Python
 - **So a value carries over:** samples saved from the RTX panel are what the V-Ray panel loads,
   and what an Embree or V-Ray final render takes, unless the prim sets their own.
 - **Only numbers have roles,** and a Hydra delegate's settings get theirs by name, as Hydra's
-  `HdRenderSettingsTokens` and the delegates usually call them.
+  `HdRenderSettingsTokens` and the delegates usually call them. Cycles has names of its own, which are
+  matched whole (`hydraSettingRole()`): its limits for one kind of ray, such as
+  `cycles:integrator:max_diffuse_bounce`, are no role.
 - **Not tagged:** RTX's final Samples / frames, which is frames in Real-Time and Minimal, so a
   shared sample count would set a frame count there. V-Ray's GI depth and subdivs, which aren't
   the same thing as a ray depth or a sample count.

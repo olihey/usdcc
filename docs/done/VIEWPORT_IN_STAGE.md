@@ -360,14 +360,28 @@ built first makes it for both.
 
 The tests run offscreen, as they compare prims and state, not pictures. Phases 2 to 4 are also looked at on
 screen: `tests/viewport_stage_setup_check.py` saves a setup, opens the file again with each choice of the
-setting and from the command line, and compares the pictures. With Embree, a setting of it changed, two
-Storm layers, one of a pass, and a camera, 14 % of the pixels differed with Ignore, and no more than one in
-100 000 with the setup (2026-12-29, macOS). The base's renderer taken back from the final render gave the
-same picture too. It wasn't tried with Cycles. Arnold isn't in the tests either: a stand-in with a
-`log:file` of its own is.
+setting and from the command line, and compares the pictures. The viewport has a renderer with settings
+changed, two Storm layers, one of a pass, and a camera. The share of the pixels that differed
+(2026-12-29, macOS):
+
+| | Embree | Cycles, 1 sample and no bounces | Arnold, 1 AA sample and no diffuse bounces |
+|---|---|---|---|
+| Ignored | 22 % | 21 % | 21 % |
+| Loaded, asked, or applied | at most 0.002 % | none | none |
+| Named on the command line, which is another run of the app | 0.002 % | none | 3.3 %, all in the watermark |
+| The base's renderer taken back from the final render | 0.002 % | none | none |
+| The base's settings reset, to show that the picture depends on them | 0.002 %: it doesn't show them | 1.9 % | 0.1 % |
+
+Arnold had no licence. Its watermark's grain is another one in each run: two runs without a saved setup
+differed by 3.3 % too.
+
+**A setup that names Arnold's log file** (`arnold:log:file`) was tried by hand as well. The file wasn't
+written when the stage opened, nor by Load or Take from Final Render without the free text, which both
+said that they left it out. It was with the free text. The tests have a stand-in for Arnold, with a
+`log:file` of its own.
+
 Phase 1's are `viewport_setup_test.cpp`, run twice: in `usdcc_tests` without the schema, and in
-`usdcc_viewport_schema` with it. The other phases' are in
-`viewport_stage_setup_test.cpp`.
+`usdcc_viewport_schema` with it. The other phases' are in `viewport_stage_setup_test.cpp`.
 
 **The schema's two generated files** come from its `schema.usda` by `usdGenSchema` (SCHEMAS.md §2), with
 `plugInfo.json`'s three placeholders filled in as in the file that is there. Run it again after a change.

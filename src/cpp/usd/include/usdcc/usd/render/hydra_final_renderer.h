@@ -58,6 +58,11 @@ USDCC_RENDER_API std::string hydraNamespace(const PXR_NS::TfToken& pluginId);
 // Call once the USD plugins are set up (Arnold's included).
 USDCC_RENDER_API void registerHydraFinalRenderers();
 
+// The role of a delegate's setting (docs/done/FINAL_RENDER.md §2.2), by Hydra's usual names
+// (HdRenderSettingsTokens and what delegates call theirs) and Cycles' own: a number only. Empty for
+// one that no other renderer shares.
+USDCC_RENDER_API std::string hydraSettingRole(const std::string& key, RenderSettingField::Type type);
+
 // The OpenGL context Storm's final renders get (docs/in-progress/RENDER_NODE.md §5): an offscreen
 // one in the default QSurfaceFormat, as HydraFinalRenderer makes it.
 struct USDCC_RENDER_API OpenGlInfo {
