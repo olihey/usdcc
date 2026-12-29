@@ -87,6 +87,7 @@ struct Record {
     bool tellsMirrorLines = false;
     bool mirrorLinesApart = false;
     std::shared_ptr<const usdcc::usd::MirrorLines> mirrorLines;
+    std::vector<std::pair<std::string, PXR_NS::HdCommandArgs>> commands;
 };
 using Records = std::map<PXR_NS::TfToken, Record>;
 
@@ -102,8 +103,14 @@ public:
         return found == m_record.settings.end() ? PXR_NS::VtValue() : found->second;
     }
     void setRendererSetting(const PXR_NS::TfToken& key, const PXR_NS::VtValue& value) override { m_record.settings[key] = value; }
-    PXR_NS::HdCommandDescriptors rendererCommands() const override { return {}; }
-    bool runRendererCommand(const PXR_NS::TfToken&) override { return false; }
+    PXR_NS::HdCommandDescriptors rendererCommands() const override {
+        return {PXR_NS::HdCommandDescriptor(PXR_NS::TfToken("write"), "Write",
+                                            {PXR_NS::HdCommandArgDescriptor(PXR_NS::TfToken("file"), PXR_NS::VtValue(std::string()))})};
+    }
+    bool runRendererCommand(const PXR_NS::TfToken& name, const PXR_NS::HdCommandArgs& args) override {
+        m_record.commands.emplace_back(name.GetString(), args);
+        return name == "write";
+    }
     bool isPauseSupported() const override { return true; }
     bool isStopSupported() const override { return false; }
     bool pauseRenderer() override { return m_record.halted = true; }
@@ -410,6 +417,28 @@ USDCC_TEST(viewport_layers_have_settings_of_their_own) {
     layers[0].settings.clear();
     renderers.draw(layers, frame);
     CHECK(embree.settings.at(samples) == defaults.at(samples) && embree.made == 1, "and without it, the default, in the same engine");
+}
+
+USDCC_TEST(viewport_layers_run_commands) {
+    TestSettings testSettings;
+    const auto stage = PXR_NS::UsdStage::CreateInMemory();
+    Records records;
+    ViewportLayers renderers(standIns(records));
+    std::vector<ViewportLayer> layers{layerOf("1", kEmbree), layerOf("2", kStorm)};
+    const PXR_NS::TfToken write("write");
+    const PXR_NS::HdCommandArgs args{{"file", PXR_NS::VtValue(std::string("a.svg"))}};
+    CHECK(renderers.rendererCommands("1").empty() && !renderers.runRendererCommand("1", write, args), "none before it is drawn");
+    renderers.draw(layers, frameOf(stage));
+    const std::size_t drawn = records[kEmbree].rendered.size();
+    CHECK(renderers.rendererCommands("1").size() == 1 && renderers.rendererCommands("3").empty(), "its renderer's, and none of a layer there isn't");
+    CHECK(renderers.runRendererCommand("1", write, args), "it runs");
+    CHECK(records[kEmbree].commands.size() == 1 && records[kEmbree].commands[0].second == args && records[kStorm].commands.empty(),
+          "in that layer's renderer, with its arguments");
+    renderers.draw(layers, frameOf(stage));
+    CHECK(records[kEmbree].rendered.size() == drawn + 1, "which draws again, as a command may change its picture");
+    layers[0].enabled = false;
+    renderers.draw(layers, frameOf(stage));
+    CHECK(renderers.rendererCommands("1").empty(), "none while it is off");
 }
 
 USDCC_TEST(viewport_layers_picking_and_progress) {

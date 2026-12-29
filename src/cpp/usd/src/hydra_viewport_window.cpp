@@ -789,24 +789,34 @@ void HydraViewportWindow::drawLayers() {
     Q_EMIT layersChanged();
 }
 
-PXR_NS::HdCommandDescriptors HydraViewportWindow::rendererCommands() const {
+PXR_NS::HdCommandDescriptors HydraViewportWindow::rendererCommands(const std::string& layer) const {
+    if (!layer.empty()) return m_layerRenderers ? m_layerRenderers->rendererCommands(layer) : PXR_NS::HdCommandDescriptors{};
     return m_engine ? m_engine->rendererCommands() : PXR_NS::HdCommandDescriptors{};
 }
 
-bool HydraViewportWindow::runRendererCommand(const PXR_NS::TfToken& name) {
+bool HydraViewportWindow::runRendererCommand(const PXR_NS::TfToken& name, const PXR_NS::HdCommandArgs& args, const std::string& layer) {
     if (!m_engine) return false;
+    const ViewportLayer* const of = layer.empty() ? nullptr : this->layer(layer);
+    const std::string renderer =
+        of ? layerTitle(*of).toStdString() : viewportRendererDisplayName(m_engine->rendererId());
+    const PXR_NS::HdCommandDescriptors commands = rendererCommands(layer);
+    if (std::none_of(commands.begin(), commands.end(),
+                     [&name](const PXR_NS::HdCommandDescriptor& command) { return command.commandName == name; })) {
+        USDCC_LOG_WARNING("usdcc.viewport", "{} has no command {}", renderer, name.GetString());
+        return false;
+    }
     if (!m_context->makeCurrent(this)) {
         USDCC_LOG_WARNING("usdcc.viewport", "The viewport has no current GL context to run renderer command {} in",
                           name.GetString());
         return false;
     }
-    const bool ran = m_engine->runRendererCommand(name);
-    m_caches->picture.drop();
+    const bool ran =
+        layer.empty() ? m_engine->runRendererCommand(name, args) : m_layerRenderers->runRendererCommand(layer, name, args);
+    if (layer.empty()) m_caches->picture.drop();
     if (ran) {
-        USDCC_LOG_INFO("usdcc.viewport", "Ran renderer command {} of {}", name.GetString(),
-                       viewportRendererDisplayName(m_engine->rendererId()));
+        USDCC_LOG_INFO("usdcc.viewport", "Ran renderer command {} of {}", name.GetString(), renderer);
     } else {
-        USDCC_LOG_WARNING("usdcc.viewport", "The viewport's renderer has no command {}", name.GetString());
+        USDCC_LOG_WARNING("usdcc.viewport", "Renderer command {} of {} failed", name.GetString(), renderer);
     }
     scheduleFrame();
     return ran;

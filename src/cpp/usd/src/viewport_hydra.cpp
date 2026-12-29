@@ -597,9 +597,9 @@ public:
         PXR_NS::HdRenderDelegate* d = delegate();
         return d ? d->GetCommandDescriptors() : PXR_NS::HdCommandDescriptors{};
     }
-    bool runRendererCommand(const PXR_NS::TfToken& name) override {
+    bool runRendererCommand(const PXR_NS::TfToken& name, const PXR_NS::HdCommandArgs& args) override {
         PXR_NS::HdRenderDelegate* d = delegate();
-        return d && d->InvokeCommand(name);
+        return d && d->InvokeCommand(name, args);
     }
     bool isPauseSupported() const override { return delegate() && delegate()->IsPauseSupported(); }
     bool isStopSupported() const override { return delegate() && delegate()->IsStopSupported(); }

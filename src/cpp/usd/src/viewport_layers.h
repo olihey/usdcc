@@ -18,6 +18,7 @@
 #include <pxr/base/tf/token.h>
 #include <pxr/imaging/glf/simpleLight.h>
 #include <pxr/imaging/glf/simpleMaterial.h>
+#include <pxr/imaging/hd/command.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usdImaging/usdImagingGL/renderParams.h>
@@ -168,6 +169,11 @@ public:
     // How far the layer `id` has got, without its name. Nothing once it has converged, or if it
     // wasn't drawn.
     std::optional<HudProgress> progress(const std::string& id) const;
+
+    // The commands of the layer `id`'s renderer, and running one. None, and false, without an
+    // engine: for a layer that is off or wasn't drawn yet.
+    PXR_NS::HdCommandDescriptors rendererCommands(const std::string& id) const;
+    bool runRendererCommand(const std::string& id, const PXR_NS::TfToken& name, const PXR_NS::HdCommandArgs& args);
 
     // Whether every layer drawn last is finished. Yes while they are halted.
     bool isConverged() const;

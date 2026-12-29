@@ -39,16 +39,6 @@ namespace {
 constexpr auto kCategory = "Renderers";
 constexpr auto kKeyPrefix = "Renderers/";
 
-std::optional<core::SettingType> settingType(const VtValue& value) {
-    if (value.IsHolding<bool>()) return core::SettingType::Bool;
-    if (value.IsHolding<int>() || value.IsHolding<unsigned int>()) return core::SettingType::Int;
-    if (value.IsHolding<float>() || value.IsHolding<double>()) return core::SettingType::Float;
-    if (value.IsHolding<std::string>() || value.IsHolding<TfToken>() || value.IsHolding<SdfAssetPath>()) {
-        return core::SettingType::String;
-    }
-    return std::nullopt;
-}
-
 // What a delegate made for the purpose says about itself: its settings and its AOVs.
 struct DelegateInfo {
     std::vector<RendererSettingInfo> settings;
@@ -84,7 +74,7 @@ std::optional<DelegateInfo> readDelegate(const TfToken& pluginId) {
     }
     for (const HdRenderSettingDescriptor& descriptor : delegate->GetRenderSettingDescriptors()) {
         if (isAppOwnedRendererSetting(descriptor.key) || isUnusedRendererSetting(pluginId, descriptor.key)) continue;
-        const std::optional<core::SettingType> type = settingType(descriptor.defaultValue);
+        const std::optional<core::SettingType> type = rendererSettingType(descriptor.defaultValue);
         if (!type) {
             USDCC_LOG_DEBUG("usdcc.viewport", "Renderer setting {} of {} is a {}: not shown", descriptor.key.GetString(),
                             pluginId.GetString(), descriptor.defaultValue.GetTypeName());
@@ -306,7 +296,7 @@ std::optional<StoredInfo> fromJson(const JsValue& value) {
         const std::optional<std::string> label = stringIn(setting, "label");
         const std::optional<VtValue> defaultValue = readDefault(setting);
         if (!key || key->empty() || !label || !defaultValue) return std::nullopt;
-        const std::optional<core::SettingType> type = settingType(*defaultValue);
+        const std::optional<core::SettingType> type = rendererSettingType(*defaultValue);
         if (!type) return std::nullopt;
         stored.info.settings.push_back({TfToken(*key), *label, *type, *defaultValue});
     }
@@ -543,6 +533,7 @@ std::optional<core::SettingDefinition> settingDefinition(const TfToken& pluginId
         .minimum = setting.hasRange ? setting.minimum : 0.0,
         .maximum = setting.hasRange ? setting.maximum : 0.0,
         .choices = setting.choices,
+        .hidden = setting.hidden,
     };
 }
 
@@ -559,7 +550,7 @@ void regroupDefinedSettings() {
             keys.push_back(wanted->key);
             const core::SettingDefinition* defined = registry.definition(wanted->key);
             if (!defined || defined->group != wanted->group || defined->label != wanted->label ||
-                defined->description != wanted->description) {
+                defined->description != wanted->description || defined->hidden != wanted->hidden) {
                 changed.push_back(std::move(*wanted));
             }
         }
@@ -648,6 +639,16 @@ RendererSettingValues rendererSettingValuesWith(const TfToken& pluginId, const R
         if (const auto found = values.find(key); found != values.end()) found->second = value;
     }
     return values;
+}
+
+std::optional<core::SettingType> rendererSettingType(const VtValue& value) {
+    if (value.IsHolding<bool>()) return core::SettingType::Bool;
+    if (value.IsHolding<int>() || value.IsHolding<unsigned int>()) return core::SettingType::Int;
+    if (value.IsHolding<float>() || value.IsHolding<double>()) return core::SettingType::Float;
+    if (value.IsHolding<std::string>() || value.IsHolding<TfToken>() || value.IsHolding<SdfAssetPath>()) {
+        return core::SettingType::String;
+    }
+    return std::nullopt;
 }
 
 std::optional<core::SettingValue> toSettingValue(const VtValue& value) {

@@ -298,8 +298,10 @@ Display options' model: app-wide defaults with a viewport's own overrides.
     without a stage.
   - **Sessions** keep the viewport picked, by its panel's name, and the layer. A plain restart brings the
     panel back on Last Used Viewport.
-- **Commands** (`GetRendererCommandDescriptors()`): listed under it in the Renderer menu, run with their
-  arguments' defaults. Here only Gatling has one: Print Licenses.
+- **Commands** (`GetCommandDescriptors()`): listed under it in the Renderer menu, and a layer's renderer's in
+  the layer's submenu. One with arguments asks for them first ([RENDERER_HINTS.md](RENDERER_HINTS.md) §2.1):
+  usdcc Line's Write SVG for the file. Gatling has Print Licenses. From Python nothing asks:
+  `run_renderer_command("writeSvg", file=path)`, on a `Viewport` or a `ViewportLayer`.
 - **Sessions** keep the overrides as `"rendererSettings": {"HdEmbreeRendererPlugin": {"ambientOcclusionSamples": 8}}`;
   a renderer this installation hasn't keeps its values for the next save. Duplicate copies them.
 - **Python** (`usdcc.app`, [SCRIPTING.md](SCRIPTING.md) §4.1): `viewports()` and `active_viewport()` give

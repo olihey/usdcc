@@ -22,9 +22,11 @@
 #include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/prim_clipboard.h"
 #include "usdcc/usd/prim_context_menu.h"
+#include "usdcc/usd/renderer_hints.h"
 #include "usdcc/usd/renderer_settings.h"
 #include "usdcc/usd/viewport_renderer_view_panel.h"
 #include "render/setting_sections.h"
+#include "renderer_command_dialog.h"
 #include "viewport_layers_dialog.h"
 #include "usdcc/usd/scene_bounds.h"
 #include "usdcc/usd/stage_camera.h"
@@ -2097,16 +2099,58 @@ void ViewportViewPanel::addRendererEntries(QMenu* menu) {
     menu->addSeparator();
     QAction* settings = menu->addAction(tr("Settings in Viewport Renderer"), this, [this]() { showRendererSettings(); });
     settings->setObjectName(QStringLiteral("rendererSettingsAction"));
-    const PXR_NS::HdCommandDescriptors commands = m_viewport->rendererCommands();
+    addCommandEntries(menu, {}, QStringLiteral("rendererCommand_"));
+}
+
+void ViewportViewPanel::addCommandEntries(QMenu* menu, const std::string& layer, const QString& prefix) {
+    const ViewportLayer* const of = m_viewport->layer(layer);
+    const PXR_NS::TfToken renderer = of ? of->renderer : m_viewport->currentRendererPlugin();
+    const std::vector<RendererCommand> commands =
+        applyRendererCommandHints(rendererHints(renderer), m_viewport->rendererCommands(layer));
     if (commands.empty()) return;
     menu->addSeparator();
-    for (const PXR_NS::HdCommandDescriptor& command : commands) {
-        QString text = QString::fromStdString(command.commandDescription.empty() ? command.commandName.GetString()
-                                                                                 : command.commandDescription);
-        QAction* action = menu->addAction(text.replace(QLatin1Char('&'), QStringLiteral("&&")));
-        action->setObjectName(QStringLiteral("rendererCommand_%1").arg(QString::fromStdString(command.commandName.GetString())));
-        const PXR_NS::TfToken name = command.commandName;
-        connect(action, &QAction::triggered, this, [this, name]() { m_viewport->runRendererCommand(name); });
+    for (const RendererCommand& command : commands) {
+        QString text = QString::fromStdString(command.label).replace(QLatin1Char('&'), QStringLiteral("&&"));
+        // Three dots: it asks for something first.
+        if (!command.args.empty()) text += QStringLiteral("...");
+        QAction* action = menu->addAction(text);
+        action->setObjectName(prefix + QString::fromStdString(command.name.GetString()));
+        action->setToolTip(QString::fromStdString(command.help));
+        connect(action, &QAction::triggered, this, [this, command, layer]() { runRendererCommandInteractively(command, layer); });
+    }
+}
+
+void ViewportViewPanel::runRendererCommandInteractively(const RendererCommand& command, const std::string& layer) {
+    const ViewportLayer* const of = m_viewport->layer(layer);
+    RendererCommandContext context{of ? of->renderer : m_viewport->currentRendererPlugin(), {}, {}};
+    if (const StageRefPtr stage = currentStage()) {
+        // Next to the stage, if that is a file on disk and not one on a server.
+        const PXR_NS::SdfLayerHandle root = stage->usdStage()->GetRootLayer();
+        const QFileInfo file(QString::fromStdString(root->GetIdentifier()));
+        if (!root->IsAnonymous()) context.fileName = QFileInfo(QString::fromStdString(root->GetDisplayName())).completeBaseName();
+        if (file.exists()) context.folder = file.absolutePath();
+    }
+    const QPointer<ViewportViewPanel> self(this);
+    const std::optional<PXR_NS::HdCommandArgs> args = askRendererCommandArgs(command, context, this);
+    if (!args || !self) return;
+    const bool ran = m_viewport->runRendererCommand(command.name, *args, layer);
+    if (!ran) {
+        const usdcc::core::ToastRequest toast{.kind = usdcc::core::ToastKind::Warning, .title = command.label};
+        USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Warning, "usdcc.viewport", toast, "{} failed. The Log panel may say why.", command.label);
+        return;
+    }
+    for (const RendererCommandArgument& argument : command.args) {
+        if (argument.path != RendererPathKind::SaveFile) continue;
+        const auto given = args->find(argument.key.GetString());
+        const std::optional<usdcc::core::SettingValue> value = given == args->end() ? std::nullopt : toSettingValue(given->second);
+        const std::string* path = value ? std::get_if<std::string>(&*value) : nullptr;
+        if (!path || path->empty()) continue;
+        const QFileInfo file(QString::fromStdString(*path));
+        const usdcc::core::ToastRequest toast{.kind = usdcc::core::ToastKind::Success,
+                                              .title = command.label,
+                                              .folder = file.absolutePath().toStdString()};
+        USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Info, "usdcc.viewport", toast, "Written to {}",
+                           QDir::toNativeSeparators(file.absoluteFilePath()).toStdString());
     }
 }
 
@@ -2165,6 +2209,7 @@ void ViewportViewPanel::addLayerEntries(QMenu* menu) {
         entry->addSeparator();
         QAction* settings = entry->addAction(tr("Settings in Viewport Renderer"), this, [this, id]() { showRendererSettings(id); });
         settings->setObjectName(QStringLiteral("layerRendererSettings"));
+        addCommandEntries(entry, id, QStringLiteral("layerCommand_"));
         entry->addSeparator();
         QAction* remove = entry->addAction(tr("Remove"), this, [this, id]() { m_viewport->removeLayer(id); });
         remove->setObjectName(QStringLiteral("layerRemove"));

@@ -618,6 +618,23 @@ void ViewportLayers::releaseStage() {
     }
 }
 
+PXR_NS::HdCommandDescriptors ViewportLayers::rendererCommands(const std::string& id) const {
+    for (const std::unique_ptr<Engine>& engine : m_engines) {
+        if (engine->id == id && engine->hydra) return engine->hydra->rendererCommands();
+    }
+    return {};
+}
+
+bool ViewportLayers::runRendererCommand(const std::string& id, const PXR_NS::TfToken& name, const PXR_NS::HdCommandArgs& args) {
+    for (const std::unique_ptr<Engine>& engine : m_engines) {
+        if (engine->id != id || !engine->hydra) continue;
+        const bool ran = engine->hydra->runRendererCommand(name, args);
+        engine->picture.drop();
+        return ran;
+    }
+    return false;
+}
+
 void ViewportLayers::settingsChanged() {
     for (const std::unique_ptr<Engine>& engine : m_engines) engine->settingsDue = true;
 }

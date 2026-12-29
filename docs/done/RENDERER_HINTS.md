@@ -74,6 +74,8 @@ JSON, one file for one renderer, or for several that list the same:
 | `settings.<key>.help` | A description, shown in the tooltip and under the setting in Settings |
 | `settings.<key>.min`, `.max` | A range for a number. Either alone leaves the other end open |
 | `settings.<key>.choices` | What a text setting can be: shown as a list to pick from |
+| `settings.<key>.hidden` | `true`: the setting has no row. It keeps its value, and a script or a stage can set it. For one that only makes sense in another host |
+| `commands` | What is said of the delegate's commands (§2.1) |
 
 How a setting finds its group:
 
@@ -102,8 +104,42 @@ What isn't taken:
   ignored, so a file written for a later usdcc is read.
 
 The reader is `usdcc/usd/renderer_hints.h`: `parseRendererHints()`, `applyRendererHints()`,
-`rendererSchemaOptions()`, and `rendererHintsDrift()`, which says what a hints file and a list
-of keys don't agree on.
+`rendererSchemaOptions()`, `applyRendererCommandHints()`, and `rendererHintsDrift()`, which says
+what a hints file and a list of keys don't agree on.
+
+### 2.1 Commands
+
+A delegate lists its commands with a description, and the name and default of each argument
+(`HdRenderDelegate::GetCommandDescriptors()`). The hints say how to ask for the arguments:
+
+```json
+"commands": {
+  "writeSvg": {
+    "label": "Write SVG",
+    "args": {
+      "file": {"label": "File", "type": "saveFile", "filters": ["SVG Files (*.svg)"], "required": true}
+    }
+  }
+}
+```
+
+| Member | What it is |
+|---|---|
+| `commands.<name>.label`, `.help` | A label in place of the delegate's description, and a tooltip |
+| `....args.<name>.label`, `.help`, `.min`, `.max`, `.choices` | As a setting's |
+| `....args.<name>.type` | For a text: `openFile`, `saveFile` or `folder`. Another one is read as any text |
+| `....args.<name>.filters` | The files to pick from. A name to save to gets the extension of the filter picked |
+| `....args.<name>.required` | `true`: the command can't run while it is empty |
+
+What an entry of the Renderer menu does (`renderer_command_dialog.h`):
+
+- **No arguments:** it runs.
+- **One, a file or a folder:** the system's dialog, which asks before a file is replaced. A file to
+  write is offered with the stage's name, in the folder used last, or at first beside the stage.
+- **Any others:** a form with a row for each. So also for a renderer without hints.
+
+A command that wrote a file says so in a notification with a button for its folder, and one that
+failed says that. An argument of a type that a setting can't have is left to the delegate's default.
 
 ## 3. Where hints come from
 
