@@ -1,5 +1,6 @@
 // The Create menu (docs/done/CREATE_MENU.md): its entries and their icons, where a prim
 // goes, selecting it, and the Outliner showing it. Runs in usdcc_ui_tests (offscreen).
+#include "openusd_types.h"
 #include "test_harness.h"
 
 #include "usdcc/ui/scale_controller.h"
@@ -134,7 +135,13 @@ USDCC_TEST(create_menu_entries_and_icons) {
               entry(&menu, QStringLiteral("Lights"), QStringLiteral("DomeLight_1")),
           "both dome lights");
     CHECK(sameIcon(entry(&menu, QStringLiteral("Geometry")), "Cube"), "a submenu has its first entry's icon");
-    CHECK(!entry(&menu, QStringLiteral("Plugins")), "no Plugins with nothing in it");
+    // Plugins is there only for the types of USD plugin packs.
+    if (const QAction* plugins = entry(&menu, QStringLiteral("Plugins"))) {
+        CHECK(plugins->menu() && !plugins->menu()->isEmpty(), "no Plugins with nothing in it");
+        for (const QAction* action : plugins->menu() ? plugins->menu()->actions() : QList<QAction*>()) {
+            CHECK(!usdcc::test::isOpenUsdType(action->text().toStdString()), "none of USD's own in it: %s", qPrintable(action->text()));
+        }
+    }
 
     // Opened twice: submenus don't pile up.
     menu.rebuild();

@@ -1,5 +1,6 @@
 // Creating prims (docs/done/CREATE_MENU.md): unique names, where they can't go, undo, no type,
 // variant edit mode, and the catalog of what can be made. Runs in usdcc_tests.
+#include "openusd_types.h"
 #include "test_harness.h"
 
 #include "usdcc/usd/prim_actions.h"
@@ -27,6 +28,7 @@
 #include <string>
 #include <utility>
 
+using usdcc::test::isOpenUsdType;
 using usdcc::usd::PrimCreationCatalog;
 using usdcc::usd::Stage;
 using usdcc::usd::StageRefPtr;
@@ -203,7 +205,13 @@ USDCC_TEST(create_catalog_reaches_every_type) {
     }
     CHECK(concrete > 0, "USD reports some");
     for (const std::string& name : hidden) CHECK(listed.count(name) == 0, "the hidden ones stay out");
-    for (const auto& category : categories) CHECK(category.name != PrimCreationCatalog::kPlugins, "nothing unsorted among USD's own");
+    CHECK(isOpenUsdType("Cube") && !isOpenUsdType("NoSuchType"), "USD's own are told apart");
+    for (const auto& category : categories) {
+        if (category.name != PrimCreationCatalog::kPlugins) continue;
+        for (const auto& group : category.groups) {
+            for (const auto& item : group) CHECK(!isOpenUsdType(item.type), "unsorted among USD's own: %s", item.type.c_str());
+        }
+    }
 }
 
 USDCC_TEST(create_catalog_order_and_versions) {
@@ -250,6 +258,8 @@ USDCC_TEST(create_catalog_changes_at_runtime) {
     catalog.set("Cube", rigging);
     CHECK(findItem(catalog, "Rigging", "Cube") && !findItem(catalog, "Geometry", "Cube"), "moved to a new category");
     std::vector<PrimCreationCatalog::Category> categories = catalog.categories();
+    // Plugins, with the types of any USD plugin packs, stays last.
+    std::erase_if(categories, [](const auto& category) { return category.name == PrimCreationCatalog::kPlugins; });
     CHECK(categories.back().name == "Rigging", "after the built-in ones");
     catalog.set("Cube", rigging);
     CHECK(findItem(catalog, "Rigging", "Cube"), "setting it again is fine");

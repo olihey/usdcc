@@ -3,6 +3,7 @@
 // and overs get theirs, and the active toggle (an eye) sits at the row's right edge
 // (OutlinerItemDelegate), where a click toggles it. Runs in usdcc_ui_tests
 // (Qt's offscreen platform).
+#include "openusd_types.h"
 #include "test_harness.h"
 
 #include "usdcc/ui/scale_controller.h"
@@ -57,10 +58,15 @@ void click(QWidget* widget, const QPoint& at) {
 USDCC_TEST(prim_icons_every_concrete_type) {
     std::set<std::string> missing;
     std::set<std::string> blank;
+    // First: making the registry is what loads the plugins' types.
+    UsdSchemaRegistry::GetInstance();
     std::set<TfType> types;
     TfType::Find<UsdTyped>().GetAllDerivedTypes(&types);
+    int own = 0;
     for (const TfType& type : types) {
-        if (!UsdSchemaRegistry::IsConcrete(type)) continue;
+        // A USD plugin pack's types have the icon of any type usdcc doesn't know.
+        if (!UsdSchemaRegistry::IsConcrete(type) || !usdcc::test::isOpenUsdType(type)) continue;
+        ++own;
         const TfToken name = UsdSchemaRegistry::GetSchemaTypeName(type);
         // The experimental execIr types have no icons of their own: they
         // take their base type's.
@@ -72,6 +78,7 @@ USDCC_TEST(prim_icons_every_concrete_type) {
     std::string missingList, blankList;
     for (const auto& name : missing) missingList += name + " ";
     for (const auto& name : blank) blankList += name + " ";
+    CHECK(own > 0, "USD has some");
     CHECK(missing.empty(), "types without an icon of their own: %s", missingList.c_str());
     CHECK(blank.empty(), "icons that draw nothing: %s", blankList.c_str());
 
