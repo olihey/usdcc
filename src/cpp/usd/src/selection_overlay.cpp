@@ -487,7 +487,8 @@ void SelectionOverlay::composite(const Frame& frame) {
     f->glBindFramebuffer(GL_FRAMEBUFFER, frame.targetFramebuffer);
     f->glViewport(x, y, w, h);
     f->glEnable(GL_BLEND);
-    f->glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    // The colors only: the frame stays opaque, or a picture saved of it has wrong ones.
+    f->glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     m_compositeProgram->bind();
     f->glActiveTexture(GL_TEXTURE0);
     f->glBindTexture(GL_TEXTURE_2D, m_rows);

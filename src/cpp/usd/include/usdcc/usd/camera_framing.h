@@ -133,6 +133,12 @@ ViewRect aspectRect(const ViewRect& rect, double aspect);
 // Render scale (§5): the size Hydra renders at for a framebuffer `width` by `height` at
 // `percent` of it (25-100), at least a pixel each way.
 std::pair<int, int> scaledBufferSize(int width, int height, int percent);
+// The size Hydra renders `part` of a window at, before the render scale (§4): with a resolution,
+// what makes `gate`, that window's gate, `resolution` large, so the gate alone is exactly that;
+// `part`'s own size without one. `capped`: never more pixels than `part` has. No side is
+// longer than kMaxResolution, which `part` could be with much of the window around a small gate.
+std::pair<int, int> resolutionBufferSize(const PixelRect& part, const PixelRect& gate, const std::optional<Resolution>& resolution,
+                                         bool capped);
 // The scales a viewport offers.
 inline constexpr int kRenderScales[] = {100, 75, 50, 25};
 constexpr bool isRenderScale(int percent) {

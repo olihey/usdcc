@@ -118,6 +118,41 @@ QIcon colorSwatch(const QColor& color) {
     return QIcon(pixmap);
 }
 
+// Resolution > Custom...: a width and a height, from `now`. Nothing when it's cancelled.
+std::optional<Resolution> askResolution(QWidget* parent, const Resolution& now) {
+    QDialog dialog(parent);
+    dialog.setObjectName(QStringLiteral("resolutionDialog"));
+    dialog.setWindowTitle(QObject::tr("Resolution"));
+    auto* form = new QFormLayout(&dialog);
+    const auto addSide = [&](const QString& label, const char* name, int value) {
+        auto* side = new QSpinBox(&dialog);
+        side->setObjectName(QString::fromLatin1(name));
+        side->setRange(kMinResolution, kMaxResolution);
+        side->setCorrectionMode(QAbstractSpinBox::CorrectToNearestValue);
+        side->setSuffix(QObject::tr(" px"));
+        side->setToolTip(QObject::tr("%1 to %2").arg(kMinResolution).arg(kMaxResolution));
+        side->setValue(value);
+        form->addRow(label, side);
+        return side;
+    };
+    auto* width = addSide(QObject::tr("Width:"), "resolutionWidth", now.width);
+    auto* height = addSide(QObject::tr("Height:"), "resolutionHeight", now.height);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    form->addRow(buttons);
+    // Tab goes from one to the other, each with its number selected to type over.
+    QWidget::setTabOrder(width, height);
+    QWidget::setTabOrder(height, buttons);
+    width->setFocus();
+    width->selectAll();
+    if (dialog.exec() != QDialog::Accepted) return std::nullopt;
+    // A number typed and not left yet, as OK doesn't take the keyboard on macOS.
+    width->interpretText();
+    height->interpretText();
+    return Resolution{width->value(), height->value()};
+}
+
 // The Display dialog (grid, background, selection, and how Hydra draws): this viewport's values, each with a
 // Reset button, enabled while the viewport overrides it, that drops the override. Edits
 // apply at once.
@@ -2491,18 +2526,13 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
         for (QAction* action : resolutions->actions()) listed = listed || action->isChecked();
         QAction* other = resolutionMenu->addAction(listed || !custom ? tr("Custom...")
                                                                      : tr("Custom (%1 %2 %3)...").arg(custom->width).arg(QChar(0x00D7)).arg(custom->height));
+        other->setObjectName(QStringLiteral("resolution_custom"));
         other->setCheckable(true);
         other->setChecked(!listed && custom);
         resolutions->addAction(other);
-        connect(other, &QAction::triggered, this, [this, edit, shown]() {
-            const std::optional<Resolution> now = parseResolution(shown.resolution);
-            bool ok = false;
-            const QString text = QInputDialog::getText(this, tr("Resolution"), tr("Width x height (16 to 16384):"),
-                                                       QLineEdit::Normal,
-                                                       now ? QString::fromStdString(resolutionName(*now)) : QStringLiteral("1920x1080"),
-                                                       &ok);
-            const std::optional<Resolution> wanted = parseResolution(text.toStdString());
-            if (ok && wanted) edit([wanted](ViewportDisplayOverrides& o) { o.resolution = resolutionName(*wanted); });
+        connect(other, &QAction::triggered, this, [this, edit]() {
+            const std::optional<Resolution> wanted = askResolution(this, m_viewport->gateResolution().value_or(Resolution{1920, 1080}));
+            if (wanted) edit([wanted](ViewportDisplayOverrides& o) { o.resolution = resolutionName(*wanted); });
         });
     }
     // What is around the gate (§4): the scene too, or nothing. Without a gate there is no outside.
@@ -2516,6 +2546,17 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
                                              : tr("Pick a resolution first: the picture fills the viewport"));
     connect(outside, &QAction::toggled, this, [edit](bool checked) {
         edit([checked](ViewportDisplayOverrides& o) { o.renderOutsideGate = checked; });
+    });
+    QAction* cap = resolutionMenu->addAction(tr("Cap at Screen Size"));
+    cap->setObjectName(QStringLiteral("capResolution"));
+    cap->setCheckable(true);
+    cap->setChecked(shown.capResolution);
+    cap->setEnabled(outside->isEnabled());
+    cap->setToolTip(cap->isEnabled() ? tr("A resolution larger than the gate on screen is rendered with the gate's pixels: faster than "
+                                          "in full, scaled down. A playblast always has the full size")
+                                     : tr("Pick a resolution first: the picture fills the viewport"));
+    connect(cap, &QAction::toggled, this, [edit](bool checked) {
+        edit([checked](ViewportDisplayOverrides& o) { o.capResolution = checked; });
     });
     // Render scale (§5).
     QMenu* scaleMenu = menu->addMenu(tr("Render Scale"));
@@ -2811,6 +2852,12 @@ void ViewportViewPanel::playblastInteractively() {
     form->addRow(tr("First frame:"), start);
     form->addRow(tr("Last frame:"), end);
     form->addRow(tr("Step:"), step);
+    const std::optional<Resolution> resolution = m_viewport->gateResolution();
+    auto* size = new QLabel(resolution ? QStringLiteral("%1 %2 %3").arg(resolution->width).arg(QChar(0x00D7)).arg(resolution->height)
+                                       : tr("As the viewport"),
+                            &dialog);
+    size->setToolTip(tr("The viewport's resolution, in its options menu"));
+    form->addRow(tr("Size:"), size);
     form->addRow(tr("File:"), fileRow);
     auto* sound = new QCheckBox(&dialog);
     bool wantsSound = true;

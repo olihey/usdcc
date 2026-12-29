@@ -62,6 +62,7 @@ constexpr Switch kSwitches[] = {
     {"hudRollover", &Overrides::hudRollover, &Options::hudRollover, kViewportHudRolloverKey},
     {"showColliders", &Overrides::showColliders, &Options::showColliders, kViewportShowCollidersKey},
     {"renderOutsideGate", &Overrides::renderOutsideGate, &Options::renderOutsideGate, kViewportRenderOutsideGateKey},
+    {"capResolution", &Overrides::capResolution, &Options::capResolution, kViewportCapResolutionKey},
     {"safeAction", &Overrides::safeAction, &Options::safeAction, kViewportSafeActionKey},
     {"safeTitle", &Overrides::safeTitle, &Options::safeTitle, kViewportSafeTitleKey},
     {"safeCenter", &Overrides::safeCenter, &Options::safeCenter, kViewportSafeCenterKey},
@@ -592,8 +593,9 @@ void defineViewportDisplaySettings() {
         .category = "Viewport",
         .group = "Camera",
         .label = "Resolution gate",
-        .description = "The image's shape in a viewport: fill (the viewport's own), renderSettings (the stage's "
-                       "render settings' resolution), or a size such as 1920x1080. The gate is fitted in the viewport. "
+        .description = "The image's size in a viewport: fill (the viewport's own), renderSettings (the stage's "
+                       "render settings' resolution), or a size such as 1920x1080. The image is rendered at that size and "
+                       "fitted in the viewport. "
                        "A viewport can choose its own (its options menu, Resolution).",
         .type = SettingType::String,
         .defaultValue = builtIn.resolution,
@@ -616,7 +618,7 @@ void defineViewportDisplaySettings() {
         .category = "Viewport",
         .group = "Camera",
         .label = "Render scale (%)",
-        .description = "Hydra renders at this share of the viewport's pixels, scaled up: faster for a slow renderer "
+        .description = "Hydra renders at this share of the resolution, or of the viewport's pixels, scaled up: faster for a slow renderer "
                        "or a big screen. The grid, the selection outline and the gizmos stay sharp. A viewport can "
                        "choose its own (its options menu, Render Scale).",
         .type = SettingType::Choice,
@@ -633,6 +635,17 @@ void defineViewportDisplaySettings() {
                        "A viewport can choose its own (its options menu, Resolution).",
         .type = SettingType::Bool,
         .defaultValue = builtIn.renderOutsideGate,
+    });
+    settings.define({
+        .key = kViewportCapResolutionKey,
+        .category = "Viewport",
+        .group = "Camera",
+        .label = "Cap the resolution at screen size",
+        .description = "Whether a resolution larger than its gate on screen is rendered with the gate's own pixels: faster. "
+                       "Off, it's rendered in full and scaled down. A smaller one is rendered as it is either way, and a "
+                       "playblast always has the full size. A viewport can choose its own (its options menu, Resolution).",
+        .type = SettingType::Bool,
+        .defaultValue = builtIn.capResolution,
     });
     settings.define({
         .key = kViewportGateMaskOpacityKey,

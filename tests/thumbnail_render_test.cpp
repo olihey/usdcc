@@ -5,6 +5,7 @@
 #include "test_harness.h"
 #include "test_settings.h"
 
+#include "usdcc/core/log.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/usd/mesh_import.h"
 #include "usdcc/usd/render/final_renderer.h"
@@ -36,6 +37,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -324,6 +326,21 @@ State ask(ThumbnailService& service, const ThumbnailRequest& file) {
 
 void create(const char* value) { usdcc::core::Settings::instance().setValue(kThumbnailsCreateKey, std::string(value)); }
 
+// Why the service made none, as its last toast says, for a check that fails.
+struct LastToast {
+    struct Sink : usdcc::core::LogSink {
+        void onRecord(const usdcc::core::LogRecord& record) override {
+            if (record.toast && record.category == "usdcc.assets") message = record.message;
+        }
+        std::string message = "no toast";
+    };
+    LastToast() { usdcc::core::LogHub::instance().addSink(sink, false); }
+    ~LastToast() { usdcc::core::LogHub::instance().removeSink(sink.get()); }
+    LastToast(const LastToast&) = delete;
+    LastToast& operator=(const LastToast&) = delete;
+    std::shared_ptr<Sink> sink = std::make_shared<Sink>();
+};
+
 }  // namespace
 
 USDCC_TEST(thumbnail_service_renders) {
@@ -377,8 +394,10 @@ USDCC_TEST(thumbnail_service_renders) {
     CHECK(ask(again, requestFor(cube)) == State::Ready && isBlue(), "the kept one is shown");
     again.make({requestFor(cube)}, false);
     CHECK(waitUntil([&] { return !again.isMaking(requestFor(cube)); }) && isBlue(), "Render Missing Thumbnails leaves it");
+    const LastToast toast;
     again.make({requestFor(cube)}, true);
-    CHECK(waitUntil([&] { return !again.isMaking(requestFor(cube)); }) && !isBlue(), "Render Thumbnail doesn't");
+    CHECK(waitUntil([&] { return !again.isMaking(requestFor(cube)); }), "Render Thumbnail ends");
+    CHECK(!isBlue(), "and doesn't leave it: %s", toast.sink->message.c_str());
 
     create("never");
     again.make({requestFor(cube, 1001)}, true);

@@ -190,6 +190,7 @@ ViewportLayer layerOf(const std::string& id, const PXR_NS::TfToken& renderer, Sh
 ViewportLayers::Frame frameOf(const PXR_NS::UsdStageRefPtr& stage) {
     ViewportLayers::Frame frame;
     frame.stage = stage;
+    frame.fullSize = QSize(640, 400);
     frame.size = QSize(320, 200);
     frame.targetSize = QSize(640, 400);
     frame.params.highlight = true;

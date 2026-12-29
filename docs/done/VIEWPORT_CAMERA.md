@@ -137,13 +137,14 @@ The orbit camera is target, distance, yaw and pitch. A stage camera is a matrix 
 | Choice | The image is |
 |---|---|
 | **Fill Viewport** (default) | The viewport, as now |
-| **1280 × 720**, **1920 × 1080**, **2048 × 858**, **3840 × 2160**, **1080 × 1080** | That aspect, as large as fits in the viewport, centred |
+| **1280 × 720**, **1920 × 1080**, **2048 × 858**, **3840 × 2160**, **1080 × 1080** | That size, shown as large as fits in the viewport, centred |
 | **Custom…** | Width and height, each 16–16384 |
 | **Render Settings** | The stage's `UsdRenderSettings` `resolution` (the stage's `renderSettingsPrimPath`, else the first one); only listed when there is one |
 
-- The resolution only fixes the **aspect** in the viewport: the gate is fitted inside the window,
-  not drawn 1:1. The number matters for the HUD, for render scale (§5), and for the Render View
-  panel when it follows this viewport.
+- The gate is fitted inside the window, not shown 1:1, but Hydra renders it at **exactly the
+  resolution**, larger or smaller than the gate on screen, and the picture is scaled to it. **Cap at
+  Screen Size**, in the same menu, renders a larger one at the gate's own pixels
+  (`Viewport/capResolution`, §10 "Rendered at the resolution").
 - **Outside the gate** nothing is rendered: the background is there, darkened by a mask, opacity
   `Viewport/gateMaskOpacity` (default 0.7; 1 is solid). A thin line marks the gate. With **Render
   Outside the Gate**, in the same menu, the scene is drawn there too (overscan), under the mask
@@ -162,7 +163,8 @@ The orbit camera is target, distance, yaw and pitch. A stage camera is a matrix 
 
 ## 5. Render scale
 
-**100 %** (default), **75 %**, **50 %**, **25 %** of the device pixels, for slow delegates
+**100 %** (default), **75 %**, **50 %**, **25 %** of the resolution (§4), or of the device pixels
+without one, for slow delegates
 (Embree, path tracers) and big screens (three 4K at 125 %).
 
 - Hydra renders into `m_framebuffer` at the scaled size, with the framing scaled to match.
@@ -203,6 +205,7 @@ copied by Duplicate, in the Display… dialog.
 | `Viewport/resolution` | `"fill"`, `"WxH"`, `"renderSettings"` | `"fill"` |
 | `Viewport/renderScale` | 100, 75, 50, 25 | 100 |
 | `Viewport/renderOutsideGate` | Bool | off |
+| `Viewport/capResolution` | Bool | off |
 | `Viewport/gateMaskOpacity` | 0–1 | 0.7 |
 | `Viewport/cameraNavigation` | `"detach"`, `"drive"`, `"locked"` | `"detach"` |
 | `Viewport/safe*` | §6 | §6 |
@@ -372,7 +375,7 @@ Hydra renders the gate alone unless a viewport, or the setting, asks for the sce
 | Layers, selection overlay | Rendered at the gate's size too, and blended or drawn at an offset (`ViewportLayers::Frame::targetOrigin`, `SelectionOverlay::Frame::origin`) |
 | Grid, light and camera gizmos, colliders, plugins' overlays | Clipped to the gate with a scissor. The active tool's gizmo isn't: a handle past the edge can still be dragged |
 | Picking | Nothing outside: a click there is one on empty space |
-| Playblast | The gate alone (`grabRendered()`). `grabFrame()`, for session previews and scripts, is still the window |
+| Playblast | The gate alone (`grabRendered()`), since at the resolution's size (below). `grabFrame()`, for session previews and scripts, is still the window |
 
 Whole pixels matter: with the gate's edge on half a pixel, the gate's own picture is sampled
 half a pixel off from the one with the scene around it.
@@ -390,6 +393,23 @@ what is rendered, the view unchanged). In the app, on Windows with Storm at 125 
 with and without the scene around it, for the grid, each selection outline, Hidden Line and a layer, also one alone;
 at 50 % render scale up to 4 % of its pixels differ, as other points are sampled. A click
 selects in the gate and not around it. Not checked in the app: a path tracer.
+
+### Rendered at the resolution (2026-12-29)
+
+Until then the resolution gave the gate its shape only: 640 × 480 on a 4K screen was rendered with
+the 2880 × 2160 pixels it covered.
+
+| Piece | Where |
+|---|---|
+| The size | `resolutionBufferSize()` in `camera_framing.h`: the gate at exactly the resolution, or with Render Outside the Gate the window at the gate's density, no side past 16384. The render scale is a share of that |
+| The cap | `DisplayOptions::capResolution`, off by default: **Cap at Screen Size** in the Resolution submenu, Settings > Viewport > Camera, `ViewportDisplayOverrides`. The HUD says `3840 × 2160 (capped)` while it makes a difference |
+| Scaling | `HydraViewportWindow::blitColor()`: linear, and from a mipmap to less than half the size. Depth as before, the nearest. The grid, the outline of `SelectionOverlay` and the gizmos are drawn at the screen's resolution, as with a render scale; an outline drawn by HVT is in the picture, so scaled with it |
+| Layers | At the resolution too; a layer's own render scale is a share of it (`ViewportLayers::Frame::fullSize`) |
+| Playblast | Pictures of exactly the resolution, whatever the panel's size, the cap and Render Outside the Gate: `setRendersPicture()` draws each frame, overlays included, as if the window were that large, and shows it scaled in the gate. With Fill Viewport it is as large as the viewport. The playblast's dialog says the size. A video is still at most 4096 × 2304 |
+| Custom... | A dialog with a width and a height, Tab between them |
+
+Tests: `viewport_resolution_size` (usdcc_tests), `viewport_custom_resolution` (usdcc_ui_tests: the
+dialog, its keys, the cap). In the app: `tests/viewport_resolution_check.py`.
 
 ## 11. Cameras in the viewport
 

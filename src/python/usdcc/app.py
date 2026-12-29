@@ -621,7 +621,8 @@ class Viewport:
         "<frame>", "$F4") is the frame number, else it goes before the extension;
         PNG, JPEG or TIFF by the extension (docs/done/ANIMATION.md phase 5). Each frame
         is taken once the renderer has converged. The viewport must be on screen. With a
-        resolution gate the frame is the gate alone, unless the scene around it is rendered.
+        resolution each picture is the gate alone, at exactly that size; without one it is as
+        large as the viewport.
         With `sound` the stage's sound is written too, exactly as long as the frames, to
         a WAV file named as `pattern` is without the number: "shot.wav" for
         "shot.####.png". There is none for a stage without sound or a `step` other
