@@ -1,6 +1,7 @@
 #include "usdcc/usd/render/render_spec.h"
 
 #include "usdcc/core/settings.h"
+#include "usdcc/usd/viewport_schema.h"
 
 #include <pxr/base/gf/vec2d.h>
 #include <pxr/base/gf/vec3f.h>
@@ -206,7 +207,7 @@ std::vector<SdfPath> renderSettingsPrims(const UsdStagePtr& stage) {
         if (UsdRenderSettings(stage->GetPrimAtPath(path))) result.push_back(path);
     }
     for (const UsdPrim& prim : stage->Traverse()) {
-        if (!prim.IsA<UsdRenderSettings>()) continue;
+        if (!prim.IsA<UsdRenderSettings>() || usdcc::usd::isInViewportSetup(prim)) continue;
         if (std::find(result.begin(), result.end(), prim.GetPath()) == result.end()) result.push_back(prim.GetPath());
     }
     return result;
@@ -564,6 +565,18 @@ RenderDisplayOverrides readDisplayOverrides(const UsdPrim& settings) {
         o.purposes = std::vector<TfToken>(purposes.begin(), purposes.end());
     }
     return o;
+}
+
+std::vector<std::pair<const char*, VtValue>> displayValues(const RenderDisplayOverrides& display) {
+    const auto text = [](const std::optional<std::string>& value) { return value ? VtValue(*value) : VtValue(); };
+    std::vector<std::pair<const char*, VtValue>> values{{displayattr::shading, text(display.shading)},
+                                                        {displayattr::complexity, text(display.complexity)}};
+    for (const DisplaySwitch& s : kDisplaySwitches) {
+        const std::optional<bool>& on = display.*s.override;
+        values.emplace_back(s.attribute, on ? VtValue(*on) : VtValue());
+    }
+    values.emplace_back(displayattr::colorView, text(display.colorView));
+    return values;
 }
 
 std::vector<TfToken> displayPurposes(const RenderDisplay& display) {

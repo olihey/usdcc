@@ -4,6 +4,9 @@ add_library(usdcc_app_core STATIC src/startup.cpp include/usdcc/app/startup.h)
 target_include_directories(usdcc_app_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(usdcc_app_core PUBLIC usdcc_core usdcc_usd usdcc_render usdcc_ui usdcc_usd_ui usdcc_peers
                                             usdcc_scripting_app Qt6::Gui)
+# The schemas usdcc ships, for a build that isn't deployed (deployed, they're in
+# resources/schemas next to bin/; tools/deploy.py).
+target_compile_definitions(usdcc_app_core PRIVATE USDCC_SCHEMAS_DIR="${CMAKE_SOURCE_DIR}/resources/schemas")
 if(Python3_LIBRARY AND EXISTS "${Python3_LIBRARY}")
     target_link_libraries(usdcc_app_core PUBLIC "${Python3_LIBRARY}")
 endif()

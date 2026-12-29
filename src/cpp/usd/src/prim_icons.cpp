@@ -102,6 +102,7 @@ const std::unordered_map<std::string, const char*>& typeIcons() {
         {"RenderProduct", "photo"},
         {"RenderVar", "stack-2"},
         {"RenderPass", "movie"},
+        {"UsdccViewport", "adjustments"},
         // Physics
         {"PhysicsScene", "atom"},
         {"PhysicsJoint", "link"},

@@ -28,6 +28,7 @@ add_executable(usdcc_tests
     dependency_files.h
     final_render_test.cpp
     render_pass_test.cpp
+    viewport_setup_test.cpp
     render_network_test.cpp
     node_test.cpp
     theme_css_test.cpp
@@ -517,6 +518,12 @@ add_test(NAME usdcc_schema_info COMMAND usdcc_tests schema_info)
 get_test_property(usdcc_tests ENVIRONMENT_MODIFICATION _usdcc_schema_info_env)
 set_tests_properties(usdcc_schema_info PROPERTIES ENVIRONMENT_MODIFICATION
     "${_usdcc_schema_info_env};PXR_PLUGINPATH_NAME=path_list_append:${CMAKE_SOURCE_DIR}/test_data/schemas/usdccTestSchemas")
+# The viewport setups again, with usdcc's own schema registered as the app does it
+# (docs/in-progress/VIEWPORT_IN_STAGE.md §3.4): usdcc_tests runs them without.
+add_test(NAME usdcc_viewport_schema COMMAND usdcc_tests viewport_setup)
+set_tests_properties(usdcc_viewport_schema PROPERTIES
+    ENVIRONMENT "USDCC_TEST_VIEWPORT_SCHEMA=${CMAKE_SOURCE_DIR}/resources/schemas/usdccViewport"
+    ENVIRONMENT_MODIFICATION "${_usdcc_schema_info_env}")
 # And the Schemas panel's Apply to Them, which needs a codeless API registered.
 add_test(NAME usdcc_ui_schema_adopt COMMAND usdcc_ui_tests schema_explorer_adopt)
 get_test_property(usdcc_ui_tests_1 ENVIRONMENT_MODIFICATION _usdcc_ui_schema_env)
@@ -893,15 +900,16 @@ foreach(_usdcc_test_program usdcc_tests usdcc_ui_tests usdcc_python_tests usdcc_
     endif()
 endforeach()
 
-# What ctest -j runs at once. The shards of usdcc_ui_tests with anything. usdcc_tests and
-# usdcc_schema_info, the same program with the same settings folder, never together. The other
-# tests one at a time: some share fixed temporary files, and some run single tests of a program
-# that also runs whole.
+# What ctest -j runs at once. The shards of usdcc_ui_tests with anything. usdcc_tests,
+# usdcc_schema_info and usdcc_viewport_schema, the same program with the same settings folder,
+# never together. The other tests one at a time: some share fixed temporary files, and some run
+# single tests of a program that also runs whole.
 get_property(_usdcc_all_tests DIRECTORY PROPERTY TESTS)
 foreach(_usdcc_test ${_usdcc_all_tests})
     if(_usdcc_test IN_LIST _usdcc_ui_test_shards)
         continue()
-    elseif(_usdcc_test STREQUAL "usdcc_tests" OR _usdcc_test STREQUAL "usdcc_schema_info")
+    elseif(_usdcc_test STREQUAL "usdcc_tests" OR _usdcc_test STREQUAL "usdcc_schema_info"
+           OR _usdcc_test STREQUAL "usdcc_viewport_schema")
         set_property(TEST ${_usdcc_test} APPEND PROPERTY RESOURCE_LOCK usdcc_tests_program)
     else()
         set_property(TEST ${_usdcc_test} APPEND PROPERTY RESOURCE_LOCK usdcc_one_at_a_time)

@@ -1,5 +1,7 @@
 #include "usdcc/usd/prim_creation_catalog.h"
 
+#include "usdcc/usd/viewport_schema.h"
+
 #include <pxr/base/tf/token.h>
 #include <pxr/base/tf/type.h>
 #include <pxr/usd/usd/primDefinition.h>
@@ -48,6 +50,8 @@ std::map<std::string, Entry> builtInEntries() {
     for (const char* type : {"IrFkController", "IrJointScope", "IrSwitchController"}) {
         entries[type] = Entry{PrimCreationCatalog::kPlugins, 0, PrimCreationCatalog::kLastInGroup, true};
     }
+    // Made by saving a viewport, which fills it in (docs/in-progress/VIEWPORT_IN_STAGE.md §4).
+    entries[kViewportPrimType] = Entry{PrimCreationCatalog::kPlugins, 0, PrimCreationCatalog::kLastInGroup, true};
     return entries;
 }
 

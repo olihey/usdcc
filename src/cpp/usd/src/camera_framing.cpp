@@ -1,5 +1,7 @@
 #include "usdcc/usd/camera_framing.h"
 
+#include "usdcc/usd/viewport_schema.h"
+
 #include <pxr/base/gf/math.h>
 #include <pxr/base/gf/range1d.h>
 #include <pxr/base/gf/range2d.h>
@@ -177,13 +179,14 @@ std::string resolutionName(const Resolution& resolution) {
 }
 
 namespace {
-// The stage's render settings: the prim its renderSettingsPrimPath names, else the first one.
+// The stage's render settings: the prim its renderSettingsPrimPath names, else the first one that
+// isn't a viewport's (docs/in-progress/VIEWPORT_IN_STAGE.md §7).
 PXR_NS::UsdRenderSettings stageRenderSettings(const PXR_NS::UsdStagePtr& stage) {
     if (!stage) return PXR_NS::UsdRenderSettings();
     PXR_NS::UsdRenderSettings settings = PXR_NS::UsdRenderSettings::GetStageRenderSettings(stage);
     if (settings) return settings;
     for (const PXR_NS::UsdPrim& prim : stage->Traverse()) {
-        if (prim.IsA<PXR_NS::UsdRenderSettings>()) return PXR_NS::UsdRenderSettings(prim);
+        if (prim.IsA<PXR_NS::UsdRenderSettings>() && !isInViewportSetup(prim)) return PXR_NS::UsdRenderSettings(prim);
     }
     return PXR_NS::UsdRenderSettings();
 }

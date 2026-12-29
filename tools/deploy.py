@@ -26,6 +26,7 @@ into a self-contained folder that runs on a machine without the dev environment:
       resources\\preview\\  the shapes and HDRIs the Material Editor's preview
                     ships with (docs/done/MATERIAL_EDITOR.md section 7)
       resources\\workspaces\\  the shipped workspaces (docs/done/WORKSPACES.md section 5)
+      resources\\schemas\\  usdcc's own prim types (docs/in-progress/VIEWPORT_IN_STAGE.md section 3.4)
       examples\\plugins\\   the example plugins, loaded with --plugin-path or
                     added in Settings > Plugins
       sdk\\          headers, import libraries and CMake files for C++ plugins
@@ -57,7 +58,8 @@ On Linux the folder is a prefix of its own, which is also the Python's
       plugin/usd/   OpenUSD's other plugins, and those of the USD plugin packs,
                     whose libraries are in lib/
       usd-plugins/  a file per USD plugin pack, as on Windows
-      plugins/, examples/plugins/, resources/preview/, resources/workspaces/, tools/ruff/, tools/uv/,
+      plugins/, examples/plugins/, resources/preview/, resources/workspaces/, resources/schemas/,
+      tools/ruff/, tools/uv/,
       sdk/ (its lib/ links to the libraries in lib/), LICENSE.txt, licenses/
 
 Every ELF file's RUNPATH is rewritten relative to $ORIGIN (with patchelf), so the
@@ -786,6 +788,9 @@ def main(argv=None):
     # Next to bin\, where WorkspaceLibrary::shippedFolder() looks (docs/done/WORKSPACES.md section 5).
     print("  Workspaces", flush=True)
     copy_tree(REPO / "resources/workspaces", deploy_dir / "resources/workspaces")
+    # Where startup.cpp's viewportSchemaFolder() looks (docs/in-progress/VIEWPORT_IN_STAGE.md section 3.4).
+    print("  Schemas", flush=True)
+    copy_tree(REPO / "resources/schemas", deploy_dir / "resources/schemas")
     # Next to bin\, where hvtResourceFolder() looks: the shaders of Autodesk's Hydra Viewport
     # Toolbox, which it reads at run time (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md).
     print("  Hydra Viewport Toolbox shaders", flush=True)
@@ -897,6 +902,7 @@ def main(argv=None):
 
     required = [
         "bin/usdcc.exe", "bin/usdcc_node.exe", "bin/node-web/index.html", "bin/node-web/usdcc.css", "bin/usdcc_render.dll", "bin/usd_plug.dll", "bin/QtNodes.dll", "bin/platforms/qwindows.dll", "bin/usd/plugInfo.json",
+        "resources/schemas/usdccViewport/plugInfo.json",
         # What plugins on usdcc_peers load (docs/done/PEERS.md section 13).
         "bin/usdcc_peers.dll", "bin/Qt6Network.dll", "bin/Qt6WebSockets.dll",
         f"bin/libcrypto-3-{VS_ARCH.lower()}.dll", "bin/imageformats/qjpeg.dll", "bin/jpeg62.dll",
@@ -1344,6 +1350,9 @@ def deploy_linux(args):
     # Next to bin\, where WorkspaceLibrary::shippedFolder() looks (docs/done/WORKSPACES.md section 5).
     print("  Workspaces", flush=True)
     copy_tree(REPO / "resources/workspaces", deploy_dir / "resources/workspaces")
+    # Where startup.cpp's viewportSchemaFolder() looks (docs/in-progress/VIEWPORT_IN_STAGE.md section 3.4).
+    print("  Schemas", flush=True)
+    copy_tree(REPO / "resources/schemas", deploy_dir / "resources/schemas")
     # Next to bin\, where hvtResourceFolder() looks: the shaders of Autodesk's Hydra Viewport
     # Toolbox, which it reads at run time (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md).
     print("  Hydra Viewport Toolbox shaders", flush=True)
@@ -1449,6 +1458,7 @@ def deploy_linux(args):
         "bin/usdcc", "bin/usdcc_node", "bin/node-web/index.html", "bin/node-web/usdcc.css",
         f"bin/python{python_version}", "lib/libusd_plug.so", "lib/libQt6Core.so.6", "lib/libusdcc_core.so",
         f"lib/{libpython.name}", "lib/usd/plugInfo.json", "plugin/usd/hdStorm.so",
+        "resources/schemas/usdccViewport/plugInfo.json",
         "Qt6/plugins/platforms/libqxcb.so", "Qt6/plugins/platforms/libqoffscreen.so",
         f"lib/python{python_version}/encodings/__init__.py", f"lib/python{python_version}/site-packages/usdcc/__init__.py",
         f"lib/python{python_version}/site-packages/pxr/__init__.py",
@@ -1811,6 +1821,9 @@ def deploy_macos(args):
     copy_tree(REPO / "resources/preview", root / "resources/preview", exclude_files=[".DS_Store"])
     print("  Workspaces", flush=True)
     copy_tree(REPO / "resources/workspaces", root / "resources/workspaces", exclude_files=[".DS_Store"])
+    # Where startup.cpp's viewportSchemaFolder() looks (docs/in-progress/VIEWPORT_IN_STAGE.md section 3.4).
+    print("  Schemas", flush=True)
+    copy_tree(REPO / "resources/schemas", root / "resources/schemas", exclude_files=[".DS_Store"])
     print("  Hydra Viewport Toolbox shaders", flush=True)
     copy_tree(HVT_RESOURCES, root / "resources/hvt", exclude_files=[".DS_Store"])
 
@@ -1884,6 +1897,7 @@ def deploy_macos(args):
             "usdcc.icns", "qt.conf", "node-web/index.html", "node-web/usdcc.css", f"bin/python{python_version}",
             "lib/libusd_plug.dylib", "lib/libusd_hgiMetal.dylib", "lib/libQt6Core.6.dylib", "lib/libusdcc_core.dylib",
             f"lib/{libpython.name}", "lib/usd/plugInfo.json", "plugin/usd/hdStorm.dylib",
+            "resources/schemas/usdccViewport/plugInfo.json",
             "Qt6/plugins/platforms/libqcocoa.dylib", "Qt6/plugins/platforms/libqoffscreen.dylib",
             f"lib/python{python_version}/encodings/__init__.py",
             *(f"lib/python{python_version}/site-packages/{name}" for name in (

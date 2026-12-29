@@ -202,4 +202,5 @@ The tests of phases 1 to 3 run offscreen: they compare the state of viewports, n
 2. **Sharing one in a room** ([PEERS.md](../done/PEERS.md)): sending a preset to a colleague. The file
    can be sent by any other means.
 3. **Final renders.** A preset's renderer settings could fill a `UsdRenderSettings` prim. Another feature:
-   those belong to the stage.
+   those belong to the stage. [VIEWPORT_IN_STAGE.md](../in-progress/VIEWPORT_IN_STAGE.md) plans that, and saving
+   a viewport's setup in the stage.

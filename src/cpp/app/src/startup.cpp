@@ -25,6 +25,7 @@
 #include "usdcc/usd/thumbnail_service.h"
 #include "usdcc/usd/prismrt_runtime.h"
 #include "usdcc/usd/usd_environment.h"
+#include "usdcc/usd/viewport_schema.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -187,6 +188,16 @@ void logStudioSettingProblems(const char* source, bool unknownKeys) {
     }
 }
 
+namespace {
+// Beside the program where usdcc is deployed (tools/deploy.py), else the source's.
+std::filesystem::path viewportSchemaFolder() {
+    const std::filesystem::path deployed = usdcc::core::toPath(usdcc::ui::installFolder()) / "resources/schemas/usdccViewport";
+    std::error_code ignored;
+    if (std::filesystem::is_regular_file(deployed / "plugInfo.json", ignored)) return deployed;
+    return usdcc::core::toPath(QStringLiteral(USDCC_SCHEMAS_DIR "/usdccViewport"));
+}
+}  // namespace
+
 void installSettings() {
     // Preferences (docs/done/SETTINGS.md) load from usdcc.ini from here on; every setting
     // defined later starts from its saved value.
@@ -195,6 +206,8 @@ void installSettings() {
     // uses its plugin registry or asset resolver (docs/done/USD_RUNTIME.md §3).
     usdcc::usd::defineUsdEnvironmentSettings();
     usdcc::usd::applyUsdEnvironmentSettings();
+    // After the thread limit, as it reads a plugInfo.json on TBB's threads.
+    usdcc::usd::registerViewportSchema(viewportSchemaFolder());
     // The OCIO config, and OCIO for Hydra's color correction, before anything renders
     // (docs/done/COLOR_MANAGEMENT.md).
     usdcc::usd::defineColorManagementSettings();
