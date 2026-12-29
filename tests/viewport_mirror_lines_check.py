@@ -1,10 +1,10 @@
 """A layer's lines in mirrors, checked from the viewport's pictures
-(docs/in-progress/VIEWPORT_LAYERS.md section 3.1), run by hand where usdcc Render and usdcc Line are:
+(docs/in-progress/VIEWPORT_LAYERS.md section 3.1), run by hand where usdcc Render and usdcc NPR are:
 
     ML_OUT=<folder> usdcc --no-startup-scripts --no-editor-link --script tests/viewport_mirror_lines_check.py
 
 Shows a red cube over a floor whose left half is a mirror and whose right half glows and reflects a
-little, in usdcc Render with a layer of usdcc Line, and takes the viewport's picture without lines in
+little, in usdcc Render with a layer of usdcc NPR, and takes the viewport's picture without lines in
 mirrors, with them, with the layer at half its opacity, and without the layer. Then the first two over
 Storm, which can't tell its reflected light: the lines are plainly over it, on the glow too, so they
 were there to be hidden. ML_OUT/result.json has what came of it, and "failed" the names of what isn't as it should be. The app quits at the end.
@@ -17,8 +17,8 @@ import time
 import traceback
 
 OUT = os.environ["ML_OUT"]
-BASE, LINES = "HdUcrRendererPlugin", "HdUlrRendererPlugin"
-SHOW = f"Renderers/{LINES}/line:reflection:show"
+BASE, LINES = "HdUcrRendererPlugin", "HdUsdccNprRendererPlugin"
+SHOW = f"Renderers/{LINES}/npr:reflection:show"
 log = {"failed": []}
 
 

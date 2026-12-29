@@ -99,9 +99,9 @@ const PXR_NS::TfToken kAovPictureTask("usdccAovPictureTask");
 const PXR_NS::TfToken kMirrorLinesTask("usdccMirrorLinesTask");
 
 // The colors a renderer of lines has beside `color` if it tells lines in mirrors from the others,
-// as usdcc Line does: those alone, and all others.
-const PXR_NS::TfToken kReflectedLines("line:reflection");
-const PXR_NS::TfToken kDirectLines("line:direct");
+// as usdcc NPR does: those alone, and all others.
+const PXR_NS::TfToken kReflectedLines("npr:reflection");
+const PXR_NS::TfToken kDirectLines("npr:direct");
 
 // How a renderer hands over the light that came by a mirror. An expression for light paths means
 // something else in each: what is a mirror to the lines is glossy to usdcc Render, for one.
@@ -1181,7 +1181,7 @@ private:
     }
 
     void readMirrorLines() {
-        // usdcc Line counts the mirrors that show lines. Without any, the renderer underneath
+        // usdcc NPR counts the mirrors that show lines. Without any, the renderer underneath
         // needn't work out their light.
         const PXR_NS::VtDictionary stats = renderStats();
         const auto mirrors = stats.find("mirrors");

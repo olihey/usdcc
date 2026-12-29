@@ -245,7 +245,7 @@ python tools/deploy.py D:\dist\usdcc --clean # delete the folder first, whatever
 Build first. An earlier deploy in the folder is replaced; any other non-empty folder is
 refused, unless `--clean` says to delete it first.
 
-### usdcc, usdcc-render and usdcc-line-render together (macOS, Windows)
+### usdcc, usdcc-render and usdcc-npr-render together (macOS, Windows)
 
 [tools/build_deploy.py](../tools/build_deploy.py) updates the three repositories, builds what
 changed and deploys a usdcc with every pack, so changes in all of them can be tried without a

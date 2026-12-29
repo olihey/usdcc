@@ -300,7 +300,7 @@ Display options' model: app-wide defaults with a viewport's own overrides.
     panel back on Last Used Viewport.
 - **Commands** (`GetCommandDescriptors()`): listed under it in the Renderer menu, and a layer's renderer's in
   the layer's submenu. One with arguments asks for them first ([RENDERER_HINTS.md](RENDERER_HINTS.md) §2.1):
-  usdcc Line's Write SVG for the file. Gatling has Print Licenses. From Python nothing asks:
+  usdcc NPR's Write SVG for the file. Gatling has Print Licenses. From Python nothing asks:
   `run_renderer_command("writeSvg", file=path)`, on a `Viewport` or a `ViewportLayer`.
 - **Sessions** keep the overrides as `"rendererSettings": {"HdEmbreeRendererPlugin": {"ambientOcclusionSamples": 8}}`;
   a renderer this installation hasn't keeps its values for the next save. Duplicate copies them.

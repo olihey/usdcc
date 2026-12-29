@@ -122,7 +122,7 @@ renderNow()
     weak = a selected, visible edge pixel, drawn as it is (1 pixel, not widened). The
     edges lie on the mask's own faces, so the depth test compares surface to surface.
 - **A renderer whose surfaces aren't Storm's.** The mask is Storm's, at the viewport's
-  complexity. Another renderer can draw the same prim elsewhere: usdcc Line draws a
+  complexity. Another renderer can draw the same prim elsewhere: usdcc NPR draws a
   subdivision surface smooth whatever the complexity, in front of the coarse one in places
   and behind it in others. By the depth alone, the ring around a ball that nothing hides is
   faint except at the corners of its coarse shape. So a selected mask pixel is

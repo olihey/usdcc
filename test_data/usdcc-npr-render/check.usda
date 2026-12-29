@@ -1,6 +1,6 @@
 #usda 1.0
 (
-    doc = "The usdcc-line-render pack's check renders this (deps/usd-plugins/usdcc-line-render.json): a brick with instanced studs, so implicit surfaces, a point instancer and hidden lines are exercised."
+    doc = "The usdcc-npr-render pack's check renders this (deps/usd-plugins/usdcc-npr-render.json): a brick with instanced studs, so implicit surfaces, a point instancer and hidden lines are exercised."
     defaultPrim = "World"
     upAxis = "Y"
 )
