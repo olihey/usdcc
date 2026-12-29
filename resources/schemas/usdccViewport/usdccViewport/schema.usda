@@ -1,0 +1,83 @@
+#usda 1.0
+(
+    doc = """usdcc's prim type for how a viewport is set up (docs/in-progress/VIEWPORT_IN_STAGE.md).
+    A file with one opens without this schema; only the defaults below are missing then."""
+    subLayers = [
+        @usd/schema.usda@
+    ]
+)
+
+over "GLOBAL" (
+    customData = {
+        string libraryName = "usdccViewport"
+        string libraryPath = "."
+        bool skipCodeGeneration = true
+    }
+)
+{
+}
+
+class UsdccViewport "UsdccViewport" (
+    inherits = </Typed>
+    doc = """How a viewport is set up: the renderers drawn over each other, and the camera.
+    Each renderer is a RenderSettings prim inside this one. They are the viewport's, apart from
+    the settings of final renders. The root layer names the setup the stage opens with in
+    customLayerData["usdcc"]["viewportPrimPath"]."""
+)
+{
+    uniform int usdcc:viewport:version = 1 (
+        displayName = "Version"
+        doc = "The version of these attributes. A reader leaves a setup of a newer one alone."
+    )
+    rel usdcc:viewport:layers (
+        displayName = "Layers"
+        doc = """The renderers, from the bottom up: RenderSettings prims inside this one. The first
+        is the viewport's own renderer, and the others are drawn over it."""
+    )
+    uniform double3 usdcc:viewport:orbit:target = (0, 0, 0) (
+        displayName = "Target"
+        displayGroup = "Free Camera"
+        doc = "The point the free camera orbits, in the stage's units."
+    )
+    uniform double usdcc:viewport:orbit:distance = 10 (
+        displayName = "Distance"
+        displayGroup = "Free Camera"
+        doc = "How far the free camera is from its target, in the stage's units."
+    )
+    uniform double usdcc:viewport:orbit:yaw = 45 (
+        displayName = "Yaw"
+        displayGroup = "Free Camera"
+        doc = "The free camera's turn about the stage's up axis, in degrees."
+    )
+    uniform double usdcc:viewport:orbit:pitch = 20 (
+        displayName = "Pitch"
+        displayGroup = "Free Camera"
+        doc = "The free camera's height above the ground, in degrees."
+    )
+    uniform double usdcc:viewport:orbit:roll = 0 (
+        displayName = "Roll"
+        displayGroup = "Free Camera"
+        doc = "The free camera's turn about the way it looks, in degrees."
+    )
+    uniform double usdcc:viewport:orbit:fov (
+        displayName = "Field of View"
+        displayGroup = "Free Camera"
+        doc = "The free camera's vertical field of view, in degrees. The viewer's own if not set."
+    )
+    uniform token usdcc:viewport:orbit:view = "persp" (
+        allowedTokens = ["persp", "top", "bottom", "front", "back", "right", "left"]
+        displayName = "View"
+        displayGroup = "Free Camera"
+        doc = "The named view the free camera is on: persp once it has been orbited."
+    )
+    uniform bool usdcc:viewport:orbit:orthographic = 0 (
+        displayName = "Orthographic"
+        displayGroup = "Free Camera"
+        doc = "Whether the free camera is orthographic."
+    )
+    uniform double usdcc:viewport:orbit:size = 10 (
+        displayName = "Orthographic Size"
+        displayGroup = "Free Camera"
+        doc = "The height of an orthographic view, in the stage's units."
+    )
+}

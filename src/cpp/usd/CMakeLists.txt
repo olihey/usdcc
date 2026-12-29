@@ -100,6 +100,8 @@ add_library(usdcc_usd SHARED
     src/physics_session.cpp
     include/usdcc/usd/sim_cache.h
     src/sim_cache.cpp
+    include/usdcc/usd/viewport_schema.h
+    src/viewport_schema.cpp
     include/usdcc/usd/usd_environment.h
     src/usd_environment.cpp
     include/usdcc/usd/arnold_runtime.h
@@ -212,6 +214,8 @@ add_library(usdcc_render SHARED
     src/render/render_spec.cpp
     include/usdcc/usd/render/render_pass.h
     src/render/render_pass.cpp
+    include/usdcc/usd/render/viewport_setup.h
+    src/render/viewport_setup.cpp
     include/usdcc/usd/render/render_job.h
     src/render/render_job.cpp
     include/usdcc/usd/render/hydra_final_renderer.h

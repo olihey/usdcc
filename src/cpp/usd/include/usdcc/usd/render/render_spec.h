@@ -23,6 +23,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace usdcc::render {
@@ -118,6 +119,9 @@ struct USDCC_RENDER_API RenderDisplayOverrides {
 };
 
 USDCC_RENDER_API RenderDisplayOverrides readDisplayOverrides(const PXR_NS::UsdPrim& settings);
+// Every attribute of displayattr with its value in `display`, for setJobOption(): empty where
+// `display` doesn't set it. Purposes aren't among them.
+USDCC_RENDER_API std::vector<std::pair<const char*, PXR_NS::VtValue>> displayValues(const RenderDisplayOverrides& display);
 // The purposes `display` shows, default first, as includedPurposes has them.
 USDCC_RENDER_API std::vector<PXR_NS::TfToken> displayPurposes(const RenderDisplay& display);
 // Its wire format (render_network.h, render_queue.h): only what differs from RenderDisplay{}.
