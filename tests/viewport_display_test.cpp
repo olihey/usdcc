@@ -977,7 +977,7 @@ USDCC_TEST(viewport_custom_resolution) {
         QApplication::sendEvent(to, &release);
     };
     const auto digits = [&key](QDialog& dialog, const QString& number) {
-        for (const QChar digit : number) key(dialog, digit.unicode(), digit);
+        for (const QChar typed : number) key(dialog, typed.unicode(), typed);
     };
 
     custom([&](QDialog& dialog, QSpinBox& width, QSpinBox& height) {
