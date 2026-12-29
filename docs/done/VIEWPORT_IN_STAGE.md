@@ -364,14 +364,21 @@ setting and from the command line, and compares the pictures. The viewport has a
 changed, two Storm layers, one of a pass, and a camera. The share of the pixels that differed
 (2026-12-29, macOS):
 
-| | Embree | Cycles, 1 sample and no bounces |
-|---|---|---|
-| Ignored | 22 % | 21 % |
-| Loaded, asked, applied, or named on the command line | at most 0.002 % | none |
-| The base's renderer taken back from the final render | 0.002 % | none |
-| The base's settings reset, to show that the picture depends on them | 0.002 %: it doesn't show them | 1.9 % |
+| | Embree | Cycles, 1 sample and no bounces | Arnold, 1 AA sample and no diffuse bounces |
+|---|---|---|---|
+| Ignored | 22 % | 21 % | 21 % |
+| Loaded, asked, or applied | at most 0.002 % | none | none |
+| Named on the command line, which is another run of the app | 0.002 % | none | 3.3 %, all in the watermark |
+| The base's renderer taken back from the final render | 0.002 % | none | none |
+| The base's settings reset, to show that the picture depends on them | 0.002 %: it doesn't show them | 1.9 % | 0.1 % |
 
-Arnold wasn't tried, and isn't in the tests either: a stand-in with a `log:file` of its own is.
+Arnold had no licence. Its watermark's grain is another one in each run: two runs without a saved setup
+differed by 3.3 % too.
+
+**A setup that names Arnold's log file** (`arnold:log:file`) was tried by hand as well. The file wasn't
+written when the stage opened, nor by Load or Take from Final Render without the free text, which both
+said that they left it out. It was with the free text. The tests have a stand-in for Arnold, with a
+`log:file` of its own.
 
 Phase 1's are `viewport_setup_test.cpp`, run twice: in `usdcc_tests` without the schema, and in
 `usdcc_viewport_schema` with it. The other phases' are in `viewport_stage_setup_test.cpp`.
