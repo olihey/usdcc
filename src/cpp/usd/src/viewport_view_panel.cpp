@@ -733,6 +733,10 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
     connect(m_viewport, &HydraViewportWindow::selectionRequested, this, &ViewportViewPanel::onSelectionRequested);
     // The options list the renderers, and tick the one in use, which a script can switch.
     connect(m_viewport, &HydraViewportWindow::rendererPluginsChanged, this, &ViewportViewPanel::notifyOptionsChanged);
+    connect(m_viewport, &HydraViewportWindow::rendererPluginsChanged, this, &ViewportViewPanel::nameStandIn);
+    // A closed viewport shows nothing: it takes a waiting setup as it is reopened.
+    connect(this, &ads::CDockWidget::viewToggled, this, &ViewportViewPanel::setUpAsStageOpens);
+    connect(m_viewport, &HydraViewportWindow::layersChanged, this, &ViewportViewPanel::forgetRemovedLayers);
     connect(m_viewport, &HydraViewportWindow::rendererChanged, this, &ViewportViewPanel::notifyOptionsChanged);
     connect(m_viewport, &HydraViewportWindow::layersChanged, this, &ViewportViewPanel::notifyOptionsChanged);
     // What a Material Editor's preview follows (rendererFor()).
@@ -963,6 +967,7 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
 }
 
 void ViewportViewPanel::onStageChanged(const StageRefPtr& stage) {
+    m_stageSetup = {};
     m_viewport->setStage(stage ? stage->usdStage() : PXR_NS::UsdStageRefPtr());
     // The stage's time, which every panel on it shares (docs/done/ANIMATION.md §4.1).
     m_viewport->setTime(stage ? stage->timeCode() : PXR_NS::UsdTimeCode::Default());
@@ -1040,6 +1045,7 @@ void ViewportViewPanel::onStageChanged(const StageRefPtr& stage) {
         const QString fit = m_cameraSpec.value(QStringLiteral("fit")).toString(QStringLiteral("stage"));
         if (fit != QLatin1String("none")) fitView(fit);
     }
+    setUpAsStageOpens();
 }
 
 void ViewportViewPanel::resetCamera() {
@@ -1487,6 +1493,7 @@ usdcc::ui::ViewPanel* ViewportViewPanel::duplicate(QWidget* parent) const {
     copy->setRenderPass(renderPass());
     copy->setPrimvarColoring(primvarColoring());
     copy->setPrimvarVisualizations(primvarVisualizations());
+    copy->m_stageSetup = m_stageSetup;
 
     // Renderer selection and camera state: the duplicate's HydraViewportWindow
     // has no GL context yet (it's created lazily on first expose), so it has
@@ -1974,6 +1981,7 @@ QJsonObject ViewportViewPanel::saveSessionState() const {
     if (primvarVisualizations().active() || primvarVisualizations().allPrims) {
         state.insert(QStringLiteral("visualize"), primvarVisualizationsToJson(primvarVisualizations()));
     }
+    if (const QJsonObject setup = stageSetupToJson(); !setup.isEmpty()) state.insert(QStringLiteral("stageSetup"), setup);
     return state;
 }
 
@@ -2003,6 +2011,7 @@ void ViewportViewPanel::restoreSessionState(const QJsonObject& state) {
     setRenderPass(PXR_NS::SdfPath::IsValidPathString(pass) ? PXR_NS::SdfPath(pass) : PXR_NS::SdfPath());
     setPrimvarColoring(primvarColoringFromJson(state.value(QStringLiteral("colorBy")).toObject()));
     setPrimvarVisualizations(primvarVisualizationsFromJson(state.value(QStringLiteral("visualize")).toObject()));
+    stageSetupFromJson(state.value(QStringLiteral("stageSetup")).toObject());
     HydraViewportWindow::CameraState camera = m_viewport->cameraState();
     const QJsonObject orbit = state.value(QStringLiteral("camera")).toObject();
     const QJsonArray target = orbit.value(QStringLiteral("target")).toArray();
@@ -2484,6 +2493,9 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
     QAction* playblastAction = menu->addAction(tr("Playblast..."), this, &ViewportViewPanel::playblastInteractively);
     playblastAction->setEnabled(bool(currentStage()));
     playblastAction->setToolTip(tr("The viewport's picture at each frame of a range, as images or a video"));
+    QMenu* setupMenu = menu->addMenu(tr("Stage Setup"));
+    setupMenu->setObjectName(QStringLiteral("stageSetupMenu"));
+    addStageSetupEntries(setupMenu);
 
     menu->addSeparator();
     const HydraViewportWindow::DisplayOptions shown = displayOptions();

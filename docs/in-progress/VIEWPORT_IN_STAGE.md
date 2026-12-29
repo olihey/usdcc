@@ -4,8 +4,8 @@ Saves how a viewport is set up in the stage itself: its camera, its renderer and
 settings, and the layers over it with theirs. Whoever opens the file sees the same picture. The setup
 is a few prims under `/Render`, and the root layer names the one to open with.
 
-**Status:** phase 1 of §10 is built (2026-12-29): the schema, and reading and writing a setup from C++.
-Nothing in the app uses it yet: the menu, opening and the final render's commands are phases 2 to 4.
+**Status:** phases 1 to 3 of §10 are built (2026-12-29): the prims, the options menu's Stage Setup with
+its Python calls, and applying a setup when its stage opens. The final render's commands are phase 4.
 *Tested* means run that day with OpenUSD 26.11's Python on a small stage laid out nearly as in §3.
 *Read* means read in the source, of usdcc at `4beb8aec` or of OpenUSD. The rest is an assumption until it
 has been tried.
@@ -208,18 +208,24 @@ type (SCHEMAS.md §2). The prefix says who defined it, not who may read it. Two 
 
 - **The viewport's options menu > Stage Setup:**
   - **Save to Stage** updates the setup this viewport was loaded from or saved to, else the one the
-    root layer names. The first save makes "Main".
-  - **Save to Stage As...** asks for a name, and whether the stage opens with it.
-  - **The stage's setups,** to load one, with a tick at the one the stage opens with.
-  - **Open Stage With This,** which sets the pointer, and **Delete**.
-- **One undo step.**
+    root layer names. The first save makes "Main", and the stage opens with it.
+  - **Save to Stage As...** asks for a name, and whether the stage opens with it. It says so when the name
+    is that of a setup there is, which it replaces.
+  - **A submenu for each of the stage's setups,** as Renderer > Layers has one for each layer, with
+    **Load**, **Open Stage With This**, ticked for the one the root layer names, and **Delete**. That one's
+    title says that the stage opens with it.
+- **Which setup a viewport belongs to** goes with a duplicate and is kept in a session, with the names of its
+  layers' prims. It ends with another stage, and when the setup is deleted.
+- **One undo step** for each of them, but for Load, which doesn't edit the stage. Saving what is there already
+  is none.
 - **Which layer:** the prims go into the edit target's layer, outside any variant that is being edited.
   The pointer goes into the root layer, or into the session layer when that is the edit target,
   as `renderSettingsPrimPath` does now. So a save can change two layers, and
   `UndoManager::applyAcrossLayers()` records both. An edit target inside a referenced asset is refused.
 - **A layer's prim** is named after what the user called it, else after its renderer ("Cycles"), as the
   viewport's own ids are numbers, which no prim can be called. The writer hands those names back, and the
-  viewport has to keep them (phase 2), so that the next save finds the same prims.
+  viewport keeps them, so that the next save finds the same prims, also after renaming or moving a layer. A
+  viewport that saves over a setup it wasn't loaded from takes the prims of layers with the same renderer.
 - **What is on the prims already:** only the attributes of §3.2 and the renderer's own are changed.
   Anything else a studio put there stays.
 - **A setup that a weaker layer has** can't be cleared from a stronger one: after `Clear()` its value is
@@ -227,24 +233,31 @@ type (SCHEMAS.md §2). The prefix says who defined it, not who may read it. Two 
   layer has one.
 - **A layer that was removed** takes its prim with it. One that another layer of the stage has too is only
   left out of the relationship.
-- **A renderer that isn't installed** keeps its prim as it is, as its settings can't be read (§5).
+- **A renderer that isn't installed** keeps its settings, which can't be read (§5), and whether it's drawn, as the
+  viewport has it switched off. If it is the base, its prim goes on naming it until the user picks another
+  renderer. Save to Stage As... can't take its settings along to the new setup.
 - **When it can't be written** (a `.usdz`, a layer without permission to edit), the entries are off and their
   tooltip says why.
 
 ## 5. Opening
 
 **Settings > Viewport > The stage's viewport setup:** Apply (the default), Ask or Ignore. Ask is a dialog
-once the stage is open, as a toast can't have an answer.
+once the stage is drawn, as a toast can't have an answer.
 
 - **When:** once, for the first viewport that shows the stage after it was opened. A second viewport starts
-  as now and can load a setup from the menu, as a stack of renderers twice costs their memory twice.
+  as now and can load a setup from the menu, as a stack of renderers twice costs their memory twice. A stage
+  opened behind the others, which no viewport shows yet, is set up when one does. The one on the command line
+  is, once the layout is restored. Not a stage a session restores, nor the one Save Stage As switches to.
 - **The order,** strongest first:
   1. a session, which restores what the user had;
   2. `HD_DEFAULT_RENDERER`, for the base's renderer;
   3. a camera the workspace gave the viewport;
   4. the stage's setup;
-  5. the camera of the final render's settings, when the setup has none;
+  5. the camera of the final render's settings, when the setup says nothing of a camera. One saved with the
+     free camera has that;
   6. Settings.
+
+  With 2, a save keeps the setup's own renderer, until the user picks another.
 - **A renderer that isn't installed:** as the base, the viewport keeps its own and a toast says so. As a
   layer it is there, switched off, as in a session.
 - **A camera or pass that is gone:** the free camera, or the full scene, with a toast.
@@ -257,7 +270,7 @@ From a stranger's file, the first two could write files and the third could load
 
 - **Applied by itself:** bools, numbers, and texts that are one of the setting's choices.
 - **Free text** isn't, and a toast says how many settings were left out. Load from the menu lists them
-  and asks.
+  and asks. Save to Stage keeps them in the setup, so that opening and saving doesn't take them away.
 
 ## 6. Viewport and final render
 
@@ -309,7 +322,8 @@ viewport = usdcc.app.active_viewport()
 viewport.save_to_stage()                       # as the menu: gives the setup's path
 viewport.save_to_stage("Lighting", open_with=False)
 viewport.stage_setups()                        # ["/Render/Viewports/Main", ...]
-viewport.load_from_stage("/Render/Viewports/Lighting")  # gives the attributes it left out
+viewport.load_from_stage("Lighting")           # by name or path; gives the attributes it left out
+viewport.load_from_stage("Lighting", free_text=True)
 ```
 
 ## 9. Code
@@ -318,12 +332,11 @@ viewport.load_from_stage("/Render/Viewports/Lighting")  # gives the attributes i
 |---|---|
 | *(built)* Between a setup and its prims, without widgets: `readViewportSetup()`, `writeViewportSetup()`, `viewportSetups()`, `stageViewportSetup()` and `setStageViewportSetup()` for the pointer, `freeTextSettings()` for §5 | [viewport_setup.h](../../src/cpp/usd/include/usdcc/usd/render/viewport_setup.h) in `usdcc_render`, beside `render_spec.h`, whose readers and writers it uses |
 | *(built)* The type and §7's rule: `isViewportSetup()`, `isInViewportSetup()` | [viewport_schema.h](../../src/cpp/usd/include/usdcc/usd/viewport_schema.h) in `usdcc_usd`, as `camera_framing.cpp` needs them too |
-| A viewport's state to and from a setup | `ViewportViewPanel`, beside `saveSessionState()` and `restoreSessionState()` |
+| *(built)* A viewport's state to and from a setup, saving, loading and deleting one, and the menu | `ViewportViewPanel`, in [viewport_stage_setup.cpp](../../src/cpp/usd/src/viewport_stage_setup.cpp) |
 | *(built)* The schema | `resources/schemas/usdccViewport/`, copied by `tools/deploy.py`. `installSettings()` registers it before the first stage opens, in the app and in `usdcc_node`. The Create menu leaves the type out, as a prim made there would hold nothing |
-| Applying it at opening | `stage_viewports.cpp`: the first stage's viewport, and `viewportOnStageOpened` |
-| The menu | `populateOptionsMenu()` |
-| The setting | `defineViewportDisplaySettings()` |
-| Python | `usdcc.app.Viewport`, `app.py` |
+| *(built)* Applying it at opening | `ViewportViewPanel::openWithStageSetup()`, which `viewportOnStageOpened` (`stage_viewports.cpp`) calls for a stage that opens, and `restoreSession()` (`restore.cpp`) for the one on the command line |
+| *(built)* The setting, `Viewport/stageSetup` | `defineViewportDisplaySettings()` |
+| *(built)* Python | `usdcc.app.Viewport`, `app.py` |
 
 Presets need the same split of a viewport's state into parts (VIEWPORT_PRESETS.md §8). Whichever is
 built first makes it for both.
@@ -333,13 +346,19 @@ built first makes it for both.
 | Phase | What | Done when |
 |---|---|---|
 | **1. The prims** *(done)* | The schema, reading and writing a setup, §7's rule, whether these prims disturb a render | A setup written and read again is the same, for each field of §3.2. Also over one in a sublayer, in a flattened stage, and with the schema not registered. A stage whose only `RenderSettings` prims are a viewport's renders and opens as one without any |
-| **2. The menu** | Save, Save As, Load, Delete, the pointer, undo, Python | A viewport with Cycles, two layers and a pass comes back whole after closing and opening the stage and loading the setup. Undo leaves the layers as they were |
-| **3. Opening** | The setting, the order of §5, free text left out | Each line of the order has a test. A stage with `arnold:log:file` in its setup writes no file when opened |
+| **2. The menu** *(done)* | Save, Save As, Load, Delete, the pointer, undo, Python | A viewport with Cycles, two layers and a pass comes back whole after closing and opening the stage and loading the setup. Undo leaves the layers as they were |
+| **3. Opening** *(done)* | The setting, the order of §5, free text left out | Each line of the order has a test. A stage with `arnold:log:file` in its setup writes no file when opened |
 | **4. Final render** | The two commands of §6 | Copying there and back gives the same values, and changing one side afterwards leaves the other |
 
-The tests run offscreen, as they compare prims and state, not pictures. Phase 2 is also looked at on screen.
+The tests run offscreen, as they compare prims and state, not pictures. Phases 2 and 3 are also looked at on
+screen: `tests/viewport_stage_setup_check.py` saves a setup, opens the file again with each choice of the
+setting and from the command line, and compares the pictures. With Embree, a setting of it changed, two
+Storm layers, one of a pass, and a camera, 14 % of the pixels differed with Ignore, and no more than one in
+100 000 with the setup (2026-12-29, macOS). It wasn't tried with Cycles. Arnold isn't in the tests either: a
+stand-in with a `log:file` of its own is.
 Phase 1's are `viewport_setup_test.cpp`, run twice: in `usdcc_tests` without the schema, and in
-`usdcc_viewport_schema` with it.
+`usdcc_viewport_schema` with it. Phase 2's and 3's are
+`viewport_stage_setup_test.cpp`.
 
 **The schema's two generated files** come from its `schema.usda` by `usdGenSchema` (SCHEMAS.md §2), with
 `plugInfo.json`'s three placeholders filled in as in the file that is there. Run it again after a change.

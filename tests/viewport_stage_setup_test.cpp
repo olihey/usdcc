@@ -1,0 +1,668 @@
+// A viewport's setup kept in its stage (docs/in-progress/VIEWPORT_IN_STAGE.md §4): saving it,
+// loading it into another viewport, undo, and the options menu's Stage Setup. The viewports are
+// never shown, so there's no engine: the renderers are the ones they would start with.
+#include "test_harness.h"
+#include "test_settings.h"
+
+#include "usdcc/tools/tool_set.h"
+#include "usdcc/usd/hydra_viewport_window.h"
+#include "usdcc/usd/render/hydra_final_renderer.h"
+#include "usdcc/usd/render/viewport_setup.h"
+#include "usdcc/usd/renderer_settings.h"
+#include "usdcc/usd/stage_manager.h"
+#include "usdcc/usd/undo_manager.h"
+#include "usdcc/usd/viewport_display.h"
+#include "usdcc/usd/viewport_view_panel.h"
+
+#include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usdGeom/camera.h>
+#include <pxr/usd/usdRender/pass.h>
+#include <pxr/usd/usdRender/settings.h>
+#include <pxr/base/tf/setenv.h>
+
+#include <QAction>
+#include <QApplication>
+#include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPointer>
+#include <QPushButton>
+#include <QTimer>
+#include <QUndoStack>
+
+#include <algorithm>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+using usdcc::render::FinalRenderer;
+using usdcc::render::FinalRenderers;
+using usdcc::render::ViewportSetup;
+using usdcc::usd::HydraViewportWindow;
+using usdcc::usd::ViewportLayer;
+using usdcc::usd::ViewportViewPanel;
+
+namespace {
+
+const PXR_NS::TfToken kEmbree("HdEmbreeRendererPlugin");
+const PXR_NS::TfToken kStorm("HdStormRendererPlugin");
+const PXR_NS::TfToken kTexts("HdTextsRendererPlugin");
+const PXR_NS::TfToken kSamples("ambientOcclusionSamples");
+const PXR_NS::SdfPath kMain("/Render/Viewports/Main");
+
+// A renderer with a setting that names a file.
+class TextsRenderer : public FinalRenderer {
+public:
+    std::string id() const override { return kTexts.GetString(); }
+    std::string name() const override { return "Texts"; }
+    std::vector<std::string> namespaces() const override { return {"texts"}; }
+    std::vector<usdcc::render::RenderSettingField> settingsSchema() const override {
+        usdcc::render::RenderSettingField log, depth;
+        log.attribute = "texts:log:file";
+        log.rendererKey = PXR_NS::TfToken("log:file");
+        log.type = usdcc::render::RenderSettingField::Type::String;
+        log.defaultValue = PXR_NS::VtValue(std::string());
+        depth.attribute = "texts:depth";
+        depth.rendererKey = PXR_NS::TfToken("depth");
+        depth.type = usdcc::render::RenderSettingField::Type::Int;
+        depth.defaultValue = PXR_NS::VtValue(1);
+        return {log, depth};
+    }
+    std::unique_ptr<usdcc::render::RenderTaskHandle> start(const usdcc::render::RenderTask&, usdcc::render::TaskCallbacks) override {
+        return nullptr;
+    }
+};
+
+// The renderers the app registers at start, taken away again but for those another test left.
+struct Renderers {
+    std::vector<std::string> added;
+    Renderers() {
+        std::vector<std::string> before;
+        for (const auto& renderer : FinalRenderers::instance().all()) before.push_back(renderer->id());
+        usdcc::render::registerHydraFinalRenderers();
+        FinalRenderers::instance().add(std::make_shared<TextsRenderer>());
+        for (const auto& renderer : FinalRenderers::instance().all()) {
+            if (std::find(before.begin(), before.end(), renderer->id()) == before.end()) added.push_back(renderer->id());
+        }
+    }
+    ~Renderers() {
+        for (const std::string& id : added) FinalRenderers::instance().remove(id);
+    }
+};
+
+struct Scene {
+    TestSettings settings;
+    Renderers renderers;
+    usdcc::usd::StageManager stages;
+    std::shared_ptr<usdcc::usd::UndoManager> undo = std::make_shared<usdcc::usd::UndoManager>();
+    usdcc::usd::StageRefPtr stage = stages.createStage();
+    PXR_NS::UsdStageRefPtr usd = stage->usdStage();
+
+    Scene() {
+        PXR_NS::UsdGeomCamera::Define(usd, PXR_NS::SdfPath("/World/Cam"));
+        PXR_NS::UsdRenderPass::Define(usd, PXR_NS::SdfPath("/Render/Characters"));
+    }
+    std::unique_ptr<ViewportViewPanel> viewport() {
+        return std::make_unique<ViewportViewPanel>(&stages, stage, std::make_shared<usdcc::tools::ToolSet>(), undo);
+    }
+    std::string text() const {
+        std::string result;
+        usd->GetRootLayer()->ExportToString(&result);
+        return result;
+    }
+};
+
+// Embree, a Storm layer over it and an Embree one, a pass, a camera, and options of every kind.
+void setUp(ViewportViewPanel& viewport) {
+    viewport.setRenderer(kEmbree);
+    viewport.setRendererOverride(kEmbree, kSamples, PXR_NS::VtValue(3));
+    usdcc::usd::ViewportDisplayOverrides display;
+    display.shading = usdcc::usd::ShadingMode::FlatShaded;
+    display.complexity = usdcc::usd::Complexity::High;
+    display.showGuides = true;
+    display.showProxy = false;
+    display.sceneMaterials = false;
+    display.cameraLight = false;
+    display.resolution = "1280x720";
+    display.renderScale = 50;
+    display.fxaa = true;
+    display.aov = "depth";
+    display.showGrid = false;
+    viewport.setDisplayOverrides(display);
+    HydraViewportWindow* window = viewport.hydraWindow();
+    ViewportLayer lines;
+    lines.id = "1";
+    lines.name = "Fine lines";
+    lines.renderer = kStorm;
+    lines.shading = usdcc::usd::ShadingMode::HiddenLine;
+    lines.opacity = 0.5;
+    lines.blend = usdcc::usd::LayerBlend::DepthTested;
+    lines.renderPass = PXR_NS::SdfPath("/Render/Characters");
+    ViewportLayer look;
+    look.id = "2";
+    look.renderer = kEmbree;
+    look.settings[kSamples] = PXR_NS::VtValue(5);
+    look.enabled = false;
+    look.renderScale = 25;
+    look.waitForPicture = true;
+    window->setLayers({lines, look});
+    window->setBaseShown(false);
+    viewport.setRenderPass(PXR_NS::SdfPath("/Render/Characters"));
+    HydraViewportWindow::CameraState camera;
+    camera.target = PXR_NS::GfVec3d(1, 2, 3);
+    camera.distance = 42.0;
+    camera.yaw = 12.0;
+    camera.pitch = -8.0;
+    camera.roll = 3.0;
+    window->setCameraState(camera);
+    window->setFieldOfView(33.0);
+    window->setStageCamera(PXR_NS::SdfPath("/World/Cam"));
+}
+
+// The setup without the names of its prims, which another viewport may not share.
+ViewportSetup unnamed(ViewportSetup setup) {
+    for (auto& renderer : setup.renderers) renderer.id.clear();
+    return setup;
+}
+
+struct Opener : ViewportViewPanel {
+    static void populate(ViewportViewPanel* panel, QMenu* menu) { (panel->*(&Opener::populateOptionsMenu))(menu); }
+};
+
+// Triggers an entry of Stage Setup, in a menu made afresh as each opening does. `setup`: of
+// that setup's submenu.
+bool choose(ViewportViewPanel& panel, const char* entry, const PXR_NS::SdfPath& setup = {}) {
+    QMenu menu;
+    Opener::populate(&panel, &menu);
+    const QString name = setup.IsEmpty() ? QStringLiteral("stageSetupMenu") : QStringLiteral("stageSetup:") + QString::fromStdString(setup.GetString());
+    const auto* in = menu.findChild<QMenu*>(name);
+    auto* action = in ? in->findChild<QAction*>(QString::fromLatin1(entry), Qt::FindDirectChildrenOnly) : nullptr;
+    if (!action || !action->isEnabled()) return false;
+    action->trigger();
+    return true;
+}
+
+}  // namespace
+
+USDCC_TEST(viewport_stage_setup_comes_back) {
+    Scene scene;
+    const auto first = scene.viewport();
+    setUp(*first);
+    const ViewportSetup wanted = unnamed(first->stageSetup());
+    CHECK(wanted.renderers.size() == 3 && wanted.renderers[0].settings.size() == 1 && wanted.renderers[2].settings.size() == 1 &&
+              wanted.renderers[1].settings.empty(),
+          "only the settings that aren't the renderer's defaults");
+
+    std::string error;
+    const std::string before = scene.text();
+    CHECK(first->saveStageSetup({}, std::nullopt, &error) == kMain, "saved: %s", error.c_str());
+    CHECK(usdcc::render::stageViewportSetup(scene.usd) == kMain, "the stage opens with its first setup");
+    const std::string saved = scene.text();
+
+    // The file, opened as another stage, in a viewport that has never seen it.
+    const PXR_NS::SdfLayerRefPtr file = PXR_NS::SdfLayer::CreateNew(
+        (std::filesystem::temp_directory_path() / "usdcc_viewport_stage_setup.usda").string());
+    CHECK(file && file->ImportFromString(saved) && file->Save(), "writing the file");
+    const usdcc::usd::StageRefPtr reopened = scene.stages.openStage(file->GetIdentifier());
+    CHECK(bool(reopened), "opening it");
+    if (reopened) {
+        auto second = std::make_unique<ViewportViewPanel>(&scene.stages, reopened, std::make_shared<usdcc::tools::ToolSet>(), scene.undo);
+        usdcc::usd::ViewportDisplayOverrides own;
+        own.showGrid = true;
+        own.colorView = "Raw";
+        second->setDisplayOverrides(own);
+        CHECK(second->loadStageSetup(kMain, false, nullptr, &error), "loaded: %s", error.c_str());
+        CHECK(unnamed(second->stageSetup()) == wanted, "all of it is back");
+        CHECK(second->hydraWindow()->layers()[0].name == "Fine lines" && second->hydraWindow()->stageCamera() == PXR_NS::SdfPath("/World/Cam") &&
+                  second->hydraWindow()->currentRendererPlugin() == kEmbree && !second->hydraWindow()->isBaseShown(),
+              "in the viewport");
+        CHECK(second->displayOverrides().showGrid == true, "the grid is the user's");
+        CHECK(!second->displayOverrides().colorView, "a view transform the setup hasn't follows Settings");
+        // Saving what was loaded changes nothing.
+        std::string text, again;
+        reopened->usdStage()->GetRootLayer()->ExportToString(&text);
+        CHECK(second->saveStageSetup() == kMain, "saved to the setup it was loaded from");
+        reopened->usdStage()->GetRootLayer()->ExportToString(&again);
+        CHECK(text == again, "nothing to change:\n%s\n%s", text.c_str(), again.c_str());
+        CHECK(scene.undo->stack(reopened)->count() == 0, "so nothing to undo");
+        second.reset();
+        scene.stages.closeStage(reopened);
+    }
+    std::filesystem::remove(file->GetRealPath());
+
+    // One step, both ways.
+    QUndoStack* stack = scene.undo->stack(scene.stage);
+    CHECK(stack->count() == 1, "one undo step, not %d", stack->count());
+    stack->undo();
+    CHECK(scene.text() == before, "undone: the layer is as it was");
+    stack->redo();
+    CHECK(scene.text() == saved, "and redone");
+}
+
+USDCC_TEST(viewport_stage_setup_layers_keep_their_prims) {
+    Scene scene;
+    const auto viewport = scene.viewport();
+    setUp(*viewport);
+    HydraViewportWindow* window = viewport->hydraWindow();
+    viewport->saveStageSetup();
+    const auto names = [&]() {
+        std::string all;
+        const ViewportSetup setup = *usdcc::render::readViewportSetup(scene.usd, kMain, nullptr);
+        for (const auto& renderer : setup.renderers) all += renderer.id + " ";
+        return all;
+    };
+    const std::string saved = names();
+    CHECK(saved.rfind("Base Fine_lines ", 0) == 0, "named as the user calls them: %s", saved.c_str());
+    window->editLayer("1", [](ViewportLayer& layer) { layer.name = "Thick lines"; });
+    window->moveLayer("1", 1);
+    viewport->saveStageSetup();
+    const ViewportSetup moved = *usdcc::render::readViewportSetup(scene.usd, kMain, nullptr);
+    CHECK(moved.renderers.size() == 3 && moved.renderers[2].id == "Fine_lines" && moved.renderers[2].name == "Thick lines",
+          "renamed and moved: the same prim");
+
+    // Loading it again keeps the layers, so that their renderers go on.
+    CHECK(viewport->loadStageSetup(kMain, false) && window->layer("1") && window->layer("2") && window->layers().size() == 2, "the ids stay");
+
+    // Its id goes to another layer, which is another prim.
+    window->removeLayer("1");
+    CHECK(window->addLayer(kStorm, "Wire") == "1", "the id is used again");
+    viewport->saveStageSetup();
+    CHECK(names().find("Wire") != std::string::npos && names().find("Fine_lines") == std::string::npos, "a prim of its own: %s", names().c_str());
+
+    // A viewport that has never saved finds the layers by their renderers.
+    const std::string now = names();
+    const auto other = scene.viewport();
+    setUp(*other);
+    other->hydraWindow()->moveLayer("1", 1);
+    CHECK(other->saveStageSetup() == kMain && names() == now, "the same prims: %s, before %s", names().c_str(), now.c_str());
+
+    // A duplicate and a session go on with the same setup.
+    CHECK(viewport->saveStageSetup("Lighting", false).GetName() == "Lighting", "a second one");
+    std::unique_ptr<usdcc::ui::ViewPanel> copy(viewport->duplicate());
+    CHECK(static_cast<ViewportViewPanel*>(copy.get())->stageSetupPath().GetName() == "Lighting", "a duplicate");
+    const auto restored = scene.viewport();
+    CHECK(restored->stageSetupPath() == kMain, "a new viewport: the one the stage opens with");
+    restored->restoreSessionState(viewport->saveSessionState());
+    CHECK(restored->stageSetupPath().GetName() == "Lighting", "a session");
+    const std::string text = scene.text();
+    CHECK(restored->saveSessionState().value("stageSetup") == viewport->saveSessionState().value("stageSetup"), "with the layers' prims");
+    restored->setStage(nullptr);
+    CHECK(restored->stageSetupPath().IsEmpty() && !restored->saveSessionState().contains("stageSetup"), "another stage has none of it");
+    CHECK(scene.text() == text, "none of this edits the stage");
+}
+
+USDCC_TEST(viewport_stage_setup_names_and_layers) {
+    Scene scene;
+    const auto viewport = scene.viewport();
+    std::string error;
+    const PXR_NS::SdfPath named = viewport->saveStageSetup("Key & fill", std::nullopt, &error);
+    CHECK(!named.IsEmpty() && scene.usd->GetPrimAtPath(named).GetDisplayName() == "Key & fill", "any name: %s", error.c_str());
+    CHECK(usdcc::render::stageViewportSetup(scene.usd).IsEmpty(), "with a name, the stage doesn't open with it unless told");
+    CHECK(viewport->stageSetupPath("Key & fill") == named && viewport->stageSetupPath(named.GetString()) == named &&
+              viewport->stageSetupPath(named.GetName()) == named,
+          "found by its name, its prim's and its path");
+    CHECK(viewport->saveStageSetup("Key & fill", true) == named && usdcc::render::stageViewportSetup(scene.usd) == named, "now it does");
+    CHECK(viewport->saveStageSetup("Key & fill", false) == named && usdcc::render::stageViewportSetup(scene.usd).IsEmpty(), "and not");
+
+    // With a sublayer as the edit target: the setup there, its name in the root layer, one step.
+    const PXR_NS::SdfLayerRefPtr below = PXR_NS::SdfLayer::CreateAnonymous("below.usda");
+    scene.usd->GetRootLayer()->SetSubLayerPaths({below->GetIdentifier()});
+    scene.usd->SetEditTarget(below);
+    const std::string rootBefore = scene.text();
+    const int steps = scene.undo->stack(scene.stage)->count();
+    const auto other = scene.viewport();
+    const PXR_NS::SdfPath main = other->saveStageSetup();
+    CHECK(main == kMain && below->GetPrimAtPath(kMain) && !scene.usd->GetRootLayer()->GetPrimAtPath(kMain) &&
+              usdcc::render::stageViewportSetup(scene.usd) == kMain,
+          "in two layers");
+    CHECK(scene.undo->stack(scene.stage)->count() == steps + 1, "one step");
+    scene.undo->stack(scene.stage)->undo();
+    CHECK(scene.text() == rootBefore && !below->GetPrimAtPath(PXR_NS::SdfPath("/Render")), "undone in both");
+    CHECK(other->stageSetupPath() == kMain && other->saveStageSetup() == kMain, "and saved there again");
+
+    // Refused: nothing is changed.
+    below->SetPermissionToEdit(false);
+    other->hydraWindow()->setFieldOfView(20.0);
+    CHECK(other->saveStageSetup({}, std::nullopt, &error).IsEmpty() && error.find("below") != std::string::npos, "why not: %s", error.c_str());
+    below->SetPermissionToEdit(true);
+    scene.usd->SetEditTarget(scene.usd->GetRootLayer());
+
+    // Deleting: out of both layers, one step, and saving doesn't bring it back.
+    const int before = scene.undo->stack(scene.stage)->count();
+    CHECK(other->deleteStageSetup(kMain, &error) && !scene.usd->GetPrimAtPath(kMain) && usdcc::render::stageViewportSetup(scene.usd).IsEmpty(),
+          "deleted: %s", error.c_str());
+    scene.undo->stack(scene.stage)->undo();
+    CHECK(scene.undo->stack(scene.stage)->count() == before + 1 && scene.usd->GetPrimAtPath(kMain) &&
+              usdcc::render::stageViewportSetup(scene.usd) == kMain,
+          "and back with one undo");
+    CHECK(viewport->loadStageSetup(kMain, false) && other->setStageOpensWith(named) && viewport->deleteStageSetup(kMain) &&
+              viewport->stageSetupPath() == named,
+          "a viewport of a deleted setup goes to the stage's");
+
+    const auto empty = std::make_unique<ViewportViewPanel>(&scene.stages, nullptr, std::make_shared<usdcc::tools::ToolSet>(), scene.undo);
+    CHECK(empty->saveStageSetup().IsEmpty() && !empty->loadStageSetup(kMain, false) && !empty->deleteStageSetup(kMain), "without a stage");
+}
+
+USDCC_TEST(viewport_stage_setup_what_is_missing) {
+    Scene scene;
+    const auto viewport = scene.viewport();
+    setUp(*viewport);
+    ViewportSetup setup = viewport->stageSetup();
+    setup.renderers[0].renderer = kTexts.GetString();
+    setup.renderers[0].settings = {{PXR_NS::TfToken("depth"), PXR_NS::VtValue(7)},
+                                   {PXR_NS::TfToken("log:file"), PXR_NS::VtValue(std::string("/tmp/there.log"))}};
+    setup.renderers[2].renderer = kTexts.GetString();
+    setup.renderers[2].settings = {{PXR_NS::TfToken("log:file"), PXR_NS::VtValue(std::string("/tmp/layer.log"))}};
+    setup.renderers[2].enabled = true;
+    CHECK(usdcc::render::writeViewportSetup(scene.usd, kMain, setup, nullptr), "written");
+
+    // Free text is left out unless asked for.
+    const auto careful = scene.viewport();
+    std::vector<std::string> leftOut;
+    CHECK(careful->loadStageSetup(kMain, false, &leftOut), "loaded");
+    CHECK(leftOut == std::vector<std::string>({"texts:log:file", "texts:log:file"}), "%zu left out", leftOut.size());
+    const auto settings = careful->rendererOverrides().at(kTexts);
+    CHECK(settings.size() == 1 && settings.begin()->second == 7 && careful->hydraWindow()->layers()[1].settings.empty(), "the number isn't");
+    CHECK(careful->loadStageSetup(kMain, true, &leftOut) && leftOut.empty() && careful->rendererOverrides().at(kTexts).size() == 2 &&
+              careful->hydraWindow()->layers()[1].settings.size() == 1,
+          "with it");
+
+    // On a computer without that renderer, and without the camera and the pass.
+    FinalRenderers::instance().remove(kTexts.GetString());
+    scene.usd->RemovePrim(PXR_NS::SdfPath("/World/Cam"));
+    scene.usd->RemovePrim(PXR_NS::SdfPath("/Render/Characters"));
+    const auto poor = scene.viewport();
+    poor->setRenderer(kStorm);
+    HydraViewportWindow* window = poor->hydraWindow();
+    CHECK(poor->loadStageSetup(kMain, false), "the rest is loaded");
+    CHECK(window->currentRendererPlugin() == kStorm && window->layers().size() == 2 && !window->layers()[1].enabled &&
+              window->layers()[1].renderer == kTexts,
+          "the renderer it had, and the layer switched off");
+    CHECK(window->stageCamera().IsEmpty() && poor->renderPass().IsEmpty() && window->layers()[0].renderPass.IsEmpty() &&
+              window->cameraState().distance == 42.0,
+          "its own camera and the full scene");
+    window->editLayer("1", [](ViewportLayer& layer) { layer.opacity = 0.25; });
+    window->editLayer(window->layers()[0].id, [](ViewportLayer& layer) { layer.opacity = 0.25; });
+    CHECK(poor->saveStageSetup() == kMain, "saved there");
+    FinalRenderers::instance().add(std::make_shared<TextsRenderer>());
+    const ViewportSetup after = *usdcc::render::readViewportSetup(scene.usd, kMain, nullptr);
+    CHECK(after.renderers[0].renderer == kTexts && after.renderers[0].settings == setup.renderers[0].settings, "the missing base is kept");
+    CHECK(after.renderers[2].enabled && after.renderers[2].settings == setup.renderers[2].settings, "and the missing layer");
+    CHECK(after.renderers[1].opacity == 0.25, "what was changed is saved");
+
+    // Picking a renderer replaces the missing one.
+    FinalRenderers::instance().remove(kTexts.GetString());
+    poor->setRenderer(kEmbree);
+    poor->saveStageSetup();
+    CHECK(usdcc::render::readViewportSetup(scene.usd, kMain, nullptr)->renderers[0].renderer == kEmbree, "until another one is picked");
+}
+
+USDCC_TEST(viewport_stage_setup_opens_the_stage) {
+    Scene scene;
+    usdcc::usd::defineViewportDisplaySettings();
+    const auto author = scene.viewport();
+    setUp(*author);
+    const ViewportSetup wanted = unnamed(author->stageSetup());
+    CHECK(author->saveStageSetup() == kMain, "saved");
+    const std::string text = scene.text();
+    author->hydraWindow()->setCameraState({});
+
+    // A stage shown as it opens, as the app does it.
+    const auto isSetUp = [&wanted](const ViewportViewPanel& viewport) { return unnamed(viewport.stageSetup()) == wanted; };
+    CHECK(!isSetUp(*scene.viewport()), "a stage that was open already sets no viewport up");
+    ViewportViewPanel::openWithStageSetup(scene.stage);
+    CHECK(isSetUp(*author), "the viewport that shows it is set up");
+    CHECK(!isSetUp(*scene.viewport()), "but no second one");
+    CHECK(scene.text() == text && scene.undo->stack(scene.stage)->count() == 1, "and the stage isn't edited");
+
+    // Given to a viewport later, made with it or switched to it.
+    const usdcc::usd::StageRefPtr other = scene.stages.createStage();
+    CHECK(other->usdStage()->GetRootLayer()->ImportFromString(text), "another stage");
+    ViewportViewPanel::openWithStageSetup(other);
+    const auto waiting = scene.viewport();
+    CHECK(!isSetUp(*waiting), "a viewport on another stage isn't set up");
+    waiting->setStage(other);
+    CHECK(isSetUp(*waiting), "the first to show it is");
+    waiting->hydraWindow()->setLayers({});
+    waiting->setStage(scene.stage);
+    waiting->setStage(other);
+    CHECK(waiting->hydraWindow()->layers().empty(), "once");
+    ViewportViewPanel::openWithStageSetup(other);
+    CHECK(waiting->hydraWindow()->layers().size() == 2, "opened again, again");
+    // A session's panel says what is shown, whatever the stage says.
+    const QJsonObject session = author->saveSessionState();
+    waiting->hydraWindow()->setLayers({});
+    const QJsonObject bare = waiting->saveSessionState();
+    ViewportViewPanel::openWithStageSetup(other);
+    waiting->restoreSessionState(bare);
+    CHECK(waiting->hydraWindow()->layers().empty(), "a session comes before it");
+    CHECK(!session.isEmpty(), "saved in a session");
+
+    // Without a pointer, or with one to nothing.
+    CHECK(waiting->setStageOpensWith({}), "no setup named");
+    ViewportViewPanel::openWithStageSetup(other);
+    CHECK(waiting->hydraWindow()->layers().empty(), "nothing is applied");
+
+    // Settings > Viewport.
+    usdcc::core::Settings& settings = usdcc::core::Settings::instance();
+    CHECK(settings.setValue(usdcc::usd::kViewportStageSetupKey, std::string(usdcc::usd::kStageSetupIgnore)), "Ignore");
+    author->hydraWindow()->setLayers({});
+    ViewportViewPanel::openWithStageSetup(scene.stage);
+    CHECK(author->hydraWindow()->layers().empty(), "ignored");
+    CHECK(settings.setValue(usdcc::usd::kViewportStageSetupKey, std::string(usdcc::usd::kStageSetupAsk)), "Ask");
+    for (const bool use : {false, true}) {
+        ViewportViewPanel::openWithStageSetup(scene.stage);
+        QApplication::processEvents();
+        CHECK(!author->findChild<QMessageBox*>(QStringLiteral("stageSetupAsk")), "not before the stage is drawn");
+        Q_EMIT author->hydraWindow()->firstFrameRendered();
+        QApplication::processEvents();
+        const QPointer<QMessageBox> box = author->findChild<QMessageBox*>(QStringLiteral("stageSetupAsk"));
+        CHECK(box && author->hydraWindow()->layers().empty(), "asked, and nothing done yet");
+        if (!box) break;
+        CHECK(box->text().contains(QStringLiteral("Main")), "names it: %s", qPrintable(box->text()));
+        box->findChild<QPushButton*>(use ? QStringLiteral("stageSetupUse") : QStringLiteral("stageSetupLeave"))->click();
+        QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        CHECK(!box, "the dialog is gone");
+        CHECK(author->hydraWindow()->layers().size() == (use ? 2u : 0u), "%s", use ? "used" : "left");
+    }
+}
+
+USDCC_TEST(viewport_stage_setup_opening_order) {
+    Scene scene;
+    const auto author = scene.viewport();
+    setUp(*author);
+    CHECK(author->saveStageSetup() == kMain, "saved");
+    const PXR_NS::SdfPath cam("/World/Cam"), renderCam("/World/RenderCam");
+    PXR_NS::UsdGeomCamera::Define(scene.usd, renderCam);
+    const auto settings = PXR_NS::UsdRenderSettings::Define(scene.usd, PXR_NS::SdfPath("/Render/Final"));
+    settings.CreateCameraRel().SetTargets({renderCam});
+    scene.usd->SetMetadata(PXR_NS::TfToken("renderSettingsPrimPath"), std::string("/Render/Final"));
+
+    // The setup's camera before that of the render settings.
+    const auto opened = scene.viewport();
+    CHECK(opened->hydraWindow()->stageCamera() == renderCam, "without the setup, the render settings' camera");
+    const auto open = [&scene](ViewportViewPanel& viewport) {
+        viewport.setStage(nullptr);
+        // The viewports that show it already would be the first.
+        const usdcc::usd::StageRefPtr stage = scene.stage;
+        ViewportViewPanel::openWithStageSetup(stage);
+        viewport.setStage(stage);
+    };
+    author->setStage(nullptr);
+    open(*opened);
+    CHECK(opened->hydraWindow()->stageCamera() == cam && opened->hydraWindow()->layers().size() == 2, "the setup's");
+
+    // A setup with the free camera shows that, as it was saved so.
+    PXR_NS::UsdPrim main = scene.usd->GetPrimAtPath(kMain);
+    PXR_NS::UsdPrim base = scene.usd->GetPrimAtPath(kMain.AppendChild(PXR_NS::TfToken("Base")));
+    base.GetRelationship(PXR_NS::TfToken("camera")).ClearTargets(true);
+    open(*opened);
+    CHECK(opened->hydraWindow()->stageCamera().IsEmpty() && opened->hydraWindow()->cameraState().distance == 42.0, "the free camera");
+    // One that says nothing of any camera leaves the render settings'.
+    std::vector<PXR_NS::TfToken> orbit;
+    for (const PXR_NS::UsdProperty& property : main.GetAuthoredProperties()) {
+        if (property.GetName().GetString().find(":orbit:") != std::string::npos) orbit.push_back(property.GetName());
+    }
+    CHECK(orbit.size() >= 8, "%zu of the free camera", orbit.size());
+    for (const PXR_NS::TfToken& name : orbit) main.RemoveProperty(name);
+    open(*opened);
+    CHECK(opened->hydraWindow()->stageCamera() == renderCam && opened->hydraWindow()->layers().size() == 2, "the render settings' camera");
+    base.GetRelationship(PXR_NS::TfToken("camera")).SetTargets({cam});
+
+    // A workspace's camera before the setup's.
+    const auto placed = scene.viewport();
+    placed->applyWorkspaceCamera(QJsonObject{{QStringLiteral("view"), QStringLiteral("top")}});
+    opened->setStage(nullptr);
+    open(*placed);
+    CHECK(placed->hydraWindow()->view() == usdcc::usd::CameraView::Top && placed->hydraWindow()->stageCamera().IsEmpty(), "the workspace's view");
+    CHECK(placed->hydraWindow()->layers().size() == 2 && placed->hydraWindow()->currentRendererPlugin() == kEmbree, "with the setup's renderers");
+
+    // HD_DEFAULT_RENDERER before the setup's renderer, and saving doesn't write it.
+    placed->setStage(nullptr);
+    PXR_NS::TfSetenv("HD_DEFAULT_RENDERER", kStorm.GetString());
+    const auto started = scene.viewport();
+    open(*started);
+    PXR_NS::TfUnsetenv("HD_DEFAULT_RENDERER");
+    CHECK(started->hydraWindow()->currentRendererPlugin() != kEmbree && started->hydraWindow()->layers().size() == 2, "the environment's renderer");
+    CHECK(started->saveStageSetup() == kMain, "saved");
+    const ViewportSetup kept = *usdcc::render::readViewportSetup(scene.usd, kMain, nullptr);
+    CHECK(kept.renderers[0].renderer == kEmbree && kept.renderers[0].settings.size() == 1, "the setup keeps its renderer and settings");
+}
+
+USDCC_TEST(viewport_stage_setup_opening_leaves_texts_out) {
+    Scene scene;
+    const auto viewport = scene.viewport();
+    setUp(*viewport);
+    ViewportSetup setup = viewport->stageSetup();
+    const PXR_NS::TfToken log("log:file"), depth("depth");
+    const std::filesystem::path file = std::filesystem::temp_directory_path() / "usdcc_viewport_setup_must_not_be.log";
+    setup.renderers[0].renderer = kTexts.GetString();
+    setup.renderers[0].settings = {{depth, PXR_NS::VtValue(7)}, {log, PXR_NS::VtValue(file.string())}};
+    setup.renderers[2].renderer = kTexts.GetString();
+    setup.renderers[2].settings = {{log, PXR_NS::VtValue(file.string())}};
+    CHECK(usdcc::render::writeViewportSetup(scene.usd, kMain, setup, nullptr) &&
+              usdcc::render::setStageViewportSetup(scene.usd, kMain, nullptr),
+          "a stranger's stage");
+    ViewportViewPanel::openWithStageSetup(scene.stage);
+    const auto has = [&log](const ViewportViewPanel& panel) {
+        const auto own = panel.rendererOverrides().find(kTexts);
+        bool any = own != panel.rendererOverrides().end() && own->second.count(log);
+        for (const ViewportLayer& layer : panel.hydraWindow()->layers()) any = any || layer.settings.count(log);
+        return any;
+    };
+    CHECK(viewport->hydraWindow()->currentRendererPlugin() == kTexts && viewport->rendererOverrides().at(kTexts).at(depth) == 7, "the number is applied");
+    CHECK(!has(*viewport) && !std::filesystem::exists(file), "the file's name isn't");
+
+    // Saving keeps what was left out, also after a session. The stand-in's own settings aren't
+    // saved, as no delegate lists them.
+    const auto texts = [&scene, &log]() {
+        const ViewportSetup saved = *usdcc::render::readViewportSetup(scene.usd, kMain, nullptr);
+        return static_cast<int>(saved.renderers[0].settings.count(log) + saved.renderers[2].settings.count(log));
+    };
+    CHECK(viewport->saveStageSetup() == kMain && texts() == 2, "%d kept", texts());
+    const auto later = scene.viewport();
+    later->restoreSessionState(viewport->saveSessionState());
+    // The renderer waits for the first frame, which there is none of here.
+    later->setRenderer(kTexts);
+    CHECK(later->saveStageSetup() == kMain && texts() == 2, "%d kept after a session", texts());
+    // A load of all of it leaves nothing to keep.
+    CHECK(viewport->loadStageSetup(kMain, true) && has(*viewport), "all of it");
+    viewport->setRendererOverrides({});
+    viewport->saveStageSetup();
+    CHECK(texts() == 0, "what is taken away then is gone: %d", texts());
+}
+
+USDCC_TEST(viewport_stage_setup_menu) {
+    Scene scene;
+    const auto viewport = scene.viewport();
+    CHECK(!choose(*viewport, "stageSetupLoad", kMain), "no setup to load at first");
+    CHECK(choose(*viewport, "stageSetupSave") && scene.usd->GetPrimAtPath(kMain), "Save to Stage");
+    {
+        QMenu menu;
+        Opener::populate(viewport.get(), &menu);
+        const auto* main = menu.findChild<QMenu*>("stageSetup:/Render/Viewports/Main");
+        const auto* opens = main ? main->findChild<QAction*>("stageSetupOpenWith") : nullptr;
+        CHECK(opens && opens->isChecked() && main->title().contains("opens with the stage"), "ticked: the stage opens with it");
+        CHECK(menu.findChild<QAction*>("stageSetupSave")->toolTip().contains("/Render/Viewports/Main"), "where it is saved");
+    }
+
+    // Save As: an existing name says so, an empty one can't be saved.
+    const auto answer = [](const std::function<void(QDialog*)>& act) {
+        QTimer::singleShot(0, qApp, [act]() {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            CHECK(dialog, "a dialog is open");
+            if (dialog) act(dialog);
+        });
+    };
+    bool checked = false;
+    answer([&checked](QDialog* dialog) {
+        auto* name = dialog->findChild<QLineEdit*>("stageSetupName");
+        auto* where = dialog->findChild<QLabel*>("stageSetupWhere");
+        auto* openWith = dialog->findChild<QCheckBox*>("stageSetupOpenWith");
+        QPushButton* save = dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Save);
+        CHECK(name->text() == "Main2" && !openWith->isChecked(), "a free name, and the stage keeps what it opens with");
+        name->setText("  ");
+        CHECK(!save->isEnabled(), "no name");
+        name->setText("Main");
+        CHECK(save->isEnabled() && where->text().contains("Replaces") && openWith->isChecked(), "one that is there");
+        name->setText("Lighting");
+        CHECK(!where->text().contains("Replaces") && !openWith->isChecked(), "another one");
+        openWith->setChecked(true);
+        save->click();
+        checked = true;
+    });
+    const PXR_NS::SdfPath lighting("/Render/Viewports/Lighting");
+    CHECK(choose(*viewport, "stageSetupSaveAs") && checked && usdcc::render::stageViewportSetup(scene.usd) == lighting, "Save to Stage As...");
+    answer([](QDialog* dialog) { dialog->reject(); });
+    const std::string text = scene.text();
+    CHECK(choose(*viewport, "stageSetupSaveAs") && scene.text() == text, "cancelled");
+
+    CHECK(choose(*viewport, "stageSetupOpenWith", kMain) && usdcc::render::stageViewportSetup(scene.usd) == kMain, "Open Stage With This");
+    CHECK(choose(*viewport, "stageSetupOpenWith", kMain) && usdcc::render::stageViewportSetup(scene.usd).IsEmpty(), "and off again");
+    viewport->hydraWindow()->setFieldOfView(20.0);
+    CHECK(choose(*viewport, "stageSetupLoad", kMain) && viewport->hydraWindow()->fieldOfView() == HydraViewportWindow::verticalFieldOfView(), "Load");
+    CHECK(choose(*viewport, "stageSetupDelete", lighting) && !scene.usd->GetPrimAtPath(lighting), "Delete");
+
+    // Free text asks first.
+    ViewportSetup texts = viewport->stageSetup();
+    texts.renderers[0].renderer = kTexts.GetString();
+    texts.renderers[0].settings = {{PXR_NS::TfToken("log:file"), PXR_NS::VtValue(std::string("/tmp/there.log"))}};
+    usdcc::render::writeViewportSetup(scene.usd, kMain, texts, nullptr);
+    const auto loadWith = [&](const char* button) {
+        answer([button](QDialog* dialog) {
+            const auto* box = qobject_cast<QMessageBox*>(dialog);
+            CHECK(box && box->informativeText().contains("texts:log:file = /tmp/there.log"), "it shows what they are");
+            if (auto* chosen = button ? dialog->findChild<QPushButton*>(QString::fromLatin1(button)) : nullptr) {
+                chosen->click();
+            } else {
+                dialog->reject();
+            }
+        });
+        CHECK(choose(*viewport, "stageSetupLoad", kMain), "Load");
+        return viewport->rendererOverrides().count(kTexts) == 1;
+    };
+    CHECK(!loadWith(nullptr) && viewport->hydraWindow()->currentRendererPlugin() != kTexts, "cancelled: nothing is loaded");
+    CHECK(!loadWith("stageSetupWithoutTexts") && viewport->hydraWindow()->currentRendererPlugin() == kTexts, "without them");
+    CHECK(loadWith("stageSetupWithTexts"), "with them");
+
+    // Where nothing can be written the entries are off and say why.
+    scene.usd->GetRootLayer()->SetPermissionToEdit(false);
+    QMenu menu;
+    Opener::populate(viewport.get(), &menu);
+    for (const char* name : {"stageSetupSave", "stageSetupSaveAs", "stageSetupOpenWith", "stageSetupDelete"}) {
+        const auto* action = menu.findChild<QAction*>(QString::fromLatin1(name));
+        CHECK(action && !action->isEnabled() && action->toolTip().contains("can't be edited"), "%s is off", name);
+    }
+    CHECK(menu.findChild<QAction*>("stageSetupLoad")->isEnabled(), "Load isn't");
+    scene.usd->GetRootLayer()->SetPermissionToEdit(true);
+}

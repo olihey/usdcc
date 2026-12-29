@@ -160,6 +160,9 @@ struct AppContext {
     std::unique_ptr<scripting::AppContextScope> scriptingContext;
     scripting::ScriptEditorSidePanel* scriptEditor = nullptr;
     QString startSession;
+    // The stage named on the command line, while the app starts: its viewport setup waits for the
+    // layout (restoreSession()).
+    std::weak_ptr<usd::Stage> initialStage;
     usd::StageOpener* stageOpener = nullptr;
     core::Signal<usd::StageRefPtr>::Connection viewportOnStageOpened;
     QMenu* sendToMenu = nullptr;

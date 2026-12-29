@@ -64,6 +64,12 @@ inline constexpr const char* kViewportSafeCenterKey = "Viewport/safeCenter";
 inline constexpr const char* kViewportSafeAspectKey = "Viewport/safeAspect";
 inline constexpr const char* kViewportRenderScaleKey = "Viewport/renderScale";
 inline constexpr const char* kViewportCameraNavigationKey = "Viewport/cameraNavigation";
+// What becomes of the viewport setup a stage opens with (docs/in-progress/VIEWPORT_IN_STAGE.md §5):
+// one of the three below.
+inline constexpr const char* kViewportStageSetupKey = "Viewport/stageSetup";
+inline constexpr const char* kStageSetupApply = "Apply";
+inline constexpr const char* kStageSetupAsk = "Ask";
+inline constexpr const char* kStageSetupIgnore = "Ignore";
 // "detach", "drive", "locked"; and their labels, "Detach", "Drive", "Locked".
 inline constexpr const char* kCameraNavigations[] = {"detach", "drive", "locked"};
 QString cameraNavigationLabel(const std::string& name);
@@ -123,6 +129,8 @@ void defineViewportRendererSetting();
 // else the one that setting names, else Storm (a pack that has gone, or the setting not
 // defined yet).
 PXR_NS::TfToken defaultViewportRenderer();
+// The delegate HD_DEFAULT_RENDERER names; empty when it isn't set, or names none there is.
+PXR_NS::TfToken environmentViewportRenderer();
 
 // What a viewport without overrides shows: the settings' values.
 HydraViewportWindow::DisplayOptions defaultViewportDisplay();

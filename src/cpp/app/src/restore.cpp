@@ -13,6 +13,7 @@
 #include "usdcc/ui/settings.h"
 #include "usdcc/ui/session_store.h"
 #include "usdcc/ui/toast_manager.h"
+#include "usdcc/usd/viewport_view_panel.h"
 
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/stage.h>
@@ -125,6 +126,9 @@ void restoreSession(AppContext& ctx) {
             }
         }
     }
+    // Now that the panels are those of the layout, and before the first frame, so that the setup's
+    // renderer is the one it starts with.
+    usdcc::usd::ViewportViewPanel::openWithStageSetup(ctx.initialStage.lock());
     // The Last session, as the window closes and while it's still on screen (§4.5).
     QObject::connect(&window, &usdcc::ui::MainWindow::closing, &window, [&sessions]() {
         QString error;
