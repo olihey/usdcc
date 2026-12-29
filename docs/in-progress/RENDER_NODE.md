@@ -28,8 +28,8 @@ below means looked at in this repository; everything else is an assumption until
   - `main.cpp` is the app's composition root, about 1,500 lines built around `MainWindow`:
     docking, sessions, workspaces, toasts, questions asked with a notification. A flag would mean
     `if (!headless)` all through it.
-  - A node wants other things: a console (log to stdout, an exit code, Ctrl+C), `QGuiApplication`
-    rather than `QApplication`, no updates, no session, no layout, no startup scripts unless asked.
+  - A node wants other things: a console (log to stdout, an exit code, Ctrl+C), no main window, no
+    updates, no session, no layout, no startup scripts unless asked.
   - It ships in the same folder and uses the same DLLs, plugins and Python, so the package hardly
     changes.
 - **What both programs do to start is shared,** moved out of `main.cpp` into one function (§3.1).
@@ -121,13 +121,23 @@ updates and the viewports' settings stay in `main.cpp`: the node has none of the
 `src/cpp/node/`, `usdcc_node.exe`:
 
 - **A console program** (no `WIN32` subsystem), so its log reaches whoever started it.
-- **`QGuiApplication`,** for Storm's OpenGL, when a command renders (`render`, `renderers`,
-  `serve`, `queue`). With `--no-gpu`, `QCoreApplication`, and Storm isn't offered (§5).
-  `--help`, `--version`, `validate` and wrong arguments get a `QCoreApplication` too
-  (`startsWithGui()`), so they answer where no window system can start.
+- **`QApplication`,** though the node makes no widget: a plugin may, and Qt ends the program at a
+  widget without one. `qtStart()` says on what:
+  - A command that renders (`render`, `renderers`, `serve`, `queue`) has it on the machine's window
+    system, for Storm's OpenGL.
+  - With `--no-gpu`, and for `validate` and `diff`, it's on a Qt platform that starts without a
+    display, whatever `QT_QPA_PLATFORM` names: `offscreen`, or `windows` on Windows, where the
+    package has no other. There's no OpenGL (`disableOpenGl()`), and Storm isn't offered (§5).
+  - `--help`, `--version` and wrong arguments, which load no plugin, get a `QCoreApplication`, so
+    they answer where nothing more can start.
 - **Its own `Host`** for plugins: no main window, no view panels, no tool set, no undo. A plugin
   that adds only a renderer works; one that adds a panel throws, which the plugin manager logs.
-  The plugin's renderer is all the node wants from it.
+  The plugin's renderer is all the node wants from it. The same goes for one in Python, whose panel
+  is made before `usdcc.app.add_side_panel()` refuses it (`plugin_panel_under_the_node`).
+- **A plugin that did end a start is off from then on,** as in the app
+  ([PLUGINS.md](../done/PLUGINS.md) §3.6), and with it the renderer it brings. A node has no
+  Plugins panel to turn it on again: take its id out of `disabled` and `crashed` under `[Plugins]`
+  in the node profile's `usdcc.ini`.
 - **Ctrl+C, or the service stopping:** a peer node tells its submitters, which put its tasks back
   in their queues (FINAL_RENDER.md §7.1 already does this for a node that leaves), and exits.
   One render cancels, and exits with 130. A queue server saves its state, tells its nodes to
