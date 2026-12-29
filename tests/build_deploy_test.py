@@ -151,6 +151,19 @@ class DeployTest(unittest.TestCase):
     def links(self):
         return {link.name: link for link in (self.top / "qttest").rglob("packs/*") if build_deploy.is_link(link)}
 
+    def test_a_pack_of_the_app_published_later_is_seen(self):
+        usd = self.top / "usd"
+        (usd / "usd-plugins").mkdir(parents=True)
+
+        def publish(pack, kind):
+            (usd / "usd-plugins" / f"{pack}.json").write_text(json.dumps(
+                {"name": pack, "asset": f"{pack}-1", "set": kind, "files": []}), encoding="utf-8")
+
+        publish("cycles", "optional")
+        self.assertEqual(build_deploy.packs_in_app(usd), [])
+        publish("adobe-fileformats", "standard")
+        self.assertEqual(build_deploy.packs_in_app(usd), ["adobe-fileformats-1"])
+
     def test_the_store_of_packs_leads_to_the_deploy(self):
         build_deploy.prepare_profiles("26.12.1+3.abc")
         platform = build_deploy.PACK_PLATFORM

@@ -486,9 +486,19 @@ def write_windows_launcher(file, folder):
     file.write_text(f'@echo off\nsetlocal\nset USDCC_TEST_PROFILE={PROFILE}\nstart "" "%~dp0{folder}\\usdcc.exe" %*\n', encoding="ascii")
 
 
+def packs_in_app(usd):
+    """The packs that are part of the app itself, not downloads. One may be published, and so be in
+    the OpenUSD install, only after the first deploy with that OpenUSD."""
+    import deploy
+    downloads = deploy.published_packs(usd)
+    manifests = {file.stem: json.loads(file.read_text(encoding="utf-8")) for file in (usd / "usd-plugins").glob("*.json")}
+    return sorted(manifest["asset"] for pack, manifest in manifests.items() if pack not in downloads)
+
+
 def deploy_all(usd, state, args, rtx):
     import deploy
-    app_key = " ".join([source_key("usdcc"), usd.name, (USDCC / "external/pyside-install/.asset").read_text().strip(), *rtx.values()])
+    app_key = " ".join([source_key("usdcc"), usd.name, *packs_in_app(usd),
+                        (USDCC / "external/pyside-install/.asset").read_text().strip(), *rtx.values()])
     new_app = None
     if args.force or state["app"] != app_key or not APP.is_dir():
         new_app = stage_app(rtx)
