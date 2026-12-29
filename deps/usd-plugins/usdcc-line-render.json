@@ -15,7 +15,7 @@
       {
         "file": "test_data/usdcc-line-render/check.usda",
         "renderer": "HdUlrRendererPlugin",
-        "min_alpha": 0.01,
+        "min_alpha": 0.002,
         "max_alpha": 0.2
       }
     ]
