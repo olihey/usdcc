@@ -7,12 +7,18 @@
 A viewport gets a renderer with a setting of its own, two layers, one of them of a render pass, and
 a camera. Its picture is taken, and the setup and the stage are saved. Then the stage is closed and
 opened with each choice of Settings > Viewport > The stage's viewport setup, and in the second run
-named on the command line. VS_BASE and VS_LAYER are the renderers (default Embree and Storm).
+named on the command line. VS_BASE and VS_LAYER are the renderers (default Embree and Storm), and
+VS_SETTINGS the base's settings to change, as JSON (default: half of its first number). For Cycles,
+whose noise shows whether they are used:
+
+    VS_BASE=HdCyclesPlugin VS_SETTINGS='{"cycles:samples": 1, "cycles:integrator:max_bounce": 0}'
 
 VS_OUT/result.json has how much of the picture differs with each: a lot for `ignored` and `asking`,
 next to nothing for `loaded` from the menu, `asked` and `applied`; `noise` is what two pictures of
 one viewport differ by. `other_renderer` is without the base's, and `taken` with it back from the
-final render, which has to be next to nothing too. `state` has what isn't as it was, which has to be empty.
+final render, which has to be next to nothing too. `reset` is without the base's settings: more than
+`noise` if the picture shows them. `final_settings` is what the final render's prim got. `state` has
+what isn't as it was, which has to be empty.
 VS_OUT/result-start.json has `started` and `state` for the second run. VS_OUT/*.png are the pictures,
 also of the menu and the question. The app quits at the end. The window must be visible: macOS stops
 drawing one that is covered.
@@ -55,6 +61,18 @@ def Xform "World"
         float3 xformOp:rotateXYZ = (-14, 6, 0)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
     }
+}
+
+def DomeLight "Dome"
+{
+    float inputs:intensity = 0.6
+}
+
+def DistantLight "Sun"
+{
+    float inputs:intensity = 3
+    float3 xformOp:rotateXYZ = (-50, 30, 0)
+    uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
 }
 
 def Scope "Render"
@@ -157,11 +175,14 @@ try:
     log["renderers"] = viewport.renderers()
     viewport.camera = "/World/Camera"
     viewport.set_renderer(BASE)
-    for key, value in viewport.renderer_settings().items():
-        if type(value) is int and value > 1:
-            viewport.set_renderer_setting(key, value // 2)
-            log["setting"] = [key, value, value // 2]
-            break
+    defaults = viewport.renderer_settings()
+    settings = json.loads(os.environ.get("VS_SETTINGS", "{}"))
+    if not settings:
+        first_number = next(key for key, value in defaults.items() if type(value) is int and value > 1)
+        settings = {first_number: defaults[first_number] // 2}
+    for key, value in settings.items():
+        viewport.set_renderer_setting(key, value)
+    log["settings"] = {key: [defaults[key], value] for key, value in settings.items()}
     viewport.set_display_overrides({"cameraLight": False, "complexity": "veryHigh"})
     lines = viewport.add_layer(LAYER, name="Fine lines")
     lines.shading = "wireframe"
@@ -213,12 +234,15 @@ try:
 
     # The final render's renderer, there and back.
     log["final"] = viewport.use_for_final_render()
+    final = stage.GetPrimAtPath(log["final"])
+    log["final_settings"] = {a.GetName(): str(a.Get()) for a in final.GetAuthoredAttributes()}
     for key in viewport.renderer_setting_overrides():
         viewport.reset_renderer_setting(key)
+    log["reset"] = differs(first, picture(viewport, "8-reset"))
     viewport.set_renderer(LAYER)
-    log["other_renderer"] = differs(first, picture(viewport, "8-other-renderer"))
+    log["other_renderer"] = differs(first, picture(viewport, "9-other-renderer"))
     log["left_out"] += viewport.take_from_final_render()
-    log["taken"] = differs(first, picture(viewport, "9-taken"))
+    log["taken"] = differs(first, picture(viewport, "10-taken"))
     log["state"]["taken"] = changed(viewport, wanted)
 
     # The menu, as it is drawn. It is open in a loop of its own, from which it is closed again.

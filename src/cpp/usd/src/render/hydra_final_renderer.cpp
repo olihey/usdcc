@@ -416,9 +416,6 @@ HydraFinalRenderer::HydraFinalRenderer(TfToken pluginId)
 
 std::vector<std::string> HydraFinalRenderer::namespaces() const { return {hydraNamespace(m_pluginId)}; }
 
-namespace {
-// The role of a delegate's setting (docs/done/FINAL_RENDER.md §2.2), by Hydra's usual names
-// (HdRenderSettingsTokens and what delegates call theirs): a number only.
 std::string hydraSettingRole(const std::string& key, RenderSettingField::Type type) {
     if (type != RenderSettingField::Type::Int && type != RenderSettingField::Type::Float) return {};
     const auto endsWith = [&key](const char* suffix) {
@@ -428,9 +425,11 @@ std::string hydraSettingRole(const std::string& key, RenderSettingField::Type ty
     if (endsWith("convergedSamplesPerPixel") || endsWith("samplesToConvergence")) return roles::samples;
     if (endsWith("convergedVariance")) return roles::noiseThreshold;
     if (endsWith("maxBounces")) return roles::maxBounces;
+    // Cycles' own names, whole: its limits for one kind of ray or one feature end the same.
+    if (key == "cycles:samples") return roles::samples;
+    if (key == "cycles:integrator:max_bounce") return roles::maxBounces;
     return {};
 }
-}  // namespace
 
 std::vector<RenderSettingField> HydraFinalRenderer::settingsSchema() const {
     std::vector<RenderSettingField> fields;

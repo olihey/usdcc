@@ -360,14 +360,21 @@ built first makes it for both.
 
 The tests run offscreen, as they compare prims and state, not pictures. Phases 2 to 4 are also looked at on
 screen: `tests/viewport_stage_setup_check.py` saves a setup, opens the file again with each choice of the
-setting and from the command line, and compares the pictures. With Embree, a setting of it changed, two
-Storm layers, one of a pass, and a camera, 14 % of the pixels differed with Ignore, and no more than one in
-100 000 with the setup (2026-12-29, macOS). The base's renderer taken back from the final render gave the
-same picture too. It wasn't tried with Cycles. Arnold isn't in the tests either: a stand-in with a
-`log:file` of its own is.
+setting and from the command line, and compares the pictures. The viewport has a renderer with settings
+changed, two Storm layers, one of a pass, and a camera. The share of the pixels that differed
+(2026-12-29, macOS):
+
+| | Embree | Cycles, 1 sample and no bounces |
+|---|---|---|
+| Ignored | 22 % | 21 % |
+| Loaded, asked, applied, or named on the command line | at most 0.002 % | none |
+| The base's renderer taken back from the final render | 0.002 % | none |
+| The base's settings reset, to show that the picture depends on them | 0.002 %: it doesn't show them | 1.9 % |
+
+Arnold wasn't tried, and isn't in the tests either: a stand-in with a `log:file` of its own is.
+
 Phase 1's are `viewport_setup_test.cpp`, run twice: in `usdcc_tests` without the schema, and in
-`usdcc_viewport_schema` with it. The other phases' are in
-`viewport_stage_setup_test.cpp`.
+`usdcc_viewport_schema` with it. The other phases' are in `viewport_stage_setup_test.cpp`.
 
 **The schema's two generated files** come from its `schema.usda` by `usdGenSchema` (SCHEMAS.md §2), with
 `plugInfo.json`'s three placeholders filled in as in the file that is there. Run it again after a change.

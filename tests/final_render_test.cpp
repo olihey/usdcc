@@ -543,6 +543,29 @@ USDCC_TEST(final_render_job_errors) {
     CHECK(job && job->tasks.size() == 1, "a renderer without tiles renders the frame whole");
 }
 
+// The settings that renderers share (docs/done/FINAL_RENDER.md §2.2), by a delegate's key.
+USDCC_TEST(final_render_hydra_setting_roles) {
+    using Type = RenderSettingField::Type;
+    for (const auto& [key, type, role] : std::vector<std::tuple<std::string, Type, std::string>>{
+             {"convergedSamplesPerPixel", Type::Int, roles::samples},
+             {"embree:samplesToConvergence", Type::Int, roles::samples},
+             {"convergedVariance", Type::Float, roles::noiseThreshold},
+             {"maxBounces", Type::Int, roles::maxBounces},
+             {"cycles:samples", Type::Int, roles::samples},
+             {"cycles:integrator:max_bounce", Type::Int, roles::maxBounces},
+             // Cycles' other settings with a similar name.
+             {"cycles:integrator:aa_samples", Type::Int, ""},
+             {"cycles:integrator:adaptive_min_samples", Type::Int, ""},
+             {"cycles:integrator:guiding_training_samples", Type::Int, ""},
+             {"cycles:integrator:transparent_max_bounce", Type::Int, ""},
+             {"cycles:integrator:max_diffuse_bounce", Type::Int, ""},
+             // Only numbers.
+             {"cycles:samples", Type::String, ""},
+         }) {
+        CHECK(hydraSettingRole(key, type) == role, "%s has %s", key.c_str(), hydraSettingRole(key, type).c_str());
+    }
+}
+
 USDCC_TEST(final_render_embree) {
     registerHydraFinalRenderers();
     const std::shared_ptr<FinalRenderer> renderer = FinalRenderers::instance().find("HdEmbreeRendererPlugin");
