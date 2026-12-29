@@ -50,7 +50,7 @@ std::map<std::string, Entry> builtInEntries() {
     for (const char* type : {"IrFkController", "IrJointScope", "IrSwitchController"}) {
         entries[type] = Entry{PrimCreationCatalog::kPlugins, 0, PrimCreationCatalog::kLastInGroup, true};
     }
-    // Made by saving a viewport, which fills it in (docs/in-progress/VIEWPORT_IN_STAGE.md §4).
+    // Made by saving a viewport, which fills it in (docs/done/VIEWPORT_IN_STAGE.md §4).
     entries[kViewportPrimType] = Entry{PrimCreationCatalog::kPlugins, 0, PrimCreationCatalog::kLastInGroup, true};
     return entries;
 }

@@ -11,8 +11,13 @@
 #include "usdcc/scripting/python_runtime.h"
 #include "usdcc/tools/tool_set.h"
 #include "usdcc/usd/hydra_viewport_window.h"
+#include "usdcc/usd/render/hydra_final_renderer.h"
 #include "usdcc/usd/stage_manager.h"
+#include "usdcc/usd/undo_manager.h"
 #include "usdcc/usd/viewport_view_panel.h"
+
+#include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/usd/stage.h>
 
 #include <QDir>
 
@@ -277,4 +282,40 @@ USDCC_TEST(python_viewport_primvar_coloring) {
     CHECK(raises("app.viewports()[0].set_primvar_coloring('dirt', 'nothing')", "ValueError") &&
               raises("app.viewports()[0].set_primvar_coloring('dirt', component=7)", "ValueError"),
           "an unknown colorizer, a component out of range");
+}
+
+// Its setup in the stage (docs/done/VIEWPORT_IN_STAGE.md §8).
+USDCC_TEST(python_viewport_stage_setup) {
+    TestSettings testSettings;
+    auto& app = pythonTestApp();
+    const AppContextScope scope({&app.stages, &app.undo, &app.tools});
+    CHECK(run("import builtins, usdcc.app\nbuiltins.app = usdcc.app\n"), "importing");
+    const usdcc::usd::StageRefPtr stage = app.stages.createStage();
+    auto viewport = std::make_unique<ViewportViewPanel>(&app.stages, stage, std::make_shared<usdcc::tools::ToolSet>(),
+                                                        std::shared_ptr<usdcc::usd::UndoManager>(&app.undo, [](auto*) {}));
+    CHECK(run("import builtins\nbuiltins.v = app.active_viewport()\n"), "the viewport");
+    CHECK(evaluated("v.stage_setups()") == "[]" && raises("v.load_from_stage()", "ValueError"), "none at first");
+    CHECK(evaluated("v.save_to_stage()") == "/Render/Viewports/Main", "saved");
+    CHECK(evaluated("v.save_to_stage('Lighting', open_with=True)") == "/Render/Viewports/Lighting", "another");
+    CHECK(evaluated("v.stage_setups()") == "['/Render/Viewports/Main', '/Render/Viewports/Lighting']", "both: %s",
+          evaluated("v.stage_setups()").c_str());
+    CHECK(evaluated("v.stage().GetRootLayer().customLayerData['usdcc']['viewportPrimPath']") == "/Render/Viewports/Lighting",
+          "the one the stage opens with");
+    CHECK(evaluated("v.load_from_stage('Main')") == "[]" && evaluated("v.load_from_stage('/Render/Viewports/Lighting', free_text=True)") == "[]",
+          "loaded by name and path, nothing left out");
+    CHECK(raises("v.load_from_stage('Nope')", "ValueError"), "one there isn't");
+    // Its renderer and the final render's.
+    CHECK(raises("v.take_from_final_render()", "ValueError") && raises("v.use_for_final_render()", "RuntimeError"), "no final render, no renderer");
+    const PXR_NS::TfToken storm("HdStormRendererPlugin");
+    auto& renderers = usdcc::render::FinalRenderers::instance();
+    const bool had = renderers.find(storm.GetString()) != nullptr;
+    if (!had) renderers.add(std::make_shared<usdcc::render::HydraFinalRenderer>(storm));
+    viewport->setRenderer(storm);
+    CHECK(evaluated("v.use_for_final_render()") == "/Render/Settings" && evaluated("v.take_from_final_render()") == "[]", "there and back");
+    if (!had) renderers.remove(storm.GetString());
+    stage->usdStage()->GetRootLayer()->SetPermissionToEdit(false);
+    CHECK(raises("v.save_to_stage()", "RuntimeError"), "a layer that can't be edited");
+    stage->usdStage()->GetRootLayer()->SetPermissionToEdit(true);
+    viewport.reset();
+    app.stages.closeStage(stage);
 }

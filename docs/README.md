@@ -83,7 +83,7 @@ Step by step, in [guides](guides/README.md):
 | [COLOR_MANAGEMENT.md](done/COLOR_MANAGEMENT.md) | OpenColorIO in the viewport, the render views and the color pickers |
 | [HYDRA_VIEWPORT_TOOLBOX.md](in-progress/HYDRA_VIEWPORT_TOOLBOX.md) | Moving the viewport onto Autodesk's Hydra Viewport Toolbox |
 | [VIEWPORT_LAYERS.md](in-progress/VIEWPORT_LAYERS.md) | Several render delegates in one viewport, drawn over each other |
-| [VIEWPORT_IN_STAGE.md](in-progress/VIEWPORT_IN_STAGE.md) | A viewport's camera, renderer, settings and layers saved in the stage, as prims the root layer names |
+| [VIEWPORT_IN_STAGE.md](done/VIEWPORT_IN_STAGE.md) | A viewport's camera, renderer, settings and layers saved in the stage, as prims the root layer names |
 
 ### Animation and physics
 
@@ -243,7 +243,6 @@ What isn't built yet of the pages in [in-progress](in-progress):
 | [STAGE_PACKAGE.md](in-progress/STAGE_PACKAGE.md) | The MCP tool: [MCP.md](in-progress/MCP.md)'s server has tools that write now, so it can be added |
 | [USDA_VIEW.md](in-progress/USDA_VIEW.md) | Checks while typing (§11.6, phase 4) |
 | [USD_PLUGINS.md](in-progress/USD_PLUGINS.md) | Publishing Gatling, Aurora, and MoonRay on a GPU (phases 3, 6 and 11) |
-| [VIEWPORT_IN_STAGE.md](in-progress/VIEWPORT_IN_STAGE.md) | Saving and loading in the app, applying a setup when a stage opens, and the final render's commands (phases 2 to 4): so far setups can only be read and written from C++ |
 | [VIEWPORT_LAYERS.md](in-progress/VIEWPORT_LAYERS.md) | All phases are built and ran on macOS. Windows and Linux are still to run, where the layers share the viewport's GL arena |
 
 ## Planned

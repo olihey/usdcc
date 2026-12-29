@@ -50,6 +50,7 @@
 #include "usdcc/usd/render/render_menu.h"
 #include "usdcc/usd/render/render_queue.h"
 #include "usdcc/usd/render/render_scheduler.h"
+#include "usdcc/usd/render/viewport_setup.h"
 #include "usdcc/usd/renderer_hints.h"
 #include "usdcc/usd/renderer_settings.h"
 #include "usdcc/usd/stage_manager.h"
@@ -1325,6 +1326,54 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             return ids;
         },
         py::arg("id"));
+    // Its setup in the stage (docs/done/VIEWPORT_IN_STAGE.md §8).
+    m.def(
+        "viewport_stage_setups",
+        [](int id) {
+            const usdcc::usd::StageRefPtr stage = viewportWithId(id).currentStage();
+            std::vector<std::string> paths;
+            if (!stage) return paths;
+            for (const PXR_NS::SdfPath& path : usdcc::render::viewportSetups(stage->usdStage())) paths.push_back(path.GetString());
+            return paths;
+        },
+        py::arg("id"));
+    m.def(
+        "save_viewport_to_stage",
+        [](int id, const std::string& name, std::optional<bool> openWith) {
+            std::string error;
+            const PXR_NS::SdfPath path = viewportWithId(id).saveStageSetup(name, openWith, &error);
+            if (path.IsEmpty()) throw std::runtime_error(error);
+            return path.GetString();
+        },
+        py::arg("id"), py::arg("name"), py::arg("open_with"));
+    m.def(
+        "load_viewport_from_stage",
+        [](int id, const std::string& name, bool freeText) {
+            ViewportViewPanel& viewport = viewportWithId(id);
+            std::vector<std::string> leftOut;
+            std::string error;
+            if (!viewport.loadStageSetup(viewport.stageSetupPath(name), freeText, &leftOut, &error)) throw py::value_error(error);
+            return leftOut;
+        },
+        py::arg("id"), py::arg("name"), py::arg("free_text"));
+    m.def(
+        "use_viewport_for_final_render",
+        [](int id) {
+            std::string error;
+            const PXR_NS::SdfPath path = viewportWithId(id).useForFinalRender(&error);
+            if (path.IsEmpty()) throw std::runtime_error(error);
+            return path.GetString();
+        },
+        py::arg("id"));
+    m.def(
+        "take_viewport_from_final_render",
+        [](int id, bool freeText) {
+            std::vector<std::string> leftOut;
+            std::string error;
+            if (!viewportWithId(id).takeFromFinalRender(freeText, &leftOut, &error)) throw py::value_error(error);
+            return leftOut;
+        },
+        py::arg("id"), py::arg("free_text"));
     // Whether its own renderer is drawn under them.
     m.def("viewport_base_shown", [](int id) { return viewportWithId(id).hydraWindow()->isBaseShown(); }, py::arg("id"));
     m.def(

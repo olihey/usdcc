@@ -275,15 +275,21 @@ void defineViewportRendererSetting() {
     });
 }
 
+PXR_NS::TfToken environmentViewportRenderer() {
+    // As OpenUSD reads it: a display name or an id.
+    const std::string environment = PXR_NS::TfGetenv("HD_DEFAULT_RENDERER", "");
+    if (environment.empty()) return {};
+    for (const PXR_NS::HfPluginDesc& delegate : renderDelegates()) {
+        if (delegate.displayName == environment || delegate.id == environment) return delegate.id;
+    }
+    return {};
+}
+
 PXR_NS::TfToken defaultViewportRenderer() {
     const PXR_NS::HfPluginDescVector delegates = renderDelegates();
-    // HD_DEFAULT_RENDERER first, as OpenUSD reads it: a display name or an id. One it
-    // doesn't know leaves the setting to decide.
-    const std::string environment = PXR_NS::TfGetenv("HD_DEFAULT_RENDERER", "");
-    if (!environment.empty()) {
-        for (const PXR_NS::HfPluginDesc& delegate : delegates) {
-            if (delegate.displayName == environment || delegate.id == environment) return delegate.id;
-        }
+    // HD_DEFAULT_RENDERER first. One OpenUSD doesn't know leaves the setting to decide.
+    if (const PXR_NS::TfToken renderer = environmentViewportRenderer(); !renderer.IsEmpty()) return renderer;
+    if (const std::string environment = PXR_NS::TfGetenv("HD_DEFAULT_RENDERER", ""); !environment.empty()) {
         USDCC_LOG_WARNING("usdcc.viewport",
                           "HD_DEFAULT_RENDERER names no renderer OpenUSD knows ({}): "
                           "Settings > Viewport's is used",
@@ -410,6 +416,19 @@ void defineViewportDisplaySettings() {
                        "on it, faintly, or brighter if it's selected.",
         .type = SettingType::Bool,
         .defaultValue = builtIn.hoverHighlight,
+    });
+
+    settings.define({
+        .key = kViewportStageSetupKey,
+        .category = "Viewport",
+        .group = "Stage",
+        .label = "The stage's viewport setup",
+        .description = "A stage can name a viewport setup to open with: a camera, a renderer, layers and their "
+                       "settings (a viewport's options menu, Stage Setup). Apply sets up the first viewport that "
+                       "shows the stage, Ask asks first, and Ignore leaves it to the menu.",
+        .type = SettingType::Choice,
+        .defaultValue = std::string(kStageSetupApply),
+        .choices = {kStageSetupApply, kStageSetupAsk, kStageSetupIgnore},
     });
 
     // How Hydra draws the stage (docs/done/VIEWPORT_DISPLAY.md).

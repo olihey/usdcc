@@ -246,6 +246,7 @@ add_executable(usdcc_ui_tests
     exclusive_renderers_test.cpp
     viewport_hud_test.cpp
     viewport_layers_test.cpp
+    viewport_stage_setup_test.cpp
     renderer_command_dialog_test.cpp
     viewport_frames_test.cpp
     viewport_delete_test.cpp
@@ -519,7 +520,7 @@ get_test_property(usdcc_tests ENVIRONMENT_MODIFICATION _usdcc_schema_info_env)
 set_tests_properties(usdcc_schema_info PROPERTIES ENVIRONMENT_MODIFICATION
     "${_usdcc_schema_info_env};PXR_PLUGINPATH_NAME=path_list_append:${CMAKE_SOURCE_DIR}/test_data/schemas/usdccTestSchemas")
 # The viewport setups again, with usdcc's own schema registered as the app does it
-# (docs/in-progress/VIEWPORT_IN_STAGE.md §3.4): usdcc_tests runs them without.
+# (docs/done/VIEWPORT_IN_STAGE.md §3.4): usdcc_tests runs them without.
 add_test(NAME usdcc_viewport_schema COMMAND usdcc_tests viewport_setup)
 set_tests_properties(usdcc_viewport_schema PROPERTIES
     ENVIRONMENT "USDCC_TEST_VIEWPORT_SCHEMA=${CMAKE_SOURCE_DIR}/resources/schemas/usdccViewport"

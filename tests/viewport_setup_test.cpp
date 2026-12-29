@@ -1,4 +1,4 @@
-// A viewport's setup as prims of the stage (docs/in-progress/VIEWPORT_IN_STAGE.md): written and
+// A viewport's setup as prims of the stage (docs/done/VIEWPORT_IN_STAGE.md): written and
 // read again field by field, also over one in a sublayer; which one a stage opens with; and that
 // final renders don't take its RenderSettings prims for theirs. Everything runs twice: here
 // without the schema, and in the usdcc_viewport_schema test with it.
@@ -361,6 +361,7 @@ def Scope "Render"
     CHECK(stage, "parsed");
     if (!stage) return;
     ViewportSetup expected;
+    expected.hasOrbit = false;
     expected.camera = SdfPath("/World/Cam");
     expected.renderers.resize(2);
     expected.renderers[0].id = "Base";
@@ -496,11 +497,19 @@ USDCC_TEST(viewport_setup_missing_renderer) {
     ViewportSetup setup = read(stage, kMain);
     CHECK(setup.renderers.size() == 2 && setup.renderers[1].renderer == "test.paths" && setup.renderers[1].settings.empty(),
           "named, without settings");
-    // The viewport has it switched off.
-    setup.renderers[1].enabled = false;
-    setup.renderers[1].opacity = 1.0;
-    CHECK(write(stage, kMain, setup), "saved again");
-    CHECK(text(stage->GetRootLayer()) == before, "its prim is as it was");
+    CHECK(write(stage, kMain, setup) && text(stage->GetRootLayer()) == before, "saved again, its settings are as they were");
+    // The viewport has it switched off, and the user changed what isn't the renderer's.
+    setup.renderers[1].enabled = true;
+    setup.renderers[1].opacity = 0.75;
+    setup.camera = SdfPath();
+    CHECK(write(stage, kMain, setup), "saved with changes");
+    {
+        Installed installed;
+        ViewportSetup wanted = fullSetup();
+        wanted.renderers[1].opacity = 0.75;
+        wanted.camera = SdfPath();
+        CHECK(read(stage, kMain) == wanted, "they are written, but not whether it's drawn");
+    }
     // Another renderer in its place is written.
     setup.renderers[1].renderer = "test.other";
     CHECK(write(stage, kMain, setup) && read(stage, kMain).renderers[1].renderer == "test.other", "another one is written");
@@ -545,6 +554,39 @@ USDCC_TEST(viewport_setup_pointer) {
     stage->SetEditTarget(stage->GetSessionLayer());
     CHECK(setStageViewportSetup(stage, kMain, &error) && stageViewportSetup(stage) == kMain, "in the session layer");
     CHECK(text(stage->GetRootLayer()) == before, "and not in the file");
+}
+
+USDCC_TEST(viewport_setup_deleted) {
+    Installed installed;
+    std::string error;
+    const UsdStageRefPtr stage = sceneStage();
+    const SdfPath other("/Render/Viewports/Other");
+    const SdfLayerRefPtr below = SdfLayer::CreateAnonymous("below.usda");
+    stage->GetRootLayer()->SetSubLayerPaths({below->GetIdentifier()});
+    stage->SetEditTarget(below);
+    write(stage, kMain, fullSetup());
+    stage->SetEditTarget(stage->GetRootLayer());
+    write(stage, kMain, fullSetup());
+    write(stage, other, fullSetup());
+    setStageViewportSetup(stage, kMain, nullptr);
+    CHECK(viewportSetupLayers(stage, kMain, &error).size() == 2, "two layers have it");
+
+    below->SetPermissionToEdit(false);
+    CHECK(!removeViewportSetup(stage, kMain, &error) && !error.empty() && stageViewportSetup(stage) == kMain &&
+              stage->GetRootLayer()->GetPrimAtPath(kMain),
+          "one can't be edited, so none is: %s", error.c_str());
+    below->SetPermissionToEdit(true);
+    CHECK(removeViewportSetup(stage, kMain, &error) && !stage->GetPrimAtPath(kMain), "gone from both");
+    CHECK(stageViewportSetup(stage).IsEmpty() && text(stage->GetRootLayer()).find("viewportPrimPath") == std::string::npos,
+          "and the stage no longer names it");
+    CHECK(viewportSetups(stage) == std::vector<SdfPath>{other}, "the other one stays");
+    CHECK(!removeViewportSetup(stage, kMain, &error) && !removeViewportSetup(stage, SdfPath("/World/Cam"), &error), "nothing to remove");
+
+    // One in a referenced file isn't this stage's to remove.
+    const UsdStageRefPtr shot = UsdStage::CreateInMemory();
+    shot->OverridePrim(SdfPath("/Render")).GetReferences().AddReference(stage->GetRootLayer()->GetIdentifier(), SdfPath("/Render"));
+    error.clear();
+    CHECK(shot->GetPrimAtPath(other) && !removeViewportSetup(shot, other, &error) && !error.empty(), "referenced: %s", error.c_str());
 }
 
 USDCC_TEST(viewport_setup_refused) {

@@ -26,7 +26,7 @@ into a self-contained folder that runs on a machine without the dev environment:
       resources\\preview\\  the shapes and HDRIs the Material Editor's preview
                     ships with (docs/done/MATERIAL_EDITOR.md section 7)
       resources\\workspaces\\  the shipped workspaces (docs/done/WORKSPACES.md section 5)
-      resources\\schemas\\  usdcc's own prim types (docs/in-progress/VIEWPORT_IN_STAGE.md section 3.4)
+      resources\\schemas\\  usdcc's own prim types (docs/done/VIEWPORT_IN_STAGE.md section 3.4)
       examples\\plugins\\   the example plugins, loaded with --plugin-path or
                     added in Settings > Plugins
       sdk\\          headers, import libraries and CMake files for C++ plugins
@@ -788,7 +788,7 @@ def main(argv=None):
     # Next to bin\, where WorkspaceLibrary::shippedFolder() looks (docs/done/WORKSPACES.md section 5).
     print("  Workspaces", flush=True)
     copy_tree(REPO / "resources/workspaces", deploy_dir / "resources/workspaces")
-    # Where startup.cpp's viewportSchemaFolder() looks (docs/in-progress/VIEWPORT_IN_STAGE.md section 3.4).
+    # Where startup.cpp's viewportSchemaFolder() looks (docs/done/VIEWPORT_IN_STAGE.md section 3.4).
     print("  Schemas", flush=True)
     copy_tree(REPO / "resources/schemas", deploy_dir / "resources/schemas")
     # Next to bin\, where hvtResourceFolder() looks: the shaders of Autodesk's Hydra Viewport
@@ -1350,7 +1350,7 @@ def deploy_linux(args):
     # Next to bin\, where WorkspaceLibrary::shippedFolder() looks (docs/done/WORKSPACES.md section 5).
     print("  Workspaces", flush=True)
     copy_tree(REPO / "resources/workspaces", deploy_dir / "resources/workspaces")
-    # Where startup.cpp's viewportSchemaFolder() looks (docs/in-progress/VIEWPORT_IN_STAGE.md section 3.4).
+    # Where startup.cpp's viewportSchemaFolder() looks (docs/done/VIEWPORT_IN_STAGE.md section 3.4).
     print("  Schemas", flush=True)
     copy_tree(REPO / "resources/schemas", deploy_dir / "resources/schemas")
     # Next to bin\, where hvtResourceFolder() looks: the shaders of Autodesk's Hydra Viewport
@@ -1821,7 +1821,7 @@ def deploy_macos(args):
     copy_tree(REPO / "resources/preview", root / "resources/preview", exclude_files=[".DS_Store"])
     print("  Workspaces", flush=True)
     copy_tree(REPO / "resources/workspaces", root / "resources/workspaces", exclude_files=[".DS_Store"])
-    # Where startup.cpp's viewportSchemaFolder() looks (docs/in-progress/VIEWPORT_IN_STAGE.md section 3.4).
+    # Where startup.cpp's viewportSchemaFolder() looks (docs/done/VIEWPORT_IN_STAGE.md section 3.4).
     print("  Schemas", flush=True)
     copy_tree(REPO / "resources/schemas", root / "resources/schemas", exclude_files=[".DS_Store"])
     print("  Hydra Viewport Toolbox shaders", flush=True)

@@ -8,8 +8,10 @@
 #include <pxr/base/tf/stringUtils.h>
 #include <pxr/base/vt/dictionary.h>
 #include <pxr/usd/sdf/assetPath.h>
+#include <pxr/usd/sdf/changeBlock.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/primSpec.h>
+#include <pxr/usd/sdf/relationshipSpec.h>
 #include <pxr/usd/sdf/types.h>
 #include <pxr/usd/usd/editContext.h>
 #include <pxr/usd/usd/relationship.h>
@@ -70,6 +72,19 @@ SdfPath authoredTarget(const UsdRelationship& rel) {
     return targets.empty() ? SdfPath() : targets.front();
 }
 
+TfToken settingKey(const RenderSettingField& field) {
+    return field.rendererKey.IsEmpty() ? TfToken(field.attribute) : field.rendererKey;
+}
+
+// The settings authored on the prim, in the renderer's types.
+std::map<TfToken, VtValue> readSettings(const UsdPrim& prim, const std::vector<RenderSettingField>& schema) {
+    ResolvedSpec spec;
+    for (const RenderSettingField& field : schema) {
+        if (VtValue value = fieldValue(prim, field); !value.IsEmpty()) spec.namespaced[field.attribute] = std::move(value);
+    }
+    return rendererValues(spec, schema);
+}
+
 bool knownBlend(const std::string& blend) { return blend == "over" || blend == "depthTested"; }
 
 ViewportSetupOrbit readOrbit(const UsdPrim& prim) {
@@ -108,12 +123,7 @@ ViewportSetupRenderer readRenderer(const UsdPrim& prim, bool base) {
     result.enabled = authored<bool>(prim, viewportattr::enabled).value_or(true);
     result.renderer = authored<std::string>(prim, jobattr::renderer).value_or(std::string());
     if (const auto renderer = FinalRenderers::instance().find(result.renderer)) {
-        const std::vector<RenderSettingField> schema = renderer->settingsSchema();
-        ResolvedSpec spec;
-        for (const RenderSettingField& field : schema) {
-            if (VtValue value = fieldValue(prim, field); !value.IsEmpty()) spec.namespaced[field.attribute] = std::move(value);
-        }
-        result.settings = rendererValues(spec, schema);
+        result.settings = readSettings(prim, renderer->settingsSchema());
     }
     result.display = readDisplayOverrides(prim);
     if (!base) {
@@ -163,6 +173,18 @@ void clearAttribute(const UsdPrim& prim, const TfToken& name) {
     if (const UsdAttribute left = prim.GetAttribute(name); left && left.HasAuthoredValue()) left.Block();
 }
 
+// Sets the targets, unless the edit target has just these: setting them again would be a change,
+// and a step to undo.
+bool setTargets(const UsdRelationship& rel, const SdfPathVector& targets) {
+    if (!rel) return false;
+    const SdfRelationshipSpecHandle spec = rel.GetStage()->GetEditTarget().GetRelationshipSpecForScenePath(rel.GetPath());
+    if (spec && spec->GetTargetPathList().IsExplicit()) {
+        const auto there = spec->GetTargetPathList().GetExplicitItems();
+        if (std::equal(there.begin(), there.end(), targets.begin(), targets.end())) return true;
+    }
+    return rel.SetTargets(targets);
+}
+
 // Writes values to one prim in the edit target, and remembers the first it couldn't.
 class PrimWriter {
 public:
@@ -191,7 +213,7 @@ public:
             return;
         }
         if (!rel) rel = m_prim.CreateRelationship(name, custom);
-        if (!rel || !rel.SetTargets({path})) failed(name.GetText());
+        if (!setTargets(rel, {path})) failed(name.GetText());
     }
 
     void setDisplayName(const std::string& name) {
@@ -265,6 +287,13 @@ void nameRenderers(const UsdStagePtr& stage, const SdfPath& setupPath, std::vect
     }
 }
 
+// Whether the prim says anything of the free camera.
+bool hasOrbit(const UsdPrim& prim) {
+    const auto says = [&prim](const char* name) { return prim.GetAttribute(TfToken(name)).HasAuthoredValue(); };
+    return says(viewportattr::orbitTarget) || says(viewportattr::orbitDistance) || says(viewportattr::orbitYaw) ||
+           says(viewportattr::orbitPitch) || says(viewportattr::orbitView) || says(viewportattr::orbitSize);
+}
+
 void writeOrbit(PrimWriter& writer, const ViewportSetupOrbit& orbit) {
     const auto set = [&writer](const char* name, const SdfValueTypeName& type, const VtValue& value) {
         writer.set(name, type, value, SdfVariabilityUniform, /*custom=*/false);
@@ -301,11 +330,15 @@ void writeBaseOnly(PrimWriter& writer, const ViewportSetup* setup) {
 
 void writeRenderer(PrimWriter& writer, const UsdPrim& prim, const ViewportSetupRenderer& renderer, const ViewportSetup* baseOf) {
     writer.setDisplayName(renderer.name);
-    writer.set(viewportattr::enabled, SdfValueTypeNames->Bool, unlessDefault(renderer.enabled, true));
+    const auto known = FinalRenderers::instance().find(renderer.renderer);
+    // A viewport switches off a renderer that isn't installed. That is no reason to have it off
+    // where it is.
+    const bool stays = !known && !renderer.renderer.empty() && authored<std::string>(prim, jobattr::renderer) == renderer.renderer;
+    if (!stays) writer.set(viewportattr::enabled, SdfValueTypeNames->Bool, unlessDefault(renderer.enabled, true));
     writer.set(jobattr::renderer, SdfValueTypeNames->String, renderer.renderer.empty() ? VtValue() : VtValue(renderer.renderer));
-    if (const auto known = FinalRenderers::instance().find(renderer.renderer)) {
+    if (known) {
         for (const RenderSettingField& field : known->settingsSchema()) {
-            const auto set = renderer.settings.find(field.rendererKey.IsEmpty() ? TfToken(field.attribute) : field.rendererKey);
+            const auto set = renderer.settings.find(settingKey(field));
             if (set == renderer.settings.end() || set->second.IsEmpty()) {
                 clearAttribute(prim, TfToken(field.attribute));
             } else if (!setFieldValue(prim, field, set->second)) {
@@ -366,22 +399,39 @@ void nameFinalRenderSettings(const UsdStagePtr& stage) {
     layer->SetField(SdfPath::AbsoluteRootPath(), UsdRenderTokens->renderSettingsPrimPath, VtValue(path.GetString()));
 }
 
-// Whether a setup can be written at `path` at all.
-bool canWrite(const UsdStagePtr& stage, const SdfPath& path, const ViewportSetup& setup, std::string* error) {
+// The layers whose customLayerData names the setup at `path`: of the two that a stage's metadata
+// is read from.
+std::vector<SdfLayerHandle> layersNaming(const UsdStagePtr& stage, const SdfPath& path) {
+    std::vector<SdfLayerHandle> layers;
+    for (const SdfLayerHandle& layer : {stage->GetSessionLayer(), stage->GetRootLayer()}) {
+        if (!layer) continue;
+        const VtValue named = layer->GetFieldDictValueByKey(SdfPath::AbsoluteRootPath(), SdfFieldKeys->CustomLayerData, TfToken(kPointer));
+        if (named.IsHolding<std::string>() && named.UncheckedGet<std::string>() == path.GetString()) layers.push_back(layer);
+    }
+    return layers;
+}
+
+}  // namespace
+
+namespace {
+bool canEditTarget(const UsdStagePtr& stage, std::string* error) {
     if (!stage) return fail(error, "There is no stage.");
-    if (!path.IsAbsolutePath() || !path.IsPrimPath()) return fail(error, path.GetString() + " can't be a prim's path.");
-    if (setup.renderers.empty()) return fail(error, "The setup has no renderer.");
     const SdfLayerHandle layer = stage->GetEditTarget().GetLayer();
     if (!layer || !stage->HasLocalLayer(layer)) return fail(error, "The edit target isn't one of the stage's own layers.");
     if (!layer->PermissionToEdit()) return fail(error, layer->GetDisplayName() + " can't be edited.");
     if (stage->IsLayerMuted(layer->GetIdentifier())) return fail(error, layer->GetDisplayName() + " is muted.");
+    return true;
+}
+}  // namespace
+
+bool canWriteViewportSetup(const UsdStagePtr& stage, const SdfPath& path, std::string* error) {
+    if (stage && (!path.IsAbsolutePath() || !path.IsPrimPath())) return fail(error, path.GetString() + " can't be a prim's path.");
+    if (!canEditTarget(stage, error)) return false;
     const UsdPrim there = stage->GetPrimAtPath(path);
     if (!there || !there.IsDefined()) return true;
     if (!usdcc::usd::isViewportSetup(there)) return fail(error, path.GetString() + " is a prim of another type.");
     return !tooNew(there, error);
 }
-
-}  // namespace
 
 std::vector<SdfPath> viewportSetups(const UsdStagePtr& stage) {
     std::vector<SdfPath> paths;
@@ -407,10 +457,15 @@ SdfPath stageViewportSetup(const UsdStagePtr& stage) {
     return prim && prim.IsActive() && prim.IsDefined() && usdcc::usd::isViewportSetup(prim) ? path : SdfPath();
 }
 
-bool setStageViewportSetup(const UsdStagePtr& stage, const SdfPath& path, std::string* error) {
+bool canSetStageViewportSetup(const UsdStagePtr& stage, std::string* error) {
     if (!stage) return fail(error, "There is no stage.");
     const SdfLayerHandle layer = metadataLayer(stage);
-    if (!layer->PermissionToEdit()) return fail(error, layer->GetDisplayName() + " can't be edited.");
+    return layer->PermissionToEdit() || fail(error, layer->GetDisplayName() + " can't be edited.");
+}
+
+bool setStageViewportSetup(const UsdStagePtr& stage, const SdfPath& path, std::string* error) {
+    if (!canSetStageViewportSetup(stage, error)) return false;
+    const SdfLayerHandle layer = metadataLayer(stage);
     const TfToken key(kPointer);
     if (path.IsEmpty()) {
         layer->EraseFieldDictValueByKey(SdfPath::AbsoluteRootPath(), SdfFieldKeys->CustomLayerData, key);
@@ -442,6 +497,7 @@ std::optional<ViewportSetup> readViewportSetup(const UsdStagePtr& stage, const S
     ViewportSetup setup;
     setup.name = prim.GetDisplayName();
     setup.orbit = readOrbit(prim);
+    setup.hasOrbit = hasOrbit(prim);
     for (const UsdPrim& renderer : listedRenderers(prim)) {
         const bool base = setup.renderers.empty();
         setup.renderers.push_back(renderer ? readRenderer(renderer, base) : ViewportSetupRenderer());
@@ -457,7 +513,8 @@ std::optional<ViewportSetup> readViewportSetup(const UsdStagePtr& stage, const S
 }
 
 bool writeViewportSetup(const UsdStagePtr& stage, const SdfPath& path, ViewportSetup& setup, std::string* error) {
-    if (!canWrite(stage, path, setup, error)) return false;
+    if (setup.renderers.empty()) return fail(error, "The setup has no renderer.");
+    if (!canWriteViewportSetup(stage, path, error)) return false;
     // The layer itself, not a variant in it that is being edited.
     const SdfLayerHandle layer = stage->GetEditTarget().GetLayer();
     const UsdEditContext context(stage, stage->GetEditTargetForLocalLayer(layer));
@@ -482,11 +539,6 @@ bool writeViewportSetup(const UsdStagePtr& stage, const SdfPath& path, ViewportS
     for (const ViewportSetupRenderer& renderer : setup.renderers) {
         const SdfPath child = path.AppendChild(TfToken(renderer.id));
         targets.push_back(child);
-        const UsdPrim there = stage->GetPrimAtPath(child);
-        const bool kept = there && there.IsDefined() && !renderer.renderer.empty() &&
-                          !FinalRenderers::instance().find(renderer.renderer) &&
-                          authored<std::string>(there, jobattr::renderer) == renderer.renderer;
-        if (kept) continue;
         const UsdRenderSettings settings = UsdRenderSettings::Define(stage, child);
         if (!settings) return fail(error, child.GetString() + " can't be made in " + layer->GetDisplayName() + ".");
         PrimWriter childWriter(settings.GetPrim());
@@ -496,7 +548,7 @@ bool writeViewportSetup(const UsdStagePtr& stage, const SdfPath& path, ViewportS
     const TfToken layersName(viewportattr::layers);
     UsdRelationship layers = prim.GetRelationship(layersName);
     if (!layers) layers = prim.CreateRelationship(layersName, /*custom=*/false);
-    if (!layers || !layers.SetTargets(targets)) return fail(error, "The layers of " + path.GetString() + " can't be written.");
+    if (!setTargets(layers, targets)) return fail(error, "The layers of " + path.GetString() + " can't be written.");
 
     // Layers that were taken away. One a weaker layer has too stays, without being listed.
     for (const UsdPrim& old : before) {
@@ -506,12 +558,54 @@ bool writeViewportSetup(const UsdStagePtr& stage, const SdfPath& path, ViewportS
     return true;
 }
 
+std::vector<SdfLayerHandle> viewportSetupLayers(const UsdStagePtr& stage, const SdfPath& path, std::string* error) {
+    const UsdPrim prim = stage && path.IsAbsolutePath() && path.IsPrimPath() ? stage->GetPrimAtPath(path) : UsdPrim();
+    if (!prim || !usdcc::usd::isViewportSetup(prim)) {
+        fail(error, path.GetString() + " isn't a viewport's setup.");
+        return {};
+    }
+    std::vector<SdfLayerHandle> layers;
+    for (const SdfPrimSpecHandle& spec : prim.GetPrimStack()) {
+        const SdfLayerHandle layer = spec->GetLayer();
+        if (!stage->HasLocalLayer(layer) || spec->GetPath() != path) {
+            fail(error, path.GetString() + " comes from " + layer->GetDisplayName() + ", by a reference or a variant.");
+            return {};
+        }
+        layers.push_back(layer);
+    }
+    for (const SdfLayerHandle& layer : layersNaming(stage, path)) {
+        if (std::find(layers.begin(), layers.end(), layer) == layers.end()) layers.push_back(layer);
+    }
+    for (const SdfLayerHandle& layer : layers) {
+        if (layer->PermissionToEdit()) continue;
+        fail(error, layer->GetDisplayName() + " can't be edited.");
+        return {};
+    }
+    return layers;
+}
+
+bool removeViewportSetup(const UsdStagePtr& stage, const SdfPath& path, std::string* error) {
+    const std::vector<SdfLayerHandle> layers = viewportSetupLayers(stage, path, error);
+    if (layers.empty()) return false;
+    {
+        const SdfChangeBlock block;
+        for (const SdfLayerHandle& layer : layersNaming(stage, path)) {
+            layer->EraseFieldDictValueByKey(SdfPath::AbsoluteRootPath(), SdfFieldKeys->CustomLayerData, TfToken(kPointer));
+        }
+        for (const SdfLayerHandle& layer : layers) {
+            const SdfPrimSpecHandle spec = layer->GetPrimAtPath(path);
+            if (spec) spec->GetRealNameParent()->RemoveNameChild(spec);
+        }
+    }
+    return !stage->GetPrimAtPath(path) || fail(error, path.GetString() + " is still there: something else defines it.");
+}
+
 std::vector<TfToken> freeTextSettings(const ViewportSetupRenderer& renderer) {
     std::vector<TfToken> keys;
     const auto known = FinalRenderers::instance().find(renderer.renderer);
     if (!known) return keys;
     for (const RenderSettingField& field : known->settingsSchema()) {
-        const TfToken key = field.rendererKey.IsEmpty() ? TfToken(field.attribute) : field.rendererKey;
+        const TfToken key = settingKey(field);
         const auto set = renderer.settings.find(key);
         if (set == renderer.settings.end()) continue;
         std::string text;
@@ -529,6 +623,112 @@ std::vector<TfToken> freeTextSettings(const ViewportSetupRenderer& renderer) {
         if (!choice) keys.push_back(key);
     }
     return keys;
+}
+
+// --- The final render ---------------------------------------------------------------
+
+std::optional<ViewportSetupRenderer> readFinalRenderer(const UsdStagePtr& stage, std::string* error) {
+    const SdfPath path = stage ? defaultRenderSettings(stage) : SdfPath();
+    if (path.IsEmpty()) {
+        fail(error, "The stage has no final render settings.");
+        return std::nullopt;
+    }
+    const UsdPrim prim = stage->GetPrimAtPath(path);
+    ResolvedSpec spec;
+    spec.options = readJobOptions(prim);
+    ViewportSetupRenderer result;
+    result.id = path.GetName();
+    result.renderer = resolvedRendererId(spec);
+    const auto known = FinalRenderers::instance().find(result.renderer);
+    if (!known) {
+        fail(error, result.renderer.empty() ? "There is no renderer." : result.renderer + " isn't installed.");
+        return std::nullopt;
+    }
+    const std::vector<RenderSettingField> schema = known->settingsSchema();
+    result.settings = readSettings(prim, schema);
+    for (const RenderSettingField& field : schema) {
+        if (VtValue value = roleValue(prim, field); !value.IsEmpty()) result.settings.emplace(settingKey(field), std::move(value));
+    }
+    return result;
+}
+
+bool canWriteFinalRenderer(const UsdStagePtr& stage, std::string* error) {
+    if (!canEditTarget(stage, error)) return false;
+    if (!defaultRenderSettings(stage).IsEmpty()) return true;
+    // The new prim is named in the stage's metadata.
+    const SdfLayerHandle layer = metadataLayer(stage);
+    return layer->PermissionToEdit() || fail(error, layer->GetDisplayName() + " can't be edited.");
+}
+
+SdfPath writeFinalRenderer(const UsdStagePtr& stage, const std::string& renderer, const std::map<TfToken, VtValue>& settings,
+                           std::string* error) {
+    if (!canWriteFinalRenderer(stage, error)) return {};
+    const auto known = FinalRenderers::instance().find(renderer);
+    if (!known) {
+        fail(error, renderer.empty() ? "There is no renderer." : renderer + " isn't installed.");
+        return {};
+    }
+    const UsdEditContext context(stage, stage->GetEditTargetForLocalLayer(stage->GetEditTarget().GetLayer()));
+    SdfPath path = defaultRenderSettings(stage);
+    if (path.IsEmpty()) path = createRenderSettings(stage);
+    const UsdPrim prim = path.IsEmpty() ? UsdPrim() : stage->GetPrimAtPath(path);
+    if (!prim) {
+        fail(error, "The final render settings can't be made.");
+        return {};
+    }
+    const auto cannot = [&](const std::string& attribute) {
+        fail(error, attribute + " on " + path.GetString() + " can't be written: a stronger layer has it, or it is of another type.");
+        return SdfPath();
+    };
+    if (authored<std::string>(prim, jobattr::renderer) != renderer && !setJobOption(prim, jobattr::renderer, VtValue(renderer))) {
+        return cannot(jobattr::renderer);
+    }
+
+    const std::vector<RenderSettingField> schema = known->settingsSchema();
+    ViewportSetupRenderer there;
+    there.renderer = renderer;
+    there.settings = readSettings(prim, schema);
+    const std::vector<TfToken> texts = freeTextSettings(there);
+    // The roles that a setting written here has: another one of the same role doesn't clear them.
+    std::set<std::string> written;
+    for (const RenderSettingField& field : schema) {
+        const auto wanted = settings.find(settingKey(field));
+        if (wanted != settings.end() && !wanted->second.IsEmpty() && !field.role.empty()) written.insert(field.role);
+    }
+    for (const RenderSettingField& field : schema) {
+        const TfToken key = settingKey(field);
+        const auto wanted = settings.find(key);
+        if (wanted == settings.end() || wanted->second.IsEmpty()) {
+            if (std::find(texts.begin(), texts.end(), key) != texts.end()) continue;
+            clearAttribute(prim, TfToken(field.attribute));
+            if (!field.role.empty() && !written.count(field.role)) clearAttribute(prim, TfToken(roles::attribute(field.role)));
+            continue;
+        }
+        // What is there already isn't set again, which would be a change to undo.
+        const auto had = there.settings.find(key);
+        if ((had == there.settings.end() || had->second != wanted->second) && !setFieldValue(prim, field, wanted->second)) {
+            return cannot(field.attribute);
+        }
+        // For other renderers, as its role (docs/done/FINAL_RENDER.md §2.2).
+        if (!field.role.empty() && roleValue(prim, field) != wanted->second && !setRoleValue(prim, field, wanted->second)) {
+            return cannot(roles::attribute(field.role));
+        }
+    }
+
+    // As the final render will read it.
+    const std::optional<ViewportSetupRenderer> after = readFinalRenderer(stage, error);
+    if (!after) return {};
+    if (after->renderer != renderer) return cannot(jobattr::renderer);
+    for (const RenderSettingField& field : schema) {
+        const TfToken key = settingKey(field);
+        const auto wanted = settings.find(key), is = after->settings.find(key);
+        const bool same = wanted == settings.end() || wanted->second.IsEmpty()
+                              ? is == after->settings.end() || written.count(field.role) ||
+                                    std::find(texts.begin(), texts.end(), key) != texts.end()
+                              : is != after->settings.end() && is->second == wanted->second;
+        if (!same) return cannot(field.attribute);
+    }
+    return path;
 }
 
 }  // namespace usdcc::render

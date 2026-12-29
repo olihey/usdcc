@@ -59,6 +59,7 @@ void openInitialStage(AppContext& ctx) {
         // A URL given on the command line: its host may be contacted, for this session.
         assets::allowHostOfUrl(positional.front().toStdString());
         initialStage = stageManager.openStage(positional.front().toStdString());
+        ctx.initialStage = initialStage;
     }
     if (positional.size() > 1) {
         USDCC_LOG_WARNING("usdcc.app", "Only one stage can be opened from the command line; ignored {}",
@@ -125,6 +126,9 @@ void showStagesAsTheyOpen(AppContext& ctx) {
             // Open Stage's options, Make current off: its viewport goes behind, and
             // the current stage stays (docs/done/WORKSPACES.md §8.2).
             const usd::StageOpener::Options* opening = stageOpener->adopting();
+            // The first viewport to show it, which may be one of those below, is set up as the
+            // stage says (docs/done/VIEWPORT_IN_STAGE.md §5).
+            usd::ViewportViewPanel::openWithStageSetup(stage);
             const bool behind = opening && opening->makeCurrent == usd::StageOpener::Options::MakeCurrent::No;
             auto focus = [&](ui::ViewPanel* panel) {
                 if (behind) return;

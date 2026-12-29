@@ -11,6 +11,7 @@
 #include "usdcc/usd/viewport_display.h"
 
 #include <pxr/base/gf/camera.h>
+#include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/common.h>
 
@@ -26,6 +27,10 @@
 class QAction;
 class QDialog;
 class QTimer;
+
+namespace usdcc::render {
+struct ViewportSetup;
+}  // namespace usdcc::render
 
 namespace usdcc::usd {
 
@@ -262,6 +267,42 @@ public:
     // Overrides one of a layer's settings, or drops the override.
     void setLayerSetting(const std::string& id, const PXR_NS::TfToken& key, const std::optional<PXR_NS::VtValue>& value);
 
+    // How this viewport is set up, kept in the stage as a prim
+    // (docs/done/VIEWPORT_IN_STAGE.md §4): the camera, the renderer, the layers and their
+    // settings. The options menu's Stage Setup.
+    usdcc::render::ViewportSetup stageSetup() const;
+    // Where a save goes: with a `name`, or a path, to the stage's setup of that name or a new one.
+    // Without, to the setup this viewport was last saved to or loaded from, else the one the stage
+    // opens with, else a new "Main". Empty without a stage.
+    PXR_NS::SdfPath stageSetupPath(const std::string& name = {}) const;
+    // Saves it there, as one undo step, and returns the path; empty with `error` if it can't.
+    // `openWith` says whether the stage opens with it. Unset leaves that as it is, but for the
+    // stage's first setup, saved without a name: it opens with that.
+    PXR_NS::SdfPath saveStageSetup(const std::string& name = {}, std::optional<bool> openWith = std::nullopt,
+                                   std::string* error = nullptr);
+    // Sets this viewport up as the prim at `path` says. What it names and isn't there (a renderer,
+    // a camera, a pass) is left out, with a toast. Settings that are free text may name files to
+    // write or code to load (§5): they are left out too unless `freeText`, but for those the
+    // viewport has already, and `leftOut` gets their attributes. False with `error` if there is no
+    // such setup.
+    bool loadStageSetup(const PXR_NS::SdfPath& path, bool freeText, std::vector<std::string>* leftOut = nullptr,
+                        std::string* error = nullptr);
+    // `stage` was opened: the first viewport that shows it sets itself up as the stage says (§5),
+    // now if one shows it already. Settings > Viewport > The stage's viewport setup may ask first,
+    // or leave it. For a stage opened by the user or a script, not one a session restores.
+    static void openWithStageSetup(const StageRefPtr& stage);
+    // The renderer and the settings set in this viewport, copied to the stage's final render, as
+    // one undo step, and back (§6: writeFinalRenderer(), readFinalRenderer()). The first returns
+    // the RenderSettings prim's path; empty with `error` if it can't. The second leaves free text
+    // out as loadStageSetup() does. False with `error`: canTakeFromFinalRender().
+    PXR_NS::SdfPath useForFinalRender(std::string* error = nullptr);
+    bool takeFromFinalRender(bool freeText, std::vector<std::string>* leftOut = nullptr, std::string* error = nullptr);
+    // Whether the stage has a final render whose renderer draws in a viewport, with why not.
+    bool canTakeFromFinalRender(std::string* error = nullptr) const;
+    // One undo step each. An empty path: the stage opens without a setup.
+    bool deleteStageSetup(const PXR_NS::SdfPath& path, std::string* error = nullptr);
+    bool setStageOpensWith(const PXR_NS::SdfPath& path, std::string* error = nullptr);
+
     // Copies the currently-viewed stage, the current render delegate, the layers, the
     // camera position, and the display and renderer settings overrides onto the
     // duplicate — see ViewPanel::duplicate().
@@ -329,6 +370,47 @@ private:
     void runRendererCommandInteractively(const RendererCommand& command, const std::string& layer);
     void addShadingEntries(QMenu* menu);
     void addCameraEntries(QMenu* menu);
+    // Stage Setup, in viewport_stage_setup.cpp as all of it is.
+    void addStageSetupEntries(QMenu* menu);
+    void saveStageSetupFromMenu(const std::string& name, std::optional<bool> openWith);
+    void saveStageSetupAs();
+    void loadStageSetupFromMenu(const PXR_NS::SdfPath& path);
+    bool editStageSetups(const QString& description, const std::vector<PXR_NS::SdfLayerHandle>& layers,
+                         const std::function<bool()>& edit);
+    // A free text setting of a setup.
+    struct StageSetupText {
+        std::size_t renderer;  // its place in the setup's list
+        PXR_NS::TfToken key;
+        std::string attribute;
+        std::string value;
+    };
+    // Those the viewport doesn't have already.
+    std::vector<StageSetupText> newTexts(const usdcc::render::ViewportSetup& setup) const;
+    // For a session.
+    QJsonObject stageSetupToJson() const;
+    void stageSetupFromJson(const QJsonObject& json);
+    // An id is used again once its layer is gone, and the next one isn't the same prim.
+    void forgetRemovedLayers();
+    void nameStandIn();
+    struct StageSetupLoad {
+        bool freeText = false;
+        // What comes before a setup when its stage opens: a workspace's camera, and
+        // HD_DEFAULT_RENDERER.
+        bool keepCamera = false;
+        bool keepRenderer = false;
+    };
+    bool applyStageSetup(const PXR_NS::SdfPath& path, const StageSetupLoad& load, std::vector<std::string>* leftOut, std::string* error);
+    // Takes the setup of a stage openWithStageSetup() was given, if no viewport has yet.
+    void setUpAsStageOpens();
+    void askForOpeningSetup(const PXR_NS::SdfPath& path);
+    // Whether to load `texts` too; nothing: not to load at all.
+    std::optional<bool> askForTexts(const QString& title, const std::vector<StageSetupText>& texts);
+    // The final render's renderer as the base of a setup without anything else.
+    std::optional<usdcc::render::ViewportSetup> finalRenderSetup(std::string* error) const;
+    void useForFinalRenderFromMenu();
+    void takeFromFinalRenderFromMenu();
+    void addFinalRenderEntries(QMenu* menu);
+    void applyOpeningSetup(const PXR_NS::SdfPath& path);
     // The workspace camera's "path" (docs/done/WORKSPACES.md §3.5.5): looks through it, once the
     // stage has it. Whether it does.
     bool lookThroughSpecCamera();
@@ -357,6 +439,17 @@ private:
     QPointer<QDialog> m_displayDialog;
     RendererOverrides m_rendererOverrides;
     QPointer<QDialog> m_layersDialog;
+    // The setup of the stage that this viewport was last saved to or loaded from.
+    struct StageSetupLink {
+        PXR_NS::SdfPath path;
+        std::map<std::string, std::string> layerPrims;  // the prim's name by the layer's id
+        // The setup's own renderer if it isn't installed, and the one shown for it.
+        std::string missingBase;
+        PXR_NS::TfToken standIn;
+        // The settings a load left out (§5), by the prim's name: a save keeps the setup's own.
+        std::map<std::string, std::vector<std::string>> leftOut;
+    };
+    StageSetupLink m_stageSetup;
     // What anyRendererSettingsChanged() last told, to tell only a real change.
     struct RendererState {
         PXR_NS::TfToken pluginId;

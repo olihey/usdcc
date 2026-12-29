@@ -1,6 +1,6 @@
 #pragma once
 
-// How a viewport is set up, as prims of the stage (docs/in-progress/VIEWPORT_IN_STAGE.md): the
+// How a viewport is set up, as prims of the stage (docs/done/VIEWPORT_IN_STAGE.md): the
 // renderers drawn over each other with their settings, and the camera. Read from a UsdccViewport
 // prim and written to one. Nothing here knows a viewport: the panel turns its state into a
 // ViewportSetup and back.
@@ -11,6 +11,7 @@
 #include <pxr/base/gf/vec3d.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/value.h>
+#include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/stage.h>
 
@@ -92,6 +93,7 @@ struct USDCC_RENDER_API ViewportSetupOrbit {
 struct USDCC_RENDER_API ViewportSetup {
     std::string name;  // as typed, the prim's display name; may be empty
     ViewportSetupOrbit orbit;
+    bool hasOrbit = true;    // false for one read from a prim that says nothing of the free camera
     PXR_NS::SdfPath camera;  // the stage camera looked through; empty: the free camera
     // As the Viewport/resolution setting has it: "fill", "renderSettings" or "1920x1080".
     std::string resolution = "fill";
@@ -116,6 +118,8 @@ USDCC_RENDER_API PXR_NS::SdfPath stageViewportSetup(const PXR_NS::UsdStagePtr& s
 // Names it, or with an empty path takes the name away. In the root layer, or in the session
 // layer when that is the edit target. False with `error` if that layer can't be edited.
 USDCC_RENDER_API bool setStageViewportSetup(const PXR_NS::UsdStagePtr& stage, const PXR_NS::SdfPath& path, std::string* error);
+// Whether that layer can be edited, with why not.
+USDCC_RENDER_API bool canSetStageViewportSetup(const PXR_NS::UsdStagePtr& stage, std::string* error);
 
 // A path under /Render/Viewports that is free, for a setup the user called `name`.
 USDCC_RENDER_API PXR_NS::SdfPath newViewportSetupPath(const PXR_NS::UsdStagePtr& stage, const std::string& name);
@@ -129,7 +133,7 @@ USDCC_RENDER_API std::optional<ViewportSetup> readViewportSetup(const PXR_NS::Us
 // Writes `setup` to the prim at `path`, made if it isn't there, in the edit target's layer and
 // outside any variant (§4). Only a setup's own attributes and the renderers' settings change.
 // A value `setup` doesn't have is blocked where a weaker layer has one. A renderer that isn't
-// installed keeps its prim as it is.
+// installed keeps its settings, which can't be told, and whether it is drawn.
 //
 // Gives each renderer whose id can't be a prim's name one that can, in `setup` too. If the stage
 // has final render settings that it doesn't name, names the ones usdcc uses, as other programs
@@ -137,10 +141,37 @@ USDCC_RENDER_API std::optional<ViewportSetup> readViewportSetup(const PXR_NS::Us
 // anything is, but for an attribute that is there with a type its value has no form in.
 USDCC_RENDER_API bool writeViewportSetup(const PXR_NS::UsdStagePtr& stage, const PXR_NS::SdfPath& path, ViewportSetup& setup,
                                          std::string* error);
+// Whether a setup can be written there, with why not.
+USDCC_RENDER_API bool canWriteViewportSetup(const PXR_NS::UsdStagePtr& stage, const PXR_NS::SdfPath& path, std::string* error);
+
+// Takes the setup at `path` off the stage: out of every layer that has it, with the metadata that
+// names it. False with `error`, changing nothing, where viewportSetupLayers() gives none.
+USDCC_RENDER_API bool removeViewportSetup(const PXR_NS::UsdStagePtr& stage, const PXR_NS::SdfPath& path, std::string* error);
+// The layers that changes, for undo. None, with `error`, if it can't be done: a referenced file
+// or a variant has the setup, or a layer can't be edited.
+USDCC_RENDER_API std::vector<PXR_NS::SdfLayerHandle> viewportSetupLayers(const PXR_NS::UsdStagePtr& stage, const PXR_NS::SdfPath& path,
+                                                                         std::string* error);
 
 // The settings of `renderer` that are free text, by key: not a number, a switch or one of the
 // setting's choices. Some name files to write or code to load, so a stage's are never applied
 // without asking (§5).
 USDCC_RENDER_API std::vector<PXR_NS::TfToken> freeTextSettings(const ViewportSetupRenderer& renderer);
+
+// --- The final render (§6) ---
+
+// The renderer and the settings the stage's final render has: of its default RenderSettings prim
+// (defaultRenderSettings()), a setting it doesn't have from its role. Only `id`, the prim's name,
+// `renderer` and `settings` are set. Nothing, with `error`, without such a prim or if its renderer
+// isn't installed.
+USDCC_RENDER_API std::optional<ViewportSetupRenderer> readFinalRenderer(const PXR_NS::UsdStagePtr& stage, std::string* error);
+// Gives that prim `renderer` with `settings`, by key, and returns its path; the prim is made if
+// there is none (createRenderSettings()). The renderer's other settings and their roles are
+// cleared, but for free text, which `settings` has to replace: files are the final render's own.
+// Another renderer's settings, the camera, the resolution and the products stay. In the edit
+// target's layer, outside any variant. Empty, with `error`, if it can't be written.
+USDCC_RENDER_API PXR_NS::SdfPath writeFinalRenderer(const PXR_NS::UsdStagePtr& stage, const std::string& renderer,
+                                                    const std::map<PXR_NS::TfToken, PXR_NS::VtValue>& settings, std::string* error);
+// Whether it can, with why not.
+USDCC_RENDER_API bool canWriteFinalRenderer(const PXR_NS::UsdStagePtr& stage, std::string* error);
 
 }  // namespace usdcc::render

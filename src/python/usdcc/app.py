@@ -777,6 +777,40 @@ class Viewport:
         """Takes one away, by itself or its id; ValueError if the viewport hasn't it."""
         _app().remove_viewport_layer(self._id, layer.id if isinstance(layer, ViewportLayer) else layer)
 
+    def stage_setups(self) -> list[str]:
+        """The paths of the viewport setups its stage has (docs/done/VIEWPORT_IN_STAGE.md):
+        ``["/Render/Viewports/Main"]``."""
+        return list(_app().viewport_stage_setups(self._id))
+
+    def save_to_stage(self, name: str = "", open_with: bool | None = None) -> str:
+        """Saves how it is set up (the camera, the renderer, the layers and their settings) as a
+        prim of its stage, as one undo step, and returns the prim's path. ``name`` is a setup's
+        name or path, or a new name; "" is the one Save to Stage in its options menu takes.
+        ``open_with`` says whether the stage opens with it; None leaves that as it is, but the
+        first setup saved without a name is the one it opens with. RuntimeError if the edit
+        target can't have it."""
+        return _app().save_viewport_to_stage(self._id, name, open_with)
+
+    def load_from_stage(self, name: str = "", free_text: bool = False) -> list[str]:
+        """Sets it up as a setup of its stage says, by name or path; "" is the one
+        ``save_to_stage()`` would write to. ValueError if there is no such setup. Settings that are
+        free text can name files to write or code to load, so they are left out unless
+        ``free_text``: returns the attributes left out."""
+        return list(_app().load_viewport_from_stage(self._id, name, free_text))
+
+    def use_for_final_render(self) -> str:
+        """Gives its renderer and the settings set in it to the stage's final render, as one undo
+        step, and returns the path of its RenderSettings prim, made if there is none. That
+        renderer's other settings there go back to their defaults, but for free text such as a
+        file's name. RuntimeError if the edit target can't have it."""
+        return _app().use_viewport_for_final_render(self._id)
+
+    def take_from_final_render(self, free_text: bool = False) -> list[str]:
+        """Takes the renderer of the stage's final render and its settings; the stage isn't edited.
+        ValueError if it has none, or one that doesn't draw in a viewport. Free text is left out as
+        ``load_from_stage()`` does, and returned."""
+        return list(_app().take_viewport_from_final_render(self._id, free_text))
+
     @property
     def base_shown(self) -> bool:
         """Whether its own renderer is drawn under the layers. Without it they lie over the
