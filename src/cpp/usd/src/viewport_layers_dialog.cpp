@@ -100,7 +100,7 @@ public:
         m_scale->setObjectName(QStringLiteral("layerScale"));
         m_scale->addItem(tr("As the viewport"), 0);
         for (const int scale : kRenderScales) m_scale->addItem(tr("%1 %").arg(scale), scale);
-        m_scale->setToolTip(tr("Of the viewport's size: a lower one renders faster, and is scaled up"));
+        m_scale->setToolTip(tr("Of the viewport's resolution, or its size on screen: a lower one renders faster, and is scaled up"));
         m_shading = new QComboBox(this);
         m_shading->setObjectName(QStringLiteral("layerShading"));
         for (const ShadingMode shading : kShadingModes) {

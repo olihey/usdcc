@@ -274,4 +274,15 @@ std::pair<int, int> scaledBufferSize(int width, int height, int percent) {
     return {std::max(1, int(std::lround(width * f))), std::max(1, int(std::lround(height * f)))};
 }
 
+std::pair<int, int> resolutionBufferSize(const PixelRect& part, const PixelRect& gate, const std::optional<Resolution>& resolution,
+                                         bool capped) {
+    if (!resolution || gate.width <= 0 || gate.height <= 0) return {std::max(1, part.width), std::max(1, part.height)};
+    const double across = double(resolution->width) / gate.width, down = double(resolution->height) / gate.height;
+    // The gate has the resolution's shape but for its whole pixels: either side tells.
+    if (capped && (across > 1.0 || down > 1.0)) return {std::max(1, part.width), std::max(1, part.height)};
+    const double width = part.width * across, height = part.height * down;
+    const double fits = std::min(1.0, kMaxResolution / std::max({width, height, 1.0}));
+    return {std::max(1, int(std::lround(width * fits))), std::max(1, int(std::lround(height * fits)))};
+}
+
 }  // namespace usdcc::usd

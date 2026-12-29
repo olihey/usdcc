@@ -289,7 +289,7 @@ void ViewportLayers::render(Engine& engine, const ViewportLayer& layer, const Fr
     }
     QSize size = frame.size;
     if (layer.renderScale) {
-        const auto [width, height] = scaledBufferSize(frame.targetSize.width(), frame.targetSize.height(), *layer.renderScale);
+        const auto [width, height] = scaledBufferSize(frame.fullSize.width(), frame.fullSize.height(), *layer.renderScale);
         size = QSize(width, height);
     }
     const bool drawsModes = HydraViewportWindow::rendererDrawsShadingModes(layer.renderer);
@@ -406,9 +406,13 @@ void ViewportLayers::blend(Engine& engine, const ViewportLayer& layer, const Fra
     gl->glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     gl->glActiveTexture(GL_TEXTURE0);
     gl->glBindTexture(GL_TEXTURE_2D, engine.framebuffer->texture());
-    // Only a render scale below 100 % needs more than the nearest.
-    const GLint filter = engine.framebuffer->size() == frame.targetSize ? GL_NEAREST : GL_LINEAR;
-    gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+    // Only a picture of another size (a resolution, a render scale) needs more than the nearest;
+    // one more than twice as large its mipmaps too, or pixels would be skipped.
+    const QSize drawn = engine.framebuffer->size();
+    const GLint filter = drawn == frame.targetSize ? GL_NEAREST : GL_LINEAR;
+    const bool mipmaps = drawn.width() > frame.targetSize.width() * 2 || drawn.height() > frame.targetSize.height() * 2;
+    if (mipmaps) gl->glGenerateMipmap(GL_TEXTURE_2D);
+    gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mipmaps ? GL_LINEAR_MIPMAP_LINEAR : filter);
     gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
     program.bind();
     program.setUniformValue("picture", 0);

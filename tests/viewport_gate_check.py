@@ -5,13 +5,13 @@ by hand:
 
 By default Hydra renders the gate alone. For two shapes of gate, and for what else draws in the
 viewport (the grid, a selection's outline, layers, also with the renderer under them hidden, Hidden
-Line, a render scale), the picture is
-compared with the one that has the scene around the gate too: `inside` is how much of the gate
-differs, which has to be 0 with Storm (render scale samples other points: a little), and `outside`
-how much around it isn't the background, which has to be 0. Then a click on a prim in the gate and
-on one outside it, and the size of a playblast's frame. VG_RENDERER is the renderer (default
-Storm). VG_OUT/result.json has it all; VG_OUT/*.png are the pictures. The app quits at the end.
-The window must be visible.
+Line, a render scale), the picture is compared with the one that has the scene around the gate too:
+`inside` is how much of the gate differs, which has to be next to nothing with Storm (under 1 %, and
+2 % at a render scale: the two pictures are scaled to the gate from slightly different points), and
+`outside` how much around it isn't the background, which has to be 0. Then a click on a prim in the
+gate and on one outside it, and the size of a playblast's frame, which is the resolution.
+VG_RENDERER is the renderer (default Storm). VG_OUT/result.json has it all; VG_OUT/*.png are the
+pictures. The app quits at the end. The window must be visible.
 """
 
 import json

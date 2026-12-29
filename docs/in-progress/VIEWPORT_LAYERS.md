@@ -73,7 +73,7 @@ renderNow()
   transform would be right for light added to light, but needs every delegate's linear buffer in one
   place. Not planned, but for lines in mirrors (§3.1).
 - **Sizes:** a layer renders at the viewport's render scale, or at one of its own (100, 75, 50 or 25 % of the
-  viewport), as it's scaled when blended: sharp lines over a path tracer at 50 %, or the other way round.
+  viewport, or of its resolution), as it's scaled when blended: sharp lines over a path tracer at 50 %, or the other way round.
 
 **Alternatives set aside:**
 

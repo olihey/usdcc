@@ -212,6 +212,14 @@ QStringList playblast(HydraViewportWindow& window, Stage& stage, const Playblast
     if ((isVideo || sounds) && playsFile(stage, single)) {
         return fail(QObject::tr("it would replace %1, which the stage plays; give it another name").arg(QDir::toNativeSeparators(single)));
     }
+    // At the resolution's size, however large the gate is on screen.
+    struct Picture {
+        HydraViewportWindow& window;
+        explicit Picture(HydraViewportWindow& w) : window(w) { window.setRendersPicture(true); }
+        ~Picture() { window.setRendersPicture(false); }
+        Picture(const Picture&) = delete;
+        Picture& operator=(const Picture&) = delete;
+    } const picture(window);
     std::vector<std::optional<PXR_NS::GfMatrix4d>> listeners;
     const std::vector<double> frames = playblastFrames(options);
     std::unique_ptr<PlayblastVideo> film;

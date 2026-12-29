@@ -30,11 +30,14 @@
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTemporaryDir>
+#include <QTest>
+#include <QTimer>
 #include <QToolButton>
 
 #include <pxr/usd/usdGeom/tokens.h>
 
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -930,6 +933,87 @@ USDCC_TEST(viewport_render_outside_gate) {
     if (outside) outside->trigger();
     CHECK(panel->displayOverrides().renderOutsideGate == false && !window->displayOptions().renderOutsideGate, "off here");
     settings.resetCategory("Viewport");
+}
+
+// The cap on a resolution larger than its gate on screen, and Custom...
+// (docs/done/VIEWPORT_CAMERA.md §4): a width and a height, with Tab between them.
+USDCC_TEST(viewport_custom_resolution) {
+    TestSettings testSettings;
+    usdcc::usd::defineViewportDisplaySettings();
+    Settings::instance().resetCategory("Viewport");
+    CHECK(!usdcc::usd::defaultViewportDisplay().capResolution, "in full by default");
+    CHECK(usdcc::usd::isViewportDisplayKey(usdcc::usd::kViewportCapResolutionKey), "a viewport follows the setting");
+
+    usdcc::usd::StageManager stages;
+    auto panel = std::make_unique<ViewportViewPanel>(&stages, nullptr, std::make_shared<usdcc::tools::ToolSet>(), nullptr);
+    struct Opener : ViewportViewPanel {
+        static void populate(ViewportViewPanel* p, QMenu* m) { (p->*(&Opener::populateOptionsMenu))(m); }
+    };
+    // Picks Custom..., and does `type` in its dialog.
+    const auto custom = [&](const std::function<void(QDialog&, QSpinBox&, QSpinBox&)>& type) {
+        QMenu menu;
+        Opener::populate(panel.get(), &menu);
+        QMenu* resolution = menu.findChild<QMenu*>("resolutionMenu");
+        QAction* action = resolution ? menuAction(*resolution, "resolution_custom") : nullptr;
+        bool shown = false;
+        QTimer::singleShot(0, qApp, [&]() {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            auto* width = dialog ? dialog->findChild<QSpinBox*>("resolutionWidth") : nullptr;
+            auto* height = dialog ? dialog->findChild<QSpinBox*>("resolutionHeight") : nullptr;
+            shown = width && height;
+            // Until it has the keyboard, a field Tab goes to isn't told, and selects nothing.
+            if (shown) CHECK(QTest::qWaitForWindowActive(dialog), "the dialog has the keyboard");
+            if (shown) type(*dialog, *width, *height);
+            if (dialog && dialog->isVisible()) dialog->reject();
+        });
+        if (action) action->trigger();
+        CHECK(shown, "Custom... opens its dialog");
+    };
+    const auto key = [](QDialog& dialog, int code, const QString& text = {}) {
+        QWidget* to = dialog.focusWidget();
+        if (!to) return;
+        QKeyEvent press(QEvent::KeyPress, code, Qt::NoModifier, text), release(QEvent::KeyRelease, code, Qt::NoModifier, text);
+        QApplication::sendEvent(to, &press);
+        QApplication::sendEvent(to, &release);
+    };
+    const auto digits = [&key](QDialog& dialog, const QString& number) {
+        for (const QChar digit : number) key(dialog, digit.unicode(), digit);
+    };
+
+    custom([&](QDialog& dialog, QSpinBox& width, QSpinBox& height) {
+        CHECK(width.value() == 1920 && height.value() == 1080, "from 1920 by 1080 with Fill Viewport");
+        CHECK(dialog.focusWidget() == &width, "starting in the width");
+        digits(dialog, QStringLiteral("640"));
+        key(dialog, Qt::Key_Tab);
+        CHECK(dialog.focusWidget() == &height, "Tab goes to the height");
+        digits(dialog, QStringLiteral("480"));
+        CHECK(width.value() == 640 && height.value() == 480, "each typed over: %d by %d", width.value(), height.value());
+        key(dialog, Qt::Key_Backtab);
+        CHECK(dialog.focusWidget() == &width, "and Shift+Tab back");
+        dialog.accept();
+    });
+    CHECK(panel->displayOverrides().resolution == "640x480", "OK sets it");
+    custom([&](QDialog&, QSpinBox& width, QSpinBox& height) {
+        CHECK(width.value() == 640 && height.value() == 480, "opens with the one there is");
+        width.setValue(800);
+    });
+    CHECK(panel->displayOverrides().resolution == "640x480", "Cancel leaves it");
+    custom([&](QDialog& dialog, QSpinBox&, QSpinBox&) {
+        digits(dialog, QStringLiteral("8"));
+        dialog.accept();
+    });
+    CHECK(panel->displayOverrides().resolution == "16x480", "one too small is the smallest: %s",
+          panel->displayOverrides().resolution.value_or("").c_str());
+
+    QMenu menu;
+    Opener::populate(panel.get(), &menu);
+    QMenu* resolution = menu.findChild<QMenu*>("resolutionMenu");
+    QAction* cap = resolution ? menuAction(*resolution, "capResolution") : nullptr;
+    CHECK(cap && cap->isEnabled() && !cap->isChecked(), "Cap at Screen Size, off");
+    if (cap) cap->trigger();
+    const ViewportDisplayOverrides capped = panel->displayOverrides();
+    CHECK(capped.capResolution == true && panel->hydraWindow()->displayOptions().capResolution, "on here");
+    CHECK(ViewportDisplayOverrides::fromJson(capped.toJson()) == capped, "a session has it");
 }
 
 // Held down in a viewport, Shortcuts/viewport.showAllGizmos shows every light and camera gizmo

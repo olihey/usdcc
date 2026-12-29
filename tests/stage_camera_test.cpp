@@ -496,3 +496,23 @@ USDCC_TEST(viewport_render_scale_size) {
     CHECK(scaledBufferSize(1001, 333, 25) == std::make_pair(250, 83), "25 %%, rounded");
     CHECK(scaledBufferSize(2, 2, 25) == std::make_pair(1, 1), "never less than a pixel");
 }
+
+// A resolution (docs/done/VIEWPORT_CAMERA.md §4): the gate is rendered at exactly that size,
+// however many pixels it covers on screen.
+USDCC_TEST(viewport_resolution_size) {
+    const PixelRect gate{0, 100, 2880, 2160};
+    const Resolution small{640, 480}, large{5760, 4320};
+    CHECK(resolutionBufferSize(gate, gate, std::nullopt, false) == std::make_pair(2880, 2160), "Fill Viewport: the screen's pixels");
+    CHECK(resolutionBufferSize(gate, gate, small, false) == std::make_pair(640, 480), "smaller than on screen");
+    CHECK(resolutionBufferSize(gate, gate, large, false) == std::make_pair(5760, 4320), "and larger");
+    CHECK(resolutionBufferSize(gate, gate, small, true) == std::make_pair(640, 480), "a cap leaves the smaller one");
+    CHECK(resolutionBufferSize(gate, gate, large, true) == std::make_pair(2880, 2160), "and not the larger");
+    // A gate on whole pixels is a little off the resolution's shape, and the size exact.
+    CHECK(resolutionBufferSize({0, 422, 500, 281}, {0, 422, 500, 281}, Resolution{1920, 1080}, false) == std::make_pair(1920, 1080),
+          "exact with the gate's edges rounded");
+    // The scene around the gate too, at the gate's density.
+    const PixelRect window{0, 0, 2880, 2360};
+    CHECK(resolutionBufferSize(window, gate, small, false) == std::make_pair(640, 524), "as many pixels to the gate");
+    const auto [width, height] = resolutionBufferSize({0, 0, 4000, 1000}, {1950, 0, 100, 1000}, Resolution{1600, 16000}, false);
+    CHECK(width == usdcc::usd::kMaxResolution && height == 4096, "no longer than a renderer takes, in its shape: %d by %d", width, height);
+}
