@@ -36,12 +36,16 @@
 
 #include <QAction>
 #include <QCoreApplication>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QEvent>
 #include <QFile>
+#include <QFileInfo>
 #include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
+#include <QProcess>
+#include <QProcessEnvironment>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QJsonObject>
@@ -982,3 +986,72 @@ usdcc.primvars.register_view("test.names", "Names", Names, applies=lambda contex
 
     app.stages.closeStage(stage);
 }
+
+#ifdef USDCC_NODE_EXE
+// usdcc_node has no main window (docs/in-progress/RENDER_NODE.md §3.3): a plugin that makes a
+// panel fails with a Python error, one that makes a plain widget runs, and neither ends the
+// process. With OpenGL and without, and for a command that renders nothing.
+USDCC_TEST(plugin_panel_under_the_node) {
+    TestSettings settings;  // a test profile's folders are Qt's test ones, for the clean-up below
+    QTemporaryDir dir;
+    const auto write = [&dir](const QString& name, const QByteArray& text) {
+        const QString path = dir.filePath(name);
+        QDir().mkpath(QFileInfo(path).path());
+        QFile file(path);
+        CHECK(file.open(QIODevice::WriteOnly) && file.write(text) == text.size(), "wrote %s", qPrintable(name));
+    };
+    write(QStringLiteral("plugins/panel/usdcc-plugin.json"),
+          R"({"id": "test.node_panel", "name": "Node Panel", "version": "1.0", "api": 1, "python": {"module": "usdcc_test_node_panel"}})");
+    write(QStringLiteral("plugins/panel/python/usdcc_test_node_panel.py"), R"(from PySide6 import QtWidgets
+import usdcc.app, usdcc.ui
+
+def activate(plugin):
+    panel = usdcc.ui.SidePanel("Node Panel")
+    panel.setWidget(QtWidgets.QLabel("Styles"))
+    plugin.log.warning("the panel is made")
+    usdcc.app.add_side_panel(panel)
+)");
+    // The label is still there when the node quits.
+    write(QStringLiteral("plugins/widget/usdcc-plugin.json"),
+          R"({"id": "test.node_widget", "name": "Node Widget", "version": "1.0", "api": 1, "python": {"module": "usdcc_test_node_widget"}})");
+    write(QStringLiteral("plugins/widget/python/usdcc_test_node_widget.py"), R"(from PySide6 import QtWidgets
+label = None
+
+def activate(plugin):
+    global label
+    label = QtWidgets.QLabel("Alone")
+    plugin.log.warning("the label is made")
+)");
+    write(QStringLiteral("empty.usda"), "#usda 1.0\n");
+
+    const QString profile = QStringLiteral("nodepanel-%1").arg(QCoreApplication::applicationPid());
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("USDCC_TEST_PROFILE"), profile);
+    environment.insert(QStringLiteral("USDCC_LOG"), QStringLiteral("warning"));
+    const QStringList commands[] = {{QStringLiteral("renderers")},
+                                    {QStringLiteral("renderers"), QStringLiteral("--no-gpu")},
+                                    {QStringLiteral("validate"), dir.filePath(QStringLiteral("empty.usda")), QStringLiteral("--fail-on"), QStringLiteral("never")}};
+    for (const QStringList& command : commands) {
+        const QString line = command.join(QLatin1Char(' '));
+        QProcess node;
+        node.setProcessEnvironment(environment);
+        node.setProcessChannelMode(QProcess::MergedChannels);
+        node.start(QStringLiteral(USDCC_NODE_EXE), command + QStringList{QStringLiteral("--plugin-path"), dir.filePath(QStringLiteral("plugins"))});
+        const bool finished = node.waitForFinished(120000);
+        const QString output = QString::fromUtf8(node.readAll());
+        const std::string shown = output.right(3000).toStdString();
+        CHECK(finished && node.exitStatus() == QProcess::NormalExit && node.exitCode() == 0, "usdcc_node %s goes on to its end: %d\n%s",
+              qPrintable(line), node.exitCode(), shown.c_str());
+        CHECK(output.contains(QStringLiteral("the panel is made")) &&
+                  output.contains(QStringLiteral("Node Panel failed to activate: RuntimeError: the usdcc app has no main window here")),
+              "%s: adding the panel is a logged error\n%s", qPrintable(line), shown.c_str());
+        CHECK(output.contains(QStringLiteral("the label is made")) && !output.contains(QStringLiteral("Node Widget failed")),
+              "%s: a widget alone is none\n%s", qPrintable(line), shown.c_str());
+        // The next start finds no crash (PluginManager::crashedLastStart()).
+        CHECK(!output.contains(QStringLiteral("The last start ended")), "%s: and no plugin is turned off\n%s", qPrintable(line), shown.c_str());
+    }
+    const QString name = QStringLiteral("usdcc-node-test-") + profile;
+    QDir(usdcc::ui::userDataFolder(name)).removeRecursively();
+    QDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QLatin1Char('/') + name).removeRecursively();
+}
+#endif

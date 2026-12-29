@@ -7,9 +7,9 @@
 //   usdcc_node diff a.usda b.usdc [--json] ...                         what differs, then exit
 //   usdcc_node serve --join <link> [--trust abcd-efgh] ...             a node for peers' rooms
 //
-// It starts as usdcc does (startup.h), in a profile of its own (usdcc-node), with a
-// QGuiApplication for Storm's OpenGL when a command renders, or a QCoreApplication with
-// --no-gpu and for everything else (startsWithGui()).
+// It starts as usdcc does (startup.h), in a profile of its own (usdcc-node), with a QApplication:
+// the node makes no widget, but a plugin may, and Qt ends the program at one without it. A
+// command that renders has it on the machine's window system, for Storm's OpenGL (qtStart()).
 
 #include "usdcc/node/node.h"
 #include "usdcc/app/startup.h"
@@ -28,9 +28,9 @@
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/tf_diagnostic_bridge.h"
 
+#include <QApplication>
 #include <QCommandLineParser>
 #include <QCoreApplication>
-#include <QGuiApplication>
 #include <QTimer>
 
 #include <atomic>
@@ -111,7 +111,7 @@ int main(int argc, char** argv) {
     usdcc::ui::QtMessageBridge qtMessages;
     usdcc::app::ScopedLogSink console(std::make_shared<usdcc::core::ConsoleLogSink>());
 
-    // The arguments as given. On X11 systems QGuiApplication takes -name, -title, -display and
+    // The arguments as given. On X11 systems QApplication takes -name, -title, -display and
     // the like (also as --name) out of argv, and so out of QCoreApplication::arguments(); serve's
     // --name would be lost. Windows keeps them, and gives the arguments in UTF-16 there.
     QStringList rawArguments;
@@ -120,13 +120,15 @@ int main(int argc, char** argv) {
     const QStringList givenArguments = rawArguments;
 #endif
 
-    // Storm's OpenGL, for a command that renders and unless there's to be none. Everything
-    // else, --help and --version too, starts without a window system.
-    const bool noGpu = !startsWithGui(rawArguments);
+    const QtStart start = qtStart(rawArguments);
+    const bool noGpu = start != QtStart::OpenGl;
     bool noDisplay = false;
     std::unique_ptr<QCoreApplication> app;
-    if (noGpu) {
+    if (start == QtStart::Core) {
         app = std::make_unique<QCoreApplication>(argc, argv);
+    } else if (start == QtStart::Widgets) {
+        qputenv("QT_QPA_PLATFORM", platformForWidgets());
+        app = std::make_unique<QApplication>(argc, argv);
     } else {
 #if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
         // A machine with no display, as a server is: Qt's xcb would abort there. Its offscreen
@@ -140,8 +142,10 @@ int main(int argc, char** argv) {
         }
 #endif
         usdcc::app::setDefaultSurfaceFormat();
-        app = std::make_unique<QGuiApplication>(argc, argv);
+        app = std::make_unique<QApplication>(argc, argv);
     }
+    // Only its commands end the node, not a plugin's window that closes.
+    QGuiApplication::setQuitOnLastWindowClosed(false);
 
     QCommandLineParser parser;
     Options::add(parser);
@@ -203,6 +207,7 @@ int main(int argc, char** argv) {
 
     // Storm only where it can render (docs/in-progress/RENDER_NODE.md §5).
     if (noGpu) {
+        usdcc::render::disableOpenGl();
         usdcc::render::setStormProblem("started with --no-gpu");
     } else {
         usdcc::render::OpenGlInfo gl = usdcc::render::probeOpenGl();
@@ -216,7 +221,8 @@ int main(int argc, char** argv) {
     }
 
     // The plugins' code, for the renderers they add. No window, tools or undo: a plugin that
-    // adds a panel or a menu entry fails to, which is logged; its renderer still counts.
+    // adds a panel or a menu entry fails to, which is logged; its renderer still counts. The
+    // widgets it made before that are why there's a QApplication.
     // View panel types go into a registry that never makes one.
     usdcc::usd::StageManager stageManager;
     usdcc::ui::ViewPanelRegistry panelTypes;

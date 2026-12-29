@@ -49,6 +49,13 @@ const TfToken kStorm("HdStormRendererPlugin");
 // How often a delegate that renders in its own threads is asked how it's doing (ms).
 constexpr int kPollMs = 20;
 
+bool g_openGlDisabled = false;  // disableOpenGl()
+
+// Whether there can be an OpenGL context at all: not without a QGuiApplication.
+bool mayUseOpenGl() {
+    return !g_openGlDisabled && qobject_cast<QGuiApplication*>(QCoreApplication::instance()) != nullptr;
+}
+
 // The offscreen OpenGL context Storm renders in: one, made on first use, kept until the app
 // goes (its surface must be made on the UI thread, as everything here is).
 class OffscreenGl : public QObject {
@@ -60,8 +67,7 @@ public:
     }
 
     bool makeCurrent() {
-        // Without a QGuiApplication (usdcc_node --no-gpu) there's no OpenGL at all.
-        if (!qobject_cast<QGuiApplication*>(QCoreApplication::instance())) return false;
+        if (!mayUseOpenGl()) return false;
         if (!m_context) {
             m_surface = new QOffscreenSurface(nullptr, this);
             m_surface->setFormat(QSurfaceFormat::defaultFormat());
@@ -504,10 +510,12 @@ void setStormProblem(std::string problem) { stormProblemText() = std::move(probl
 
 std::string stormProblem() { return stormProblemText(); }
 
+void disableOpenGl() { g_openGlDisabled = true; }
+
 OpenGlInfo probeOpenGl() {
     OpenGlInfo info;
-    if (!qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
-        info.why = "started without the GPU (no QGuiApplication)";
+    if (!mayUseOpenGl()) {
+        info.why = "started without the GPU";
         return info;
     }
     if (!OffscreenGl::instance()->makeCurrent()) {

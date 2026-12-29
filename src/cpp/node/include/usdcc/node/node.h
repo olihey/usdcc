@@ -53,13 +53,25 @@ struct Options {
     static void add(QCommandLineParser& parser);
 };
 
-// Whether these arguments (the program's name first) want a QGuiApplication, for Storm's
-// OpenGL: a command that renders (render, renderers, serve, queue) without --no-gpu. --help,
-// --version, validate, diff and arguments that are wrong need no window system, so they answer on
-// a machine where none can start. Read before there's any QCoreApplication.
-bool startsWithGui(const QStringList& arguments);
+// The Qt application a start has.
+enum class QtStart {
+    Core,     // a QCoreApplication: no plugin is loaded, so nothing makes a widget
+    Widgets,  // a QApplication that needs no window system (platformForWidgets())
+    OpenGl,   // a QApplication on the machine's window system, for Storm's OpenGL
+};
 
-// Qt's platform for a QGuiApplication on Linux, from QT_QPA_PLATFORM, DISPLAY and
+// What these arguments (the program's name first) want: OpenGl for a command that renders
+// (render, renderers, serve, queue), and Widgets for one with --no-gpu, for validate and for
+// diff, as a plugin may make a widget. --help, --version and arguments that are wrong want Core,
+// so they answer on a machine where nothing more can start. Read before there's any
+// QCoreApplication.
+QtStart qtStart(const QStringList& arguments);
+
+// Qt's platform for QtStart::Widgets, whatever QT_QPA_PLATFORM names: one that starts without a
+// display. That's "windows" on Windows, where a package has no other, and "offscreen" elsewhere.
+QByteArray platformForWidgets();
+
+// Qt's platform for QtStart::OpenGl on Linux, from QT_QPA_PLATFORM, DISPLAY and
 // WAYLAND_DISPLAY: "offscreen" when none is named and there's no display, where Qt's own
 // choice (xcb) would abort the program; empty to leave the choice to Qt.
 QByteArray platformWithoutDisplay(const QByteArray& qtQpaPlatform, const QByteArray& display, const QByteArray& waylandDisplay);

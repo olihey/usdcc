@@ -70,8 +70,10 @@ struct USDCC_RENDER_API OpenGlInfo {
     std::string why;       // no context: why not
 };
 // Makes that context (once; it's kept for Storm's renders) and reads what it is. Needs a
-// QGuiApplication, on the UI thread; without one, no context.
+// QGuiApplication, on the UI thread; without one, or after disableOpenGl(), no context.
 USDCC_RENDER_API OpenGlInfo probeOpenGl();
+// No final render gets that context (usdcc_node --no-gpu). Called before the first one.
+USDCC_RENDER_API void disableOpenGl();
 // Why Storm can't render with such a context, or empty: none at all, a version below 4.5
 // (4.1 on macOS, where Storm renders with Metal), or
 // Microsoft's GDI renderer (Windows' software OpenGL 1.1, which a service in session 0 gets).

@@ -4,16 +4,24 @@
 
 namespace usdcc::node {
 
-bool startsWithGui(const QStringList& arguments) {
+QtStart qtStart(const QStringList& arguments) {
     QCommandLineParser parser;
     Options::add(parser);
     // Wrong arguments are reported by main(), which needs no window for it.
-    if (!parser.parse(arguments)) return false;
-    if (parser.isSet(QStringLiteral("help")) || parser.isSet(QStringLiteral("version")) || parser.isSet(QStringLiteral("no-gpu"))) {
-        return false;
-    }
+    if (!parser.parse(arguments)) return QtStart::Core;
+    if (parser.isSet(QStringLiteral("help")) || parser.isSet(QStringLiteral("version"))) return QtStart::Core;
     const QString command = parser.positionalArguments().value(0);
-    return command == u"render" || command == u"renderers" || command == u"serve" || command == u"queue";
+    if (command == u"validate" || command == u"diff") return QtStart::Widgets;
+    if (command != u"render" && command != u"renderers" && command != u"serve" && command != u"queue") return QtStart::Core;
+    return parser.isSet(QStringLiteral("no-gpu")) ? QtStart::Widgets : QtStart::OpenGl;
+}
+
+QByteArray platformForWidgets() {
+#ifdef Q_OS_WIN
+    return QByteArrayLiteral("windows");
+#else
+    return QByteArrayLiteral("offscreen");
+#endif
 }
 
 QByteArray platformWithoutDisplay(const QByteArray& qtQpaPlatform, const QByteArray& display, const QByteArray& waylandDisplay) {
@@ -46,7 +54,7 @@ void Options::add(QCommandLineParser& parser) {
                       QStringLiteral("Also use the studio config at <file>, a path or an https:// URL. Repeatable."),
                       QStringLiteral("file")});
     parser.addOption({QStringLiteral("no-gpu"),
-                      QStringLiteral("No OpenGL and no window system, and Storm isn't offered. For a machine with no GPU.")});
+                      QStringLiteral("No OpenGL and no display, and Storm isn't offered. For a machine with no GPU.")});
     parser.addOption({QStringLiteral("json"), QStringLiteral("render, renderers, validate, diff: JSON lines on stdout.")});
     parser.addOption({QStringLiteral("asset-env"),
                       QStringLiteral("render, validate, diff: the asset environment (default: USDCC_ASSET_ENV, or the configuration's)."),

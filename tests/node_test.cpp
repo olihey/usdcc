@@ -276,29 +276,32 @@ USDCC_TEST(node_trust_and_keys) {
     CHECK(!isPublicRenderRoom(room), "nor a chat room");
 }
 
-// A window system only when a command may render with Storm, and on a Linux machine with no
-// display Qt's offscreen platform rather than xcb, which aborts there
-// (docs/in-progress/RENDER_NODE.md §5).
+// A window system only when a command may render with Storm, a QApplication without one for the
+// others that load plugins, and on a Linux machine with no display Qt's offscreen platform rather
+// than xcb, which aborts there (docs/in-progress/RENDER_NODE.md §3.3, §5).
 USDCC_TEST(node_starts_without_a_display) {
-    const auto gui = [](const QStringList& arguments) { return startsWithGui(QStringList{QStringLiteral("usdcc_node")} + arguments); };
-    CHECK(gui({QStringLiteral("render"), QStringLiteral("shot.usda")}) && gui({QStringLiteral("renderers")}) &&
-              gui({QStringLiteral("serve"), QStringLiteral("--public")}) && gui({QStringLiteral("queue")}),
+    const auto start = [](const QStringList& arguments) { return qtStart(QStringList{QStringLiteral("usdcc_node")} + arguments); };
+    const auto openGl = [&start](const QStringList& arguments) { return start(arguments) == QtStart::OpenGl; };
+    const auto widgets = [&start](const QStringList& arguments) { return start(arguments) == QtStart::Widgets; };
+    const auto core = [&start](const QStringList& arguments) { return start(arguments) == QtStart::Core; };
+    CHECK(openGl({QStringLiteral("render"), QStringLiteral("shot.usda")}) && openGl({QStringLiteral("renderers")}) &&
+              openGl({QStringLiteral("serve"), QStringLiteral("--public")}) && openGl({QStringLiteral("queue")}),
           "the commands that render want OpenGL");
-    CHECK(gui({QStringLiteral("--json"), QStringLiteral("renderers")}), "wherever the command stands");
-    CHECK(!gui({QStringLiteral("renderers"), QStringLiteral("--no-gpu")}) && !gui({QStringLiteral("--no-gpu"), QStringLiteral("render"), QStringLiteral("shot.usda")}),
-          "--no-gpu: none");
-    CHECK(!gui({QStringLiteral("validate"), QStringLiteral("shot.usda")}) && !gui({QStringLiteral("--json"), QStringLiteral("validate"), QStringLiteral("shot.usda")}),
+    CHECK(openGl({QStringLiteral("--json"), QStringLiteral("renderers")}), "wherever the command stands");
+    CHECK(widgets({QStringLiteral("renderers"), QStringLiteral("--no-gpu")}) && widgets({QStringLiteral("--no-gpu"), QStringLiteral("render"), QStringLiteral("shot.usda")}),
+          "--no-gpu: none, and no window system");
+    CHECK(widgets({QStringLiteral("validate"), QStringLiteral("shot.usda")}) && widgets({QStringLiteral("--json"), QStringLiteral("validate"), QStringLiteral("shot.usda")}),
           "validate renders nothing");
-    CHECK(!gui({QStringLiteral("diff"), QStringLiteral("a.usda"), QStringLiteral("b.usdc"), QStringLiteral("--json"),
-                QStringLiteral("--tolerance"), QStringLiteral("1e-6"), QStringLiteral("--instances"), QStringLiteral("--brief")}),
+    CHECK(widgets({QStringLiteral("diff"), QStringLiteral("a.usda"), QStringLiteral("b.usdc"), QStringLiteral("--json"),
+                   QStringLiteral("--tolerance"), QStringLiteral("1e-6"), QStringLiteral("--instances"), QStringLiteral("--brief")}),
           "diff renders nothing, and its options parse");
-    CHECK(!gui({QStringLiteral("--help")}) && !gui({QStringLiteral("-h")}) && !gui({QStringLiteral("--version")}) &&
-              !gui({QStringLiteral("render"), QStringLiteral("--help")}),
+    CHECK(core({QStringLiteral("--help")}) && core({QStringLiteral("-h")}) && core({QStringLiteral("--version")}) &&
+              core({QStringLiteral("render"), QStringLiteral("--help")}) && core({QStringLiteral("--version"), QStringLiteral("--no-gpu")}),
           "--help and --version answer without a window system");
-    CHECK(!gui({}) && !gui({QStringLiteral("frobnicate")}) && !gui({QStringLiteral("render"), QStringLiteral("--no-such-option")}),
+    CHECK(core({}) && core({QStringLiteral("frobnicate")}) && core({QStringLiteral("render"), QStringLiteral("--no-such-option")}),
           "nor do no command, an unknown one and a wrong option need one to be reported");
     // serve's --name is an option of Qt's on X11 too; it's the node's here.
-    CHECK(gui({QStringLiteral("serve"), QStringLiteral("--name"), QStringLiteral("Farm 07")}), "serve --name is the node's own");
+    CHECK(openGl({QStringLiteral("serve"), QStringLiteral("--name"), QStringLiteral("Farm 07")}), "serve --name is the node's own");
 
     CHECK(platformWithoutDisplay({}, {}, {}) == "offscreen", "no display and no platform named: offscreen");
     CHECK(platformWithoutDisplay({}, ":0", {}).isEmpty() && platformWithoutDisplay({}, {}, "wayland-0").isEmpty(),
@@ -500,7 +503,7 @@ USDCC_TEST(node_process_render) {
     CHECK(noGpu.exitCode() == 0 && stormRefused, "with --no-gpu, Storm says it can't: %s", qPrintable(noGpu.output.left(600)));
 
     // Where no window system can start (a platform Qt doesn't have stands for a server without
-    // a display), what needs none still answers; a QGuiApplication would abort.
+    // a display), what needs none still answers: --no-gpu doesn't use the platform that's named.
     const QString noPlatform = QStringLiteral("usdcc-none");
     NodeProcess help({QStringLiteral("--help")}, true, noPlatform);
     CHECK(help.exitCode() == 0 && help.output.contains(QStringLiteral("renderers")), "--help without a window system: %d %s",
