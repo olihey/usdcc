@@ -90,7 +90,7 @@ renderNow()
 
 ### 3.1 Lines in mirrors
 
-A line renderer can draw lines as a mirror shows them, on a floor that shines, say (usdcc Line, with its setting
+A line renderer can draw lines as a mirror shows them, on a floor that shines, say (usdcc NPR, with its setting
 Reflections > Show). Such a line is ink on the thing that is reflected, so it hides reflected light and nothing
 else. Blended over the finished picture it would darken the floor's own color as well, and most of all where the
 floor glows and its reflection can't be seen. So these lines aren't blended. They are taken out of the base's
@@ -100,13 +100,13 @@ light before its view transform:
 picture = picture - coverage x opacity x reflected light
 ```
 
-- **The layer** hands over two pictures: `line:direct`, which is blended as any layer's, and `line:reflection`, whose
-  alpha is the coverage. A renderer that has both AOVs is asked for them. The names are usdcc Line's.
+- **The layer** hands over two pictures: `npr:direct`, which is blended as any layer's, and `npr:reflection`, whose
+  alpha is the coverage. A renderer that has both AOVs is asked for them. The names are usdcc NPR's.
 - **The base** hands over its reflected light as an AOV for light paths. What to ask for is a table of renderers in
   `viewport_hydra.cpp` (`reflectedLights()`), as such an expression doesn't mean the same in each. usdcc Render is
   the only one so far. This and the names of the lines' AOVs are where the code does know a renderer (§1).
 - **Over any other base** the layer keeps all lines in its picture, and those in mirrors lie plainly over the base, at
-  the opacity usdcc Line's setting gives them (50 %).
+  the opacity usdcc NPR's setting gives them (50 %).
 - **Order:** these layers draw before the base, as its picture needs their lines, and are blended after it as before.
   When the lines change, the base makes its picture again from the samples it has, and doesn't start over.
 - **Only a scene with mirrors pays for it.** Asking for another AOV starts the base's render over, once, when the first
@@ -193,7 +193,7 @@ Built. Layers are not drawn over an AOV other than color, which shows the base's
 - **A picture is kept only if its renderer had converged right after drawing it.** Asked later, a path tracer may
   have finished since, with samples that aren't in the picture.
 - **Waiting for a layer** (`waitForPicture`, off by default). Every renderer is asked for the same camera, time and
-  stage in a frame, but one that works in the background, as usdcc Line does, hands over its last picture and
+  stage in a frame, but one that works in the background, as usdcc NPR does, hands over its last picture and
   has the new one some frames later. While something moves its picture is then behind the base's. A layer that
   is waited for is asked again and again until it says it has converged, and the frame is shown after that, so the
   viewport is as slow as that renderer.
@@ -513,15 +513,15 @@ Storm over Storm, Embree over Storm and Storm over Embree show the same, within 
 
 ### 9.7 Lines in mirrors
 
-Run on 2026-12-27 on the same machine, in the app, with builds of usdcc Render and usdcc Line that aren't released yet
-(`ucr:interactiveLightPaths` in the first, whole opacity in `line:reflection` in the second).
+Run on 2026-12-27 on the same machine, in the app, with builds of usdcc Render and usdcc NPR that aren't released yet
+(`ucr:interactiveLightPaths` in the first, whole opacity in `npr:reflection` in the second).
 
 - **`tests/viewport_mirror_lines_check.py`** shows a cube over a floor that is half a mirror and half a glowing pane.
   The mirror has the cube's lines. On the glow they change 27 of 255 at most, and 93 over Storm, where they aren't
   taken out of anything. Without the layer the picture is what it was.
 - **On a stage** with a glowing, reflecting floor and an animated character, a frame of playback took 93 ms with the lines
   in mirrors and 96 ms without, so the step isn't what costs. At rest the picture stays the same.
-- **While playing, a layer's lines can be a frame or two old:** usdcc Line works in the background and shows its last
+- **While playing, a layer's lines can be a frame or two old:** usdcc NPR works in the background and shows its last
   picture until the next one is whole. It does over Storm too, and with no lines in mirrors, unless the layer is
   waited for (§9.8).
 - **Without layers** the Storm frames of `tools/hvt_frames` are the same as before, byte for byte, but for single pixels
@@ -531,14 +531,14 @@ Run on 2026-12-27 on the same machine, in the app, with builds of usdcc Render a
 
 ### 9.8 Waiting for a layer
 
-Run on 2026-12-28 on the same machine, in the app, with usdcc Line 26.12.1 over Storm.
+Run on 2026-12-28 on the same machine, in the app, with usdcc NPR 26.12.1, then called usdcc Line, over Storm.
 `tests/viewport_layer_wait_check.py` steps through an animation of spheres, one frame of the viewport for each time, and
 compares each picture with the finished one of the same time.
 
 | Layer | Spheres | Picture that is behind, as it is → waited for | A step, as it is → waited for |
 |---|---|---|---|
-| usdcc Line | 576 | 19 to 20 % → 0 | 154 → 162 ms |
-| usdcc Line | 4,900 | 51 % → 0 | 216 → 241 ms |
+| usdcc NPR | 576 | 19 to 20 % → 0 | 154 → 162 ms |
+| usdcc NPR | 4,900 | 51 % → 0 | 216 → 241 ms |
 | Embree, 4 samples | 144 | 3 % → 0.03 % (noise) | 146 → 655 ms |
 
 A step has the time in it that writing the picture to a file takes, so only the difference says what waiting costs.

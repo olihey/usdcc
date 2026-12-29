@@ -5,7 +5,7 @@ run by hand:
 
 Steps through an animation of many spheres, a frame of the viewport for each time, first with the layer as it
 is and then with wait_for_picture, and compares each picture with the one the viewport has of the same time once all of
-its renderers are done. LW_LAYER is the layer's renderer (default usdcc Line, which draws in the background), over Storm.
+its renderers are done. LW_LAYER is the layer's renderer (default usdcc NPR, which draws in the background), over Storm.
 LW_OUT/result.json has for both how much of the picture is `behind` at each step, and how many
 `milliseconds` a step took; "failed" is there if one that was waited for was behind. LW_NOISE is what a color may
 differ by (default 2; a path tracer needs more). LW_COUNT squared is the number of spheres, and LW_SETTINGS the
@@ -19,7 +19,7 @@ import time
 import traceback
 
 OUT = os.environ["LW_OUT"]
-LAYER = os.environ.get("LW_LAYER", "HdUlrRendererPlugin")
+LAYER = os.environ.get("LW_LAYER", "HdUsdccNprRendererPlugin")
 NOISE = int(os.environ.get("LW_NOISE", "2"))
 COUNT = int(os.environ.get("LW_COUNT", "24"))
 SETTINGS = json.loads(os.environ.get("LW_SETTINGS", "{}"))
@@ -75,7 +75,7 @@ try:
     viewport.set_renderer("HdStormRendererPlugin")
     viewport.camera = "/World/Camera"
     layer = viewport.add_layer(LAYER)
-    if LAYER != "HdUlrRendererPlugin":
+    if LAYER != "HdUsdccNprRendererPlugin":
         layer.opacity = 0.5  # its surfaces cover the base
     for key, value in SETTINGS.items():
         layer.set_renderer_setting(key, value)
@@ -104,7 +104,7 @@ try:
             "milliseconds": took,
             "grabbed": all(shots.values()),
         }
-    # A few single pixels of usdcc Line's differ from one drawing of a scene to the next.
+    # A few single pixels of usdcc NPR's differ from one drawing of a scene to the next.
     if max(log["waited-for"]["behind"]) > 0.001:
         log["failed"] = "behind although it was waited for"
 except Exception:

@@ -107,7 +107,7 @@ class WorkspaceTest(unittest.TestCase):
     def test_nothing_is_switched_when_one_has_changes(self):
         self.make()
         commit(self.github / "usdcc.git", "more.txt", "more")
-        changed = self.workspace / "usdcc-line-render/README.md"
+        changed = self.workspace / "usdcc-npr-render/README.md"
         changed.write_text("mine", encoding="utf-8")
         with self.assertRaises(SystemExit):
             build_deploy.update({})

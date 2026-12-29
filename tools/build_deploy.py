@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Updates usdcc, usdcc-render and usdcc-line-render, builds them, and deploys a usdcc with
+"""Updates usdcc, usdcc-render and usdcc-npr-render, builds them, and deploys a usdcc with
 every pack, to try changes in all three together without a release.
 
 It works in a folder of its own, a workspace, with clones that nobody works in: an update
@@ -26,7 +26,7 @@ The workspace:
 
     build_deploy.py       a link to usdcc/tools/build_deploy.py; on Windows build_deploy.cmd,
                           which starts it
-    usdcc/, usdcc-render/, usdcc-line-render/
+    usdcc/, usdcc-render/, usdcc-npr-render/
     deps/                 OpenUSD and the packs that aren't built here, prebuilt, as usdcc pins
                           them. PySide6 is in usdcc/external/pyside-install
     build/                the packs' builds, and logs/. usdcc's own is in usdcc/build
@@ -72,8 +72,8 @@ ROOT = REPO.parent
 MARKER = ".usdcc-workspace"
 SCRIPT = "tools/build_deploy.py"
 USDCC = ROOT / "usdcc"
-OWN_PACKS = ("usdcc-render", "usdcc-line-render")
-REPOS = {"usdcc": "master", "usdcc-render": "main", "usdcc-line-render": "main"}
+OWN_PACKS = ("usdcc-render", "usdcc-npr-render")
+REPOS = {"usdcc": "master", "usdcc-render": "main", "usdcc-npr-render": "main"}
 GITHUB = "https://github.com/olihey"
 
 BUILD, DEPS, DEPLOY = ROOT / "build", ROOT / "deps", ROOT / "deploy"
@@ -241,7 +241,7 @@ def fetch_dependencies():
 # --- the builds -------------------------------------------------------------------------------
 
 def build_own_pack(pack, usd, jobs):
-    """Builds usdcc-render or usdcc-line-render at the checkout's commit, by usdcc's pin of it with
+    """Builds usdcc-render or usdcc-npr-render at the checkout's commit, by usdcc's pin of it with
     only the commit replaced: what the release of a new pin would build. Runs in a process of its own."""
     import build_usd_plugin
     import usd_plugin_asset
