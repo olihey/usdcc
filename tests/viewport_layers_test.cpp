@@ -159,6 +159,7 @@ public:
         m_record.selected = paths;
         ++m_record.selections;
     }
+    std::shared_ptr<const usdcc::usd::SelectedPixels> selectedPixels() override { return nullptr; }
     std::optional<Hit> pick(const PXR_NS::GfMatrix4d&, const PXR_NS::GfMatrix4d&, const PXR_NS::UsdPrim&,
                             const PXR_NS::UsdImagingGLRenderParams& params) override {
         if (m_record.pickThrows) throw std::runtime_error("a stand-in's failure");

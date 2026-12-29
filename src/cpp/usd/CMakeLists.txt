@@ -437,6 +437,8 @@ add_library(usdcc_usd_ui SHARED
     src/element_tools.cpp
     src/viewport_visualizers.cpp
     src/primvars_view_panel.cpp
+    src/selected_pixels.cpp
+    src/selected_pixels.h
     src/selection_overlay.cpp
     src/selection_overlay.h
     src/selection_scene_filter.cpp
