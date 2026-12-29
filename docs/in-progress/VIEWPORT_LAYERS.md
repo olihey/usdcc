@@ -225,7 +225,7 @@ Built. Layers are not drawn over an AOV other than color, which shows the base's
 
 - **Renderer menu > Layers:** the layers top to bottom, each a submenu with **Show**, **Shading**
   (Storm only), **Opacity** (100, 75, 50 or 25 %), **Wait for Its Picture** (§5),
-  **Settings in Viewport Renderer** and **Remove**, then **Add Layer** with the renderers and
+  **Settings in Viewport Renderer**, its renderer's commands and **Remove**, then **Add Layer** with the renderers and
   **Edit Layers...**. A Storm layer starts in Hidden Line, as its surfaces would cover the base; another one in Smooth Shaded.
   Under the layers is the base, with **Show** (§5) and its **Settings in Viewport Renderer**.
 - **Edit Layers...** is a small dialog that stays open beside the viewport: the list, which is put in order by
@@ -243,7 +243,7 @@ Built. Layers are not drawn over an AOV other than color, which shows the base's
   `remove_layer(layer)`. A `ViewportLayer` has `name`, `enabled`, `index`, `renderer`, `shading`, `render_pass`,
   `blend` (`"over"` or `"depthTested"`), `opacity`, `render_scale` (a percentage, or None for the viewport's) and
   `wait_for_picture` to read and set, and the viewport's calls for its
-  renderer's settings.
+  renderer's settings and commands.
 - **A plugin that brings a delegate** gets a layer from the menu with nothing more to register, as Hydra
   lists its renderer. `Host` gets nothing new at first.
 

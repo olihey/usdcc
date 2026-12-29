@@ -61,7 +61,7 @@ public:
     virtual PXR_NS::VtValue rendererSetting(const PXR_NS::TfToken& key) const = 0;
     virtual void setRendererSetting(const PXR_NS::TfToken& key, const PXR_NS::VtValue& value) = 0;
     virtual PXR_NS::HdCommandDescriptors rendererCommands() const = 0;
-    virtual bool runRendererCommand(const PXR_NS::TfToken& name) = 0;
+    virtual bool runRendererCommand(const PXR_NS::TfToken& name, const PXR_NS::HdCommandArgs& args) = 0;
     virtual bool isPauseSupported() const = 0;
     virtual bool isStopSupported() const = 0;
     virtual bool pauseRenderer() = 0;

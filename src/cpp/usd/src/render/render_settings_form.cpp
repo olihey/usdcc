@@ -282,6 +282,7 @@ void RenderSettingsForm::setFields(std::vector<RenderSettingField> fields, const
     std::string group;
     std::vector<QLabel*> labels;
     for (const RenderSettingField& field : m_fields) {
+        if (field.hidden) continue;
         QFormLayout* rows = rowsOf(field.group);
         QWidget* holder = rows->parentWidget();
         if (!m_useSections && field.group != group) {

@@ -29,6 +29,7 @@ class QTimer;
 
 namespace usdcc::usd {
 
+struct RendererCommand;
 class StageManager;
 class HydraViewportWindow;
 class ViewportRendererViewPanel;
@@ -321,6 +322,11 @@ private:
     void addAovEntries(QMenu* menu);
     // The layers over the renderer (docs/in-progress/VIEWPORT_LAYERS.md §6): Renderer > Layers.
     void addLayerEntries(QMenu* menu);
+    // The commands of the renderer, or of a layer's, by its id. Each is named `prefix` and its
+    // own name. None, and no separator, for a renderer without.
+    void addCommandEntries(QMenu* menu, const std::string& layer, const QString& prefix);
+    // Asks for the command's arguments first, if it has any, and says how it went.
+    void runRendererCommandInteractively(const RendererCommand& command, const std::string& layer);
     void addShadingEntries(QMenu* menu);
     void addCameraEntries(QMenu* menu);
     // The workspace camera's "path" (docs/done/WORKSPACES.md §3.5.5): looks through it, once the

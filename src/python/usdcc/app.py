@@ -539,6 +539,22 @@ class ViewportLayer:
         """Drops the override of ``key``; with no key, all of them."""
         _app().reset_viewport_layer_setting(self._viewport.id, self._id, key or "")
 
+    def renderer_commands(self) -> dict[str, str]:
+        """Its renderer's commands, as {name: label}; none before it has drawn, or while it is off."""
+        return dict(_app().viewport_renderer_commands(self._viewport.id, self._id))
+
+    def renderer_command_args(self, name: str) -> dict[str, Any]:
+        """The arguments one of ``renderer_commands()`` takes, as {name: default}; KeyError if
+        the renderer hasn't the command."""
+        return dict(_app().viewport_renderer_command_args(self._viewport.id, name, self._id))
+
+    def run_renderer_command(self, name: str, /, **args: bool | int | float | str) -> bool:
+        """Runs one of ``renderer_commands()``: ``run_renderer_command("writeSvg",
+        file="/tmp/a.svg")``. An argument left out has the renderer's default: nothing asks for
+        it, as the menu does. Returns whether it ran and didn't fail. KeyError for an argument
+        the command hasn't, TypeError for a value of another type."""
+        return _app().run_viewport_renderer_command(self._viewport.id, name, args, self._id)
+
 
 class Viewport:
     """An open viewport (``viewports()``, ``active_viewport()``). Once it's closed, every call
@@ -730,13 +746,20 @@ class Viewport:
         _app().reset_viewport_renderer_setting(self._id, renderer or "", key or "")
 
     def renderer_commands(self) -> dict[str, str]:
-        """Its renderer's commands, as {name: description}; none before it has drawn."""
-        return dict(_app().viewport_renderer_commands(self._id))
+        """Its renderer's commands, as {name: label}; none before it has drawn."""
+        return dict(_app().viewport_renderer_commands(self._id, ""))
 
-    def run_renderer_command(self, name: str) -> bool:
-        """Runs one of ``renderer_commands()`` with its arguments' defaults, as the Renderer
-        menu does. Returns whether the renderer ran it."""
-        return _app().run_viewport_renderer_command(self._id, name)
+    def renderer_command_args(self, name: str) -> dict[str, Any]:
+        """The arguments one of ``renderer_commands()`` takes, as {name: default}; KeyError if
+        the renderer hasn't the command."""
+        return dict(_app().viewport_renderer_command_args(self._id, name, ""))
+
+    def run_renderer_command(self, name: str, /, **args: bool | int | float | str) -> bool:
+        """Runs one of ``renderer_commands()``: ``run_renderer_command("writeSvg",
+        file="/tmp/a.svg")``. An argument left out has the renderer's default: nothing asks for
+        it, as the menu does. Returns whether it ran and didn't fail. KeyError for an argument
+        the command hasn't, TypeError for a value of another type."""
+        return _app().run_viewport_renderer_command(self._id, name, args, "")
 
     def layers(self) -> list[ViewportLayer]:
         """The renderers drawn over its own, the one at the bottom first."""

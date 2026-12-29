@@ -356,6 +356,7 @@ void ViewportRendererViewPanel::build(const Target& shown) {
         return groupRows.emplace(group, Rows{grid}).first->second;
     };
     for (const RendererSettingInfo& setting : settings) {
+        if (setting.hidden) continue;
         Rows& rows = rowsOf(setting.group);
         QGridLayout* grid = rows.grid;
         QWidget* content = grid->parentWidget();

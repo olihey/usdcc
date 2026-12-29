@@ -49,6 +49,7 @@ struct USDCC_RENDER_API RenderSettingField {
     double minimum = 0.0;
     double maximum = 0.0;
     std::vector<std::string> choices;  // Choice only
+    bool hidden = false;               // has no row in the panel (RendererSettingInfo::hidden)
     // What other renderers have too (docs/done/FINAL_RENDER.md §2.2): one of roles::all(), or
     // empty. A field with a role falls back to the role's attribute (roles::attribute()) on the
     // RenderSettings prim when its own isn't authored, and Save to Stage writes both.

@@ -270,10 +270,12 @@ public:
     // defaults. Only values that differ from the delegate's are set, so a progressive
     // renderer restarts only for a real change.
     void setRendererSettings(const PXR_NS::TfToken& pluginId, const RendererSettingValues& values);
-    // The current delegate's commands ("Reload Shaders", ...); none before the first frame.
-    PXR_NS::HdCommandDescriptors rendererCommands() const;
-    // Runs one with its arguments' defaults; false if the delegate doesn't have it.
-    bool runRendererCommand(const PXR_NS::TfToken& name);
+    // The current delegate's commands ("Reload Shaders", ...), or with the id of one of the
+    // layers() its delegate's; none before the first frame, nor for a layer that is off.
+    PXR_NS::HdCommandDescriptors rendererCommands(const std::string& layer = {}) const;
+    // Runs one, with the delegate's defaults for the arguments `args` leaves out. False if the
+    // delegate doesn't have it or it failed.
+    bool runRendererCommand(const PXR_NS::TfToken& name, const PXR_NS::HdCommandArgs& args = {}, const std::string& layer = {});
 
     // The orbit/pan/zoom camera's state. Exposed so a caller duplicating a
     // ViewportViewPanel (see ViewPanel::duplicate()) can make the copy start

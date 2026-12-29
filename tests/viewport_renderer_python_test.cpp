@@ -117,6 +117,8 @@ USDCC_TEST(python_viewport_renderer_settings) {
               first->rendererOverrides().contains(kStorm),
           "all of Embree's, leaving Storm's");
     CHECK(evaluated("v.renderer_commands()") == "{}", "no commands before it has drawn");
+    CHECK(evaluated("v.run_renderer_command('writeSvg', file='a.svg')") == "False" && raises("v.renderer_command_args('writeSvg')", "KeyError"),
+          "so none to run, or with arguments");
     CHECK(evaluated("app.viewports()[1].renderer_setting_overrides(renderer='HdStormRendererPlugin')") == "{}",
           "the other viewport has none of them");
 

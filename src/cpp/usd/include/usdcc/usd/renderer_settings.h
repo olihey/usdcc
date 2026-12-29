@@ -38,6 +38,9 @@ struct RendererSettingInfo {
     // at its default, as it never asked for it, and a stage has it as the attribute of that
     // name.
     bool option = false;
+    // Not for a user to set here, as its hints say: it has no row where settings are shown. It
+    // keeps its value, and a script or a stage can set it.
+    bool hidden = false;
 };
 
 // A group of a delegate's settings, as its hints name it.
@@ -147,6 +150,10 @@ RendererSettingValues rendererSettingDefaults(const PXR_NS::TfToken& pluginId);
 // Those with `overrides` in place of the defaults. One the delegate doesn't have (here) isn't
 // among them.
 RendererSettingValues rendererSettingValuesWith(const PXR_NS::TfToken& pluginId, const RendererSettingValues& overrides);
+
+// The type a delegate's `value` is set as: Bool, Int, Float or String. Nothing for one a
+// setting can't hold.
+std::optional<core::SettingType> rendererSettingType(const PXR_NS::VtValue& value);
 
 // Between a delegate's value and a Settings value. toSettingValue() is nothing for
 // a value of another type; toRendererValue() makes `value` the type of `like` (the

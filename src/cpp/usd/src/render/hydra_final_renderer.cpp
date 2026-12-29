@@ -441,6 +441,7 @@ std::vector<RenderSettingField> HydraFinalRenderer::settingsSchema() const {
         field.hasRange = info.hasRange;
         field.minimum = info.minimum;
         field.maximum = info.maximum;
+        field.hidden = info.hidden;
         const auto preset = defaults.find(info.key);
         field.defaultValue = preset != defaults.end() ? preset->second : info.defaultValue;
         switch (info.type) {
