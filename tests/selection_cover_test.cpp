@@ -462,3 +462,41 @@ USDCC_TEST(selection_subset_faces) {
     CHECK(SelectionOverlay::renderRoots(stage, paths({"/World/Shape/corners"})) == paths({"/World/Shape/corners"}),
           "not for a subset of points");
 }
+
+// Which pixels of a renderer's frame show something selected (docs/done/VIEWPORT_SELECTION.md
+// §3), from Hydra's selection offsets as HdxSelectionTracker lays them out: a prim, one of its
+// instances, or one of its faces.
+USDCC_TEST(selected_pixels_from_a_renderers_ids) {
+    using usdcc::usd::SelectedPixels;
+    using usdcc::usd::selectedPixelsOf;
+    // Two modes, the first's entries from 3: the prims 5 to 8. 5 is selected, 6 isn't, of 7
+    // the second of its instances 1 to 3 (at 9), of 8 the first of its faces 10 and 11 (at 15).
+    const VtIntArray offsets{2, 3, 0, 5, 9, 1, 0, 9 << 1, 15 << 1, 3, 1, 4, 0, 1, 0, 0, 10, 12, 1, 0};
+    const std::vector<std::int32_t> prims{5, 6, -1, 9, 7, 7, 7, 8, 8, 8, 5, 4};
+    const std::vector<std::int32_t> instances{-1, -1, -1, -1, 2, 1, 7, 0, 0, 0, 3, -1};
+    const std::vector<std::int32_t> elements{0, 0, -1, 0, 0, 0, 0, 10, 11, -1, 99, 0};
+    const SelectedPixels pixels = selectedPixelsOf(offsets, prims.data(), instances.data(), elements.data(), 4, 3);
+    const auto shown = [&pixels](std::initializer_list<int> which) {
+        std::vector<std::uint8_t> expected(12, 0);
+        for (int at : which) expected[static_cast<std::size_t>(at)] = 255;
+        return pixels.shown == expected;
+    };
+    CHECK(pixels.width == 4 && pixels.height == 3, "of the frame's size");
+    CHECK(shown({0, 4, 7, 10}), "a selected prim whatever else, the selected instance and the selected face alone");
+
+    const SelectedPixels plain = selectedPixelsOf(offsets, prims.data(), nullptr, nullptr, 4, 3);
+    CHECK(plain.shown[0] == 255 && plain.shown[10] == 255 && plain.shown[4] == 0 && plain.shown[7] == 0,
+          "without instance and face ids, the prims selected whole only");
+
+    const std::vector<std::int32_t> others{6, 4, -1, 9};
+    CHECK(selectedPixelsOf(offsets, others.data(), nullptr, nullptr, 4, 1).shown.empty(), "none where no pixel shows any");
+    CHECK(selectedPixelsOf(VtIntArray{2, 0, 0, 0, 0, 0, 0, 0}, prims.data(), nullptr, nullptr, 4, 3).shown.empty(),
+          "nor without a selection");
+    CHECK(selectedPixelsOf(offsets, nullptr, nullptr, nullptr, 4, 3).shown.empty(), "nor without ids");
+    // Offsets that point outside themselves select nothing.
+    CHECK(selectedPixelsOf(VtIntArray{2, 40, 0}, prims.data(), nullptr, nullptr, 4, 3).shown.empty(), "entries past the end");
+    const VtIntArray cut{2, 3, 0, 5, 9, 1, 0, 9 << 1};
+    const SelectedPixels some = selectedPixelsOf(cut, prims.data(), instances.data(), elements.data(), 4, 3);
+    CHECK(some.shown.size() == 12 && some.shown[0] == 255 && some.shown[4] == 0 && some.shown[7] == 0,
+          "and parts past the end");
+}

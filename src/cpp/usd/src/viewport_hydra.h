@@ -34,6 +34,7 @@
 
 #include "mirror_lines.h"
 #include "primvar_color_filter.h"
+#include "selected_pixels.h"
 #include "usdcc/usd/camera_framing.h"
 
 #include <memory>
@@ -160,6 +161,11 @@ public:
     // What's selected, and the color Hydra draws it in when params.highlight asks for it.
     virtual void setSelectionColor(const PXR_NS::GfVec4f& color) = 0;
     virtual void setSelected(const PXR_NS::SdfPathVector& paths) = 0;
+    // Which pixels of the last frame show something selected, by the renderer's ids, for the
+    // selection's lines (docs/done/VIEWPORT_SELECTION.md §3). Null where none does, for a
+    // renderer without ids, and for Storm, whose surfaces are the ones the lines are drawn
+    // from. The same object as long as they are the same.
+    virtual std::shared_ptr<const SelectedPixels> selectedPixels() = 0;
 
     // The prim nearest the camera inside the frustum `view` and `projection` make (a narrow one
     // around the cursor), drawn as `params` draws. May throw.

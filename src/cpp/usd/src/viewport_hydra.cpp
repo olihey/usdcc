@@ -41,6 +41,7 @@
 #include <pxr/imaging/hd/selectionsSchema.h>
 #include <pxr/imaging/hd/tokens.h>
 #include <pxr/imaging/hdx/selectionSceneIndexObserver.h>
+#include <pxr/imaging/hdx/selectionTracker.h>
 #include <pxr/imaging/hdsi/domeLightCameraVisibilitySceneIndex.h>
 #include <pxr/imaging/hdsi/legacyDisplayStyleOverrideSceneIndex.h>
 #include <pxr/imaging/hdsi/primTypeAndPathPruningSceneIndex.h>
@@ -709,6 +710,7 @@ public:
         if (drawsMirrorsApart()) showDirectLines();
         applyLens();
         m_framePass->Render(tasks);
+        ++m_framesDrawn;
         if (drawsMirrorsApart()) readMirrorLines();
     }
 
@@ -747,6 +749,52 @@ public:
         return Hit{origin.GetFullPath(), hits.front().worldSpaceHitPoint};
     }
 
+    std::shared_ptr<const SelectedPixels> selectedPixels() override {
+        PXR_NS::HdRenderIndex* const index = m_scene ? m_scene->renderIndex() : nullptr;
+        if (!m_framePass || !index || m_scene->isStorm()) return nullptr;
+        PXR_NS::HdRenderBuffer* const prims = m_framePass->GetRenderBuffer(PXR_NS::HdAovTokens->primId);
+        if (!prims || prims->GetFormat() != PXR_NS::HdFormatInt32) return nullptr;
+        // The scene's selection and the subsets' faces, as Hydra lays them out for its own
+        // highlight (Solid), which reads the same ids.
+        if (!m_shownSelection || m_shownIndex != index) {
+            m_shownSelection = std::make_unique<PXR_NS::HdxSelectionTracker>();
+            m_shownSelection->SetSelection(subsetSelection());
+            m_shownIndex = index;
+            m_shownFor.reset();
+        }
+        // The tracker's version counts the scene's selection only once it has been asked for.
+        const auto now = [this] { return std::pair(m_shownSelection->GetVersion(), m_framesDrawn); };
+        if (m_shownFor && *m_shownFor == now()) return m_shown;
+        PXR_NS::VtIntArray offsets;
+        const bool any = m_shownSelection->GetSelectionOffsetBuffer(index, true, false, &offsets);
+        m_shownFor = now();
+        m_shown.reset();
+        if (!any) return nullptr;
+
+        const GlArena::Use arena(m_arena.get());
+        // One id a pixel, as the prim ids are, or left out.
+        const auto sameSize = [&](const PXR_NS::TfToken& aov) -> PXR_NS::HdRenderBuffer* {
+            PXR_NS::HdRenderBuffer* const buffer = m_framePass->GetRenderBuffer(aov);
+            const bool fits = buffer && buffer->GetFormat() == PXR_NS::HdFormatInt32 &&
+                              buffer->GetWidth() == prims->GetWidth() && buffer->GetHeight() == prims->GetHeight();
+            return fits ? buffer : nullptr;
+        };
+        PXR_NS::HdRenderBuffer* const instances = sameSize(PXR_NS::HdAovTokens->instanceId);
+        PXR_NS::HdRenderBuffer* const elements = sameSize(PXR_NS::HdAovTokens->elementId);
+        const auto ids = [](PXR_NS::HdRenderBuffer* buffer) -> const std::int32_t* {
+            if (!buffer) return nullptr;
+            buffer->Resolve();
+            return static_cast<const std::int32_t*>(buffer->Map());
+        };
+        SelectedPixels pixels = selectedPixelsOf(offsets, ids(prims), ids(instances), ids(elements), prims->GetWidth(),
+                                                 prims->GetHeight());
+        for (PXR_NS::HdRenderBuffer* buffer : {prims, instances, elements}) {
+            if (buffer) buffer->Unmap();
+        }
+        if (!pixels.shown.empty()) m_shown = std::make_shared<const SelectedPixels>(std::move(pixels));
+        return m_shown;
+    }
+
 private:
     PXR_NS::HdRenderDelegate* delegate() const { return m_scene ? m_scene->delegate() : nullptr; }
 
@@ -776,6 +824,9 @@ private:
         m_outline.reset();  // before its frame pass, which it points to
         m_outlineSelection.reset();
         m_outlineInputs.reset();
+        m_shownSelection.reset();  // it holds the scene
+        m_shownFor.reset();
+        m_shown.reset();
         m_leadTargets = {};
         m_hoverTargets = {};
         if (m_framePass) {
@@ -1192,11 +1243,18 @@ private:
         std::map<PXR_NS::SdfPath, PXR_NS::VtIntArray> faces = prim_selection::subsetFaces(stage, m_selected, time);
         if (faces == m_subsetFaces) return;
         m_subsetFaces = std::move(faces);
+        const PXR_NS::HdSelectionSharedPtr selection = subsetSelection();
+        m_framePass->SetSelection(selection);
+        if (m_shownSelection) m_shownSelection->SetSelection(selection);
+    }
+
+    // m_subsetFaces as a selection of Hydra's.
+    PXR_NS::HdSelectionSharedPtr subsetSelection() const {
         auto selection = std::make_shared<PXR_NS::HdSelection>();
         for (const auto& [mesh, indices] : m_subsetFaces) {
             selection->AddElements(PXR_NS::HdSelection::HighlightModeSelect, mesh, indices);
         }
-        m_framePass->SetSelection(selection);
+        return selection;
     }
 
     // The stage's scene and the frame pass, made at the first frame of a stage (or joined:
@@ -1344,6 +1402,13 @@ private:
     bool m_subsetFacesWanted = true;
     const hvt::FramePass* m_subsetFacesPass = nullptr;
     PXR_NS::UsdTimeCode m_subsetFacesTime;
+    // selectedPixels(): Hydra's selection in the render index the ids are of, and the pixels
+    // with the selection's version and the frame they are for.
+    std::unique_ptr<PXR_NS::HdxSelectionTracker> m_shownSelection;
+    const PXR_NS::HdRenderIndex* m_shownIndex = nullptr;
+    std::optional<std::pair<int, std::uint64_t>> m_shownFor;
+    std::shared_ptr<const SelectedPixels> m_shown;
+    std::uint64_t m_framesDrawn = 0;  // by render()
 };
 
 }  // namespace

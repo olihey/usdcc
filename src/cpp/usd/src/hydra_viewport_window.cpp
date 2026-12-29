@@ -2137,6 +2137,8 @@ void HydraViewportWindow::drawSelectionOverlay(const usdcc::tools::ToolContext& 
     frame.params.frame = m_time;
     frame.stageSerial = stageSerial();
     frame.namespaceSerial = namespaceSerial();
+    // Of the frame the target's depth is of: the viewport's own renderer's, where it draws.
+    if (m_engine && drawsBase()) frame.shown = m_engine->selectedPixels();
     m_selectionOverlay->draw(frame);
 }
 

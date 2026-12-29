@@ -87,7 +87,8 @@ void main() {
 )";
 
 // Pass 1. Which pixels are the selection's. Outline: "strong" = selected and visible (the
-// overlay's depth is the viewport's), drawn at full strength; "weak" = selected at all,
+// overlay's depth is the viewport's, or the viewport's renderer says that it shows something
+// selected there: `shown`), drawn at full strength; "weak" = selected at all,
 // drawn faintly. Wireframe: strong = selected and visible, for the contour; weak = a
 // selected edge that is visible. Per pixel, the horizontal distance to the nearest of
 // each, within `radius` (radius + 1 = none), for pass 2 to finish into distances in 2D.
@@ -95,6 +96,8 @@ constexpr const char* kRowsFragment = R"(#version 330 core
 uniform sampler2D maskColor;
 uniform sampler2D maskDepth;
 uniform sampler2D sceneDepth;
+uniform sampler2D shown;
+uniform int hasShown;
 uniform int radius;
 uniform int wireframe;
 uniform float nearClip;
@@ -116,6 +119,10 @@ void classify(ivec2 p, out bool strong, out bool weak) {
     float overlay = linearDepth(texelFetch(maskDepth, p, 0).r);
     float scene = linearDepth(texelFetch(sceneDepth, p, 0).r);
     strong = overlay <= scene * (1.0 + tolerance);
+    // Of another size: the pixel under this one's middle.
+    if (!strong && hasShown != 0) {
+        strong = texture(shown, (vec2(p) + 0.5) / vec2(textureSize(maskColor, 0))).r > 0.5;
+    }
     if (wireframe != 0) weak = strong && mask < 0.75;
 }
 
@@ -287,12 +294,32 @@ void SelectionOverlay::releaseTargets() {
         if (*fbo) f->glDeleteFramebuffers(1, fbo);
         *fbo = 0;
     }
-    for (unsigned int* texture : {&m_maskColor, &m_maskDepth, &m_sceneDepth, &m_rows}) {
+    for (unsigned int* texture : {&m_maskColor, &m_maskDepth, &m_sceneDepth, &m_rows, &m_shown}) {
         if (*texture) f->glDeleteTextures(1, texture);
         *texture = 0;
     }
+    m_shownPixels.reset();
+    m_shownSize = {};
     m_size = {};
     m_maskKey.reset();
+}
+
+void SelectionOverlay::uploadShown(const std::shared_ptr<const SelectedPixels>& shown) {
+    if (shown == m_shownPixels) return;
+    m_shownPixels = shown;
+    if (!shown) return;  // the texture stays for the next ones
+    auto* f = gl();
+    const QSize size(static_cast<int>(shown->width), static_cast<int>(shown->height));
+    if (!m_shown || size != m_shownSize) {
+        if (m_shown) f->glDeleteTextures(1, &m_shown);
+        m_shown = makeTexture(GL_R8, GL_RED, GL_UNSIGNED_BYTE, size);
+        m_shownSize = size;
+    }
+    f->glBindTexture(GL_TEXTURE_2D, m_shown);
+    f->glPixelStorei(GL_UNPACK_ALIGNMENT, 1);  // rows of single bytes
+    f->glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, size.width(), size.height(), GL_RED, GL_UNSIGNED_BYTE, shown->shown.data());
+    f->glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    f->glBindTexture(GL_TEXTURE_2D, 0);
 }
 
 bool SelectionOverlay::ensurePrograms() {
@@ -452,6 +479,10 @@ void SelectionOverlay::composite(const Frame& frame) {
     f->glDisable(GL_SCISSOR_TEST);
     f->glBlitFramebuffer(x, y, x + w, y + h, 0, 0, w, h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
 
+    const bool usable = frame.shown && frame.shown->width > 0 && frame.shown->height > 0 &&
+                        frame.shown->shown.size() == frame.shown->width * frame.shown->height;
+    uploadShown(usable ? frame.shown : nullptr);
+
     const bool wireframe = frame.style == SelectionStyle::Wireframe;
     const float width = static_cast<float>(std::max(1.0, frame.width));
     // How far pass 1 and 2 look: as far as the ring reaches, and a pixel more for its edge.
@@ -473,6 +504,11 @@ void SelectionOverlay::composite(const Frame& frame) {
     f->glBindTexture(GL_TEXTURE_2D, m_maskDepth);
     f->glActiveTexture(GL_TEXTURE2);
     f->glBindTexture(GL_TEXTURE_2D, m_sceneDepth);
+    // Without any, the mask in its place, unread: a sampler has to have a texture.
+    f->glActiveTexture(GL_TEXTURE3);
+    f->glBindTexture(GL_TEXTURE_2D, m_shownPixels ? m_shown : m_maskColor);
+    m_rowsProgram->setUniformValue("shown", 3);
+    m_rowsProgram->setUniformValue("hasShown", m_shownPixels ? 1 : 0);
     m_rowsProgram->setUniformValue("maskColor", 0);
     m_rowsProgram->setUniformValue("maskDepth", 1);
     m_rowsProgram->setUniformValue("sceneDepth", 2);
@@ -507,7 +543,7 @@ void SelectionOverlay::composite(const Frame& frame) {
     // Back to what the drawing after this (the gizmo) expects.
     m_compositeProgram->release();
     m_vao->release();
-    for (GLenum unit : {GL_TEXTURE2, GL_TEXTURE1, GL_TEXTURE0}) {
+    for (GLenum unit : {GL_TEXTURE3, GL_TEXTURE2, GL_TEXTURE1, GL_TEXTURE0}) {
         f->glActiveTexture(unit);
         f->glBindTexture(GL_TEXTURE_2D, 0);
     }
