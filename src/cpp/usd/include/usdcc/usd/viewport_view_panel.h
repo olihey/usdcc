@@ -207,6 +207,9 @@ public:
     // Empty when no viewport shows it. The Material Editor's preview follows it
     // (docs/done/MATERIAL_EDITOR.md §7.5).
     static PXR_NS::TfToken rendererFor(const StageRefPtr& stage);
+    // What `pluginId`'s delegate gets in that viewport (rendererSettingValues()), or Settings >
+    // Renderers' values when no viewport shows `stage`.
+    static RendererSettingValues rendererSettingsFor(const StageRefPtr& stage, const PXR_NS::TfToken& pluginId);
     // Fired when a viewport opens or closes, is clicked, or switches stage, renderer or render
     // pass: when rendererFor() or viewportFor() may say something else. Main thread only.
     static usdcc::core::Signal<>& viewportsChanged();
@@ -349,6 +352,20 @@ private:
     bool fitNow(const QString& what, bool quiet);
     // A fit asked for before the viewport could do it, once it can.
     void runPendingFit();
+    // rendererFor()'s viewport; null for none.
+    static ViewportViewPanel* followedOn(const StageRefPtr& stage);
+    // A renderer and a camera: what a session or a duplicate starts with.
+    struct View {
+        PXR_NS::TfToken renderer;  // empty: the one it would start with
+        HydraViewportWindow::CameraState camera;
+        double fov = HydraViewportWindow::verticalFieldOfView();
+        PXR_NS::SdfPath stageCamera;  // empty: the orbit camera
+    };
+    // The view it has, or before its first frame the one it is to start with.
+    View currentView() const;
+    // Shows `view`, once there are renderers to pick from.
+    void startWith(const View& view);
+    void applyStartView();
     // Makes this the active viewport; tells activeViewportChanged() if it wasn't.
     void makeActive();
     // Hands displayOptions() to the viewport and tells displayChanged().
@@ -431,6 +448,7 @@ private:
     // The workspace camera it was made with (§3.5.1): a following view refits by it.
     QJsonObject m_cameraSpec;
     QString m_pendingFit;
+    std::optional<View> m_startView;  // startWith()'s, until it is applied
     std::shared_ptr<usdcc::tools::ToolSet> m_toolSet;
     std::shared_ptr<UndoManager> m_undoManager;
     std::string m_driveProblem;  // why the drive in progress can't show; empty while it can

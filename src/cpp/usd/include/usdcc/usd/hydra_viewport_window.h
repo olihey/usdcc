@@ -275,6 +275,7 @@ public:
     // defaults. Only values that differ from the delegate's are set, so a progressive
     // renderer restarts only for a real change.
     void setRendererSettings(const PXR_NS::TfToken& pluginId, const RendererSettingValues& values);
+    const RendererSettingValues& rendererSettings() const { return m_rendererSettings; }
     // The current delegate's commands ("Reload Shaders", ...), or with the id of one of the
     // layers() its delegate's; none before the first frame, nor for a layer that is off.
     PXR_NS::HdCommandDescriptors rendererCommands(const std::string& layer = {}) const;
@@ -684,6 +685,8 @@ protected:
 private:
     void ensureEngine();
     void configureEngine();
+    // Hands the engine whether a dome light's map shows (DisplayOptions::domeLightTextures).
+    void applyDomeLightVisibility();
     // Hands m_rendererSettings to the engine, if it's their renderer (setRendererSettings()).
     void applyRendererSettings();
     // Destroys the engine with the context current, so its GL objects are

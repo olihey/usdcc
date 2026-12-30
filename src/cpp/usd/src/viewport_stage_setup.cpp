@@ -140,17 +140,18 @@ ViewportDisplayOverrides overridesWith(ViewportDisplayOverrides overrides, const
 
 ViewportSetup ViewportViewPanel::stageSetup() const {
     ViewportSetup setup;
-    const HydraViewportWindow::CameraState camera = m_viewport->cameraState();
+    const View view = currentView();
+    const HydraViewportWindow::CameraState& camera = view.camera;
     setup.orbit.target = camera.target;
     setup.orbit.distance = camera.distance;
     setup.orbit.yaw = camera.yaw;
     setup.orbit.pitch = camera.pitch;
     setup.orbit.roll = camera.roll;
-    if (m_viewport->fieldOfView() != HydraViewportWindow::verticalFieldOfView()) setup.orbit.fov = m_viewport->fieldOfView();
+    if (view.fov != HydraViewportWindow::verticalFieldOfView()) setup.orbit.fov = view.fov;
     setup.orbit.view = cameraViewName(camera.view);
     setup.orbit.orthographic = camera.orthographic;
     setup.orbit.size = camera.orthoSize;
-    setup.camera = m_viewport->stageCamera();
+    setup.camera = view.stageCamera;
 
     const HydraViewportWindow::DisplayOptions shown = displayOptions();
     setup.resolution = shown.resolution;
@@ -159,7 +160,7 @@ ViewportSetup ViewportViewPanel::stageSetup() const {
     setup.fxaa = shown.fxaa;
 
     ViewportSetupRenderer base;
-    const PXR_NS::TfToken renderer = m_viewport->currentRendererPlugin();
+    const PXR_NS::TfToken& renderer = view.renderer;
     base.enabled = m_viewport->isBaseShown();
     base.renderer = renderer.GetString();
     if (!renderer.IsEmpty()) base.settings = changedSettings(renderer, rendererSettingValues(renderer));
@@ -411,17 +412,18 @@ bool ViewportViewPanel::applyStageSetup(const PXR_NS::SdfPath& path, const Stage
         RendererOverrides overrides = m_rendererOverrides;
         overrides[plugin] = base.settings;
         setRendererOverrides(overrides);
+        const PXR_NS::TfToken shown = currentView().renderer;
         if (load.keepRenderer) {
-            if (m_viewport->currentRendererPlugin() != plugin) {
+            if (shown != plugin) {
                 link.missingBase = base.renderer;
-                link.standIn = m_viewport->currentRendererPlugin();
+                link.standIn = shown;
             }
-        } else if (m_viewport->currentRendererPlugin() != plugin) {
+        } else if (shown != plugin) {
             setRenderer(plugin);
         }
     } else if (!base.renderer.empty()) {
         link.missingBase = base.renderer;
-        link.standIn = m_viewport->currentRendererPlugin();
+        link.standIn = currentView().renderer;
         missing.push_back(base.renderer + " isn't installed: the viewport keeps the renderer it has.");
     }
     m_viewport->setLayers(layers);
@@ -443,10 +445,11 @@ bool ViewportViewPanel::applyStageSetup(const PXR_NS::SdfPath& path, const Stage
             camera.orthoSize = setup->orbit.size;
             m_viewport->setCameraState(camera);
             m_viewport->setFieldOfView(setup->orbit.fov.value_or(HydraViewportWindow::verticalFieldOfView()));
+            if (m_startView) *m_startView = {m_startView->renderer, camera, m_viewport->fieldOfView(), {}};
         }
         if (!setup->camera.IsEmpty()) {
             m_pendingFit.clear();
-            if (!m_viewport->setStageCamera(setup->camera)) {
+            if (!lookThrough(setup->camera)) {
                 missing.push_back("The stage has no camera " + setup->camera.GetString() + ".");
             }
         }
