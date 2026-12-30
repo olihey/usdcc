@@ -1189,6 +1189,12 @@ void ViewportViewPanel::applyWorkspaceCamera(const QJsonObject& camera) {
     m_cameraSpec = camera;
     const CameraView view =
         cameraViewFromName(camera.value(QStringLiteral("view")).toString().toStdString()).value_or(CameraView::Persp);
+    // It goes on top of a restored state's camera, also of one that waits for the first frame.
+    if (m_startView && !m_startCameraReplaced) {
+        m_viewport->setCameraState(m_startView->camera);
+        m_viewport->setFieldOfView(m_startView->fov);
+        m_startCameraReplaced = true;
+    }
     std::optional<bool> orthographic;
     const QString projection = camera.value(QStringLiteral("projection")).toString();
     if (!projection.isEmpty()) orthographic = projection == QLatin1String("orthographic");
@@ -1213,22 +1219,22 @@ void ViewportViewPanel::applyWorkspaceCamera(const QJsonObject& camera) {
 }
 
 QString ViewportViewPanel::workspaceView() const {
-    const QString view = QString::fromLatin1(cameraViewName(m_viewport->view()));
-    return m_viewport->isOrthographic() ? view + QStringLiteral("/orthographic") : view;
+    const HydraViewportWindow::CameraState state = currentView().camera;
+    const QString view = QString::fromLatin1(cameraViewName(state.view));
+    return state.orthographic ? view + QStringLiteral("/orthographic") : view;
 }
 
 QJsonObject ViewportViewPanel::workspaceCamera() const {
     QJsonObject camera;
-    const CameraView view = m_viewport->view();
+    const View now = currentView();
+    const CameraView view = now.camera.view;
     camera.insert(QStringLiteral("view"), QString::fromLatin1(cameraViewName(view)));
     // Only when it isn't the view's usual one.
-    if (m_viewport->isOrthographic() != (view != CameraView::Persp)) {
+    if (now.camera.orthographic != (view != CameraView::Persp)) {
         camera.insert(QStringLiteral("projection"),
-                      m_viewport->isOrthographic() ? QStringLiteral("orthographic") : QStringLiteral("perspective"));
+                      now.camera.orthographic ? QStringLiteral("orthographic") : QStringLiteral("perspective"));
     }
-    if (m_viewport->isLookingThroughStageCamera()) {
-        camera.insert(QStringLiteral("path"), QString::fromStdString(m_viewport->stageCamera().GetString()));
-    }
+    if (!now.stageCamera.IsEmpty()) camera.insert(QStringLiteral("path"), QString::fromStdString(now.stageCamera.GetString()));
     if (view == CameraView::Persp && camera.size() == 1) return {};
     return camera;
 }
@@ -1519,16 +1525,16 @@ usdcc::ui::ViewPanel* ViewportViewPanel::duplicate(QWidget* parent) const {
 }
 
 ViewportViewPanel::View ViewportViewPanel::currentView() const {
-    if (m_startView) {
-        View view = *m_startView;
-        if (view.renderer.IsEmpty()) view.renderer = m_viewport->currentRendererPlugin();
-        return view;
-    }
-    return {m_viewport->currentRendererPlugin(), m_viewport->cameraState(), m_viewport->fieldOfView(), m_viewport->stageCamera()};
+    View view{m_viewport->currentRendererPlugin(), m_viewport->cameraState(), m_viewport->fieldOfView(), m_viewport->stageCamera()};
+    if (!m_startView) return view;
+    if (!m_startView->renderer.IsEmpty()) view.renderer = m_startView->renderer;
+    if (m_startCameraReplaced) return view;
+    return {view.renderer, m_startView->camera, m_startView->fov, m_startView->stageCamera};
 }
 
 void ViewportViewPanel::startWith(const View& view) {
     m_startView = view;
+    m_startCameraReplaced = false;
     // A viewport that hasn't drawn yet has no GL context, so no renderers to pick from:
     // rendererPluginsChanged() applies it then.
     if (!m_viewport->rendererPlugins().empty()) applyStartView();
@@ -1553,6 +1559,7 @@ void ViewportViewPanel::applyStartView() {
                            view.renderer.GetString(), m_viewport->rendererDisplayName(shown).toStdString(), view.renderer.GetString());
     }
     m_missingRenderer = missing;
+    if (m_startCameraReplaced) return;
     m_viewport->setCameraState(view.camera);
     m_viewport->setFieldOfView(view.fov);
     // The camera it looked through, if the stage still has it.

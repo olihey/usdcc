@@ -451,7 +451,7 @@ bool ViewportViewPanel::applyStageSetup(const PXR_NS::SdfPath& path, const Stage
             camera.orthoSize = setup->orbit.size;
             m_viewport->setCameraState(camera);
             m_viewport->setFieldOfView(setup->orbit.fov.value_or(HydraViewportWindow::verticalFieldOfView()));
-            if (m_startView) *m_startView = {m_startView->renderer, camera, m_viewport->fieldOfView(), {}};
+            m_startCameraReplaced = true;
         }
         if (!setup->camera.IsEmpty()) {
             m_pendingFit.clear();
