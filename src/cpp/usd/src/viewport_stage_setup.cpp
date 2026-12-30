@@ -71,15 +71,15 @@ std::vector<std::weak_ptr<Stage>>& stagesWithoutSetup() {
     return stages;
 }
 
-bool near(double a, double b) { return std::abs(a - b) <= 1e-6 * std::max({1.0, std::abs(a), std::abs(b)}); }
+bool closeTo(double a, double b) { return std::abs(a - b) <= 1e-6 * std::max({1.0, std::abs(a), std::abs(b)}); }
 
 // `other` without a field of view has the viewer's own.
 bool sameView(const ViewportSetupOrbit& orbit, const ViewportSetupOrbit& other) {
     const double fov = HydraViewportWindow::verticalFieldOfView();
-    return near(orbit.target[0], other.target[0]) && near(orbit.target[1], other.target[1]) && near(orbit.target[2], other.target[2]) &&
-           near(orbit.distance, other.distance) && near(orbit.yaw, other.yaw) && near(orbit.pitch, other.pitch) &&
-           near(orbit.roll, other.roll) && near(orbit.fov.value_or(fov), other.fov.value_or(fov)) && orbit.view == other.view &&
-           orbit.orthographic == other.orthographic && near(orbit.size, other.size);
+    return closeTo(orbit.target[0], other.target[0]) && closeTo(orbit.target[1], other.target[1]) && closeTo(orbit.target[2], other.target[2]) &&
+           closeTo(orbit.distance, other.distance) && closeTo(orbit.yaw, other.yaw) && closeTo(orbit.pitch, other.pitch) &&
+           closeTo(orbit.roll, other.roll) && closeTo(orbit.fov.value_or(fov), other.fov.value_or(fov)) && orbit.view == other.view &&
+           orbit.orthographic == other.orthographic && closeTo(orbit.size, other.size);
 }
 
 // Whether `layer` is written when its stage is saved, or with it to a new file.
@@ -659,7 +659,7 @@ bool ViewportViewPanel::stageSetupChanged() const {
         const std::string shading = then.display.shading.value_or(shadingModeName(ShadingMode::SmoothShaded));
         if (now.id != then.id || now.name != then.name || now.renderer != then.renderer ||
             now.enabled != (then.enabled && hasRenderer(then.renderer)) || now.display.shading != shading || !samePass(now, then) ||
-            now.renderScale != then.renderScale || !near(now.opacity, then.opacity) || now.blend != then.blend ||
+            now.renderScale != then.renderScale || !closeTo(now.opacity, then.opacity) || now.blend != then.blend ||
             now.waitForPicture != then.waitForPicture || now.settings != savedSettings(then)) {
             return true;
         }
