@@ -73,6 +73,8 @@ add_library(usdcc_usd SHARED
     src/audio_tracks.cpp
     include/usdcc/usd/anim_edit.h
     src/anim_edit.cpp
+    include/usdcc/usd/outline_hulls.h
+    src/outline_hulls.cpp
     include/usdcc/usd/playback.h
     src/playback.cpp
     include/usdcc/usd/physics_bake.h

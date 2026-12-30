@@ -541,3 +541,18 @@ def audio_tracks(stage: Usd.Stage | None = None) -> list[dict[str, Any]]:
         if cache_id.IsValid() and cache_id.ToLongInt() in stage_manager().stage_cache_ids():
             played = playback_range(stage)
     return _native.audio_tracks(stage, played)
+
+
+def remove_outlines(stage: Usd.Stage | None = None) -> dict[str, Any]:
+    """Takes the outlines drawn as an inverted hull out of `stage` (default: the current
+    stage), on its edit target (docs/done/OUTLINE_HULLS.md): copies of a model that are a
+    little bigger and inside out, which show as a rim when back faces are culled. They are
+    found by their shape. A mesh that is all outline is deactivated, another loses those
+    faces::
+
+        {"deactivated": ["/World/Hair_line"], "cut": {"/World/Body": 5120},
+         "skipped": {"/World/Hat": "Its faces are animated."}, "instances": 0}
+
+    "cut" has how many faces went, "skipped" why a mesh was left alone, and "instances" how
+    many instances there are, which aren't searched. Any stage, open in the app or not."""
+    return _native.remove_outlines(_resolve(stage))

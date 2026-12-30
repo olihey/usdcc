@@ -7,6 +7,7 @@
 #include "usdcc/core/settings.h"
 #include "usdcc/usd/anim_edit.h"
 #include "usdcc/usd/audio_tracks.h"
+#include "usdcc/usd/outline_hulls.h"
 #include "usdcc/usd/physics_bake.h"
 #include "usdcc/usd/physics_check.h"
 #include "usdcc/usd/physics_session.h"
@@ -202,6 +203,30 @@ void bindStageManager(py::module_& m) {
             return result;
         },
         py::arg("stage"), py::arg("range"));
+    // usdcc.usd.remove_outlines(): any stage.
+    m.def(
+        "remove_outlines",
+        [](py::object pythonStage) {
+            const PXR_NS::UsdStageRefPtr stage = stageFromPython(pythonStage);
+            OutlineRemoval removal;
+            {
+                const py::gil_scoped_release unlocked;
+                removal = removeOutlineHulls(stage);
+            }
+            py::list deactivated;
+            for (const PXR_NS::SdfPath& path : removal.deactivated) deactivated.append(path.GetString());
+            py::dict cut;
+            for (const auto& [path, faces] : removal.cut) cut[py::str(path.GetString())] = faces;
+            py::dict skipped;
+            for (const auto& [path, why] : removal.skipped) skipped[py::str(path.GetString())] = why;
+            py::dict result;
+            result["deactivated"] = deactivated;
+            result["cut"] = cut;
+            result["skipped"] = skipped;
+            result["instances"] = removal.instances;
+            return result;
+        },
+        py::arg("stage"));
     m.def("validation_profiles", []() {
         std::vector<std::string> names;
         for (const validation::Profile& profile : validation::ProfileLibrary::instance().profiles()) names.push_back(profile.name);

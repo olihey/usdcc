@@ -124,6 +124,7 @@ Step by step, in [guides](guides/README.md):
 | Page | What it covers |
 |---|---|
 | [MESH_IMPORT.md](done/MESH_IMPORT.md) | File > Import for glTF, OBJ, PLY, STL, FBX and Alembic |
+| [OUTLINE_HULLS.md](done/OUTLINE_HULLS.md) | Taking the inside-out copies that toon models draw outlines with out of a stage |
 | [FILE_DROP.md](done/FILE_DROP.md) | Dropping files onto a viewport, the Outliner, the Attribute Editor or the Layer Editor: a reference, an import, an arc, a path, a sublayer; the ⌥ drop menu |
 | [BLENDER_MESH_TOOLS.md](done/BLENDER_MESH_TOOLS.md) | The Mesh menu, in builds from source |
 

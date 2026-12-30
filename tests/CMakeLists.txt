@@ -67,6 +67,7 @@ add_executable(usdcc_tests
     variant_flatten_test.cpp
     primvar_colors_test.cpp
     primvar_edit_test.cpp
+    outline_hulls_test.cpp
     element_picking_test.cpp
     element_tools_test.cpp
     primvar_info_test.cpp
@@ -324,6 +325,7 @@ add_executable(usdcc_python_tests
     validation_python_test.cpp
     stage_diff_python_test.cpp
     audio_tracks_python_test.cpp
+    outline_hulls_python_test.cpp
     stage_package_python_test.cpp
     viewport_camera_test.cpp
     viewport_renderer_python_test.cpp
