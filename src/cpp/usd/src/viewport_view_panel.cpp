@@ -756,6 +756,7 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
     connect(m_viewport, &HydraViewportWindow::rendererPluginsChanged, this, &ViewportViewPanel::applyRendererSettings);
     connect(m_viewport, &HydraViewportWindow::rendererChanged, this, &ViewportViewPanel::applyRendererSettings);
     connect(m_viewport, &HydraViewportWindow::rendererPluginsChanged, this, &ViewportViewPanel::applyStartView);
+    connect(m_viewport, &HydraViewportWindow::rendererChanged, this, [this]() { m_missingRenderer.reset(); });
     // A click in the viewport focuses this panel, which makes its stage the
     // current one (CurrentStageTracker): ADS doesn't see the native window's
     // focus. Only the highlight moves; the viewport keeps the keyboard.
@@ -1465,6 +1466,7 @@ void ViewportViewPanel::applyRendererSettings() {
 
 void ViewportViewPanel::setRenderer(const PXR_NS::TfToken& pluginId) {
     if (m_startView) m_startView->renderer = pluginId;
+    m_missingRenderer.reset();
     m_viewport->setRendererPlugin(pluginId);  // with an engine, rendererChanged() applies them already
     applyRendererSettings();
 }
@@ -1511,6 +1513,7 @@ usdcc::ui::ViewPanel* ViewportViewPanel::duplicate(QWidget* parent) const {
     copy->setPrimvarVisualizations(primvarVisualizations());
     copy->m_stageSetup = m_stageSetup;
 
+    copy->m_missingRenderer = m_missingRenderer;
     copy->startWith(currentView());
     return copy;
 }
@@ -1537,7 +1540,19 @@ void ViewportViewPanel::applyStartView() {
     if (!m_startView) return;
     const View view = *std::exchange(m_startView, std::nullopt);
     const std::vector<PXR_NS::TfToken> plugins = m_viewport->rendererPlugins();
+    // Kept over the switch, which is no pick of the user's: a duplicate starts with a stand-in.
+    std::optional<MissingRenderer> missing = m_missingRenderer;
     if (std::find(plugins.begin(), plugins.end(), view.renderer) != plugins.end()) m_viewport->setRendererPlugin(view.renderer);
+    // Not installed, or it can't run here.
+    if (const PXR_NS::TfToken shown = m_viewport->currentRendererPlugin(); !view.renderer.IsEmpty() && shown != view.renderer) {
+        missing = MissingRenderer{view.renderer, shown};
+        const usdcc::core::ToastRequest toast{.kind = usdcc::core::ToastKind::Warning, .title = "Renderer not available"};
+        USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Warning, "usdcc.viewport", toast,
+                           "The session's viewport used {}, which isn't available here: it shows {}. Saving the session "
+                           "keeps {} until another renderer is picked.",
+                           view.renderer.GetString(), m_viewport->rendererDisplayName(shown).toStdString(), view.renderer.GetString());
+    }
+    m_missingRenderer = missing;
     m_viewport->setCameraState(view.camera);
     m_viewport->setFieldOfView(view.fov);
     // The camera it looked through, if the stage still has it.
@@ -1546,6 +1561,10 @@ void ViewportViewPanel::applyStartView() {
     USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Warning, "usdcc.viewport", toast,
                        "The session's viewport looked through {}, which the stage no longer has: it shows Persp.",
                        view.stageCamera.GetString());
+}
+
+PXR_NS::TfToken ViewportViewPanel::rendererToSave(const PXR_NS::TfToken& shown) const {
+    return m_missingRenderer && m_missingRenderer->standIn == shown ? m_missingRenderer->wanted : shown;
 }
 
 void ViewportViewPanel::setRenderPass(const PXR_NS::SdfPath& pass) {
@@ -1989,7 +2008,9 @@ QJsonObject ViewportViewPanel::saveSessionState() const {
     if (!view.stageCamera.IsEmpty()) orbit.insert(QStringLiteral("path"), QString::fromStdString(view.stageCamera.GetString()));
     QJsonObject state;
     state.insert(QStringLiteral("camera"), orbit);
-    if (!view.renderer.IsEmpty()) state.insert(QStringLiteral("renderer"), QString::fromStdString(view.renderer.GetString()));
+    if (const PXR_NS::TfToken renderer = rendererToSave(view.renderer); !renderer.IsEmpty()) {
+        state.insert(QStringLiteral("renderer"), QString::fromStdString(renderer.GetString()));
+    }
     if (!m_viewport->layers().empty()) state.insert(QStringLiteral("layers"), viewportLayersToJson(m_viewport->layers()));
     if (!m_viewport->isBaseShown()) state.insert(QStringLiteral("baseShown"), false);
     if (!m_displayOverrides.isEmpty()) state.insert(QStringLiteral("display"), m_displayOverrides.toJson());
@@ -2058,6 +2079,7 @@ void ViewportViewPanel::restoreSessionState(const QJsonObject& state) {
     const std::string stageCamera = orbit.value(QStringLiteral("path")).toString().toStdString();
     if (PXR_NS::SdfPath::IsValidPathString(stageCamera)) view.stageCamera = PXR_NS::SdfPath(stageCamera);
     view.renderer = PXR_NS::TfToken(state.value(QStringLiteral("renderer")).toString().toStdString());
+    m_missingRenderer.reset();
     startWith(view);
 }
 

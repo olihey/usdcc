@@ -366,6 +366,8 @@ private:
     // Shows `view`, once there are renderers to pick from.
     void startWith(const View& view);
     void applyStartView();
+    // The renderer a save names for `shown`: the missing one it stands in for, else `shown`.
+    PXR_NS::TfToken rendererToSave(const PXR_NS::TfToken& shown) const;
     // Makes this the active viewport; tells activeViewportChanged() if it wasn't.
     void makeActive();
     // Hands displayOptions() to the viewport and tells displayChanged().
@@ -449,6 +451,13 @@ private:
     QJsonObject m_cameraSpec;
     QString m_pendingFit;
     std::optional<View> m_startView;  // startWith()'s, until it is applied
+    // The renderer a session asked for and this installation can't run, and the one shown for
+    // it. Picking any renderer clears it, also picking the one shown.
+    struct MissingRenderer {
+        PXR_NS::TfToken wanted;
+        PXR_NS::TfToken standIn;
+    };
+    std::optional<MissingRenderer> m_missingRenderer;
     std::shared_ptr<usdcc::tools::ToolSet> m_toolSet;
     std::shared_ptr<UndoManager> m_undoManager;
     std::string m_driveProblem;  // why the drive in progress can't show; empty while it can

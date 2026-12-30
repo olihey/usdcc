@@ -421,6 +421,16 @@ USDCC_TEST(viewport_stage_setup_what_is_missing) {
     poor->setRenderer(kEmbree);
     poor->saveStageSetup();
     CHECK(usdcc::render::readViewportSetup(scene.usd, kMain, nullptr)->renderers[0].renderer == kEmbree, "until another one is picked");
+
+    // So does one that a session asked for, in a viewport of that setup.
+    QJsonObject session = poor->saveSessionState();
+    session.insert(QStringLiteral("renderer"), QString::fromStdString(kTexts.GetString()));
+    const auto restored = scene.viewport();
+    restored->restoreSessionState(session);
+    restored->hydraWindow()->setRendererPlugin(kStorm);
+    Q_EMIT restored->hydraWindow()->rendererPluginsChanged();
+    CHECK(restored->saveStageSetup() == kMain, "saved to the session's setup");
+    CHECK(usdcc::render::readViewportSetup(scene.usd, kMain, nullptr)->renderers[0].renderer == kTexts, "the session's renderer is kept");
 }
 
 USDCC_TEST(viewport_stage_setup_opens_the_stage) {

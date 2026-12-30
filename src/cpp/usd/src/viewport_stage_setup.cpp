@@ -261,6 +261,10 @@ PXR_NS::SdfPath ViewportViewPanel::saveStageSetup(const std::string& name, std::
             const PXR_NS::TfToken own(m_stageSetup.missingBase);
             base.renderer = m_stageSetup.missingBase;
             base.settings = changedSettings(own, rendererSettingValues(own));
+        } else if (const PXR_NS::TfToken own = rendererToSave(PXR_NS::TfToken(base.renderer)); own != base.renderer) {
+            // The one a session asked for.
+            base.renderer = own.GetString();
+            base.settings = changedSettings(own, rendererSettingValues(own));
         }
         // What the load left out stays in the setup, for the next one to ask about.
         for (ViewportSetupRenderer& renderer : setup.renderers) {
@@ -420,6 +424,8 @@ bool ViewportViewPanel::applyStageSetup(const PXR_NS::SdfPath& path, const Stage
             }
         } else if (shown != plugin) {
             setRenderer(plugin);
+        } else {
+            m_missingRenderer.reset();
         }
     } else if (!base.renderer.empty()) {
         link.missingBase = base.renderer;
@@ -677,7 +683,8 @@ bool ViewportViewPanel::takeFromFinalRender(bool freeText, std::vector<std::stri
     overrides[plugin] = final.settings;
     setRendererOverrides(overrides);
     if (m_viewport->currentRendererPlugin() != plugin) setRenderer(plugin);
-    // Picked by the user, also where it stood in for the setup's own.
+    // Picked by the user, also where it stood in for the setup's own or a session's.
+    m_missingRenderer.reset();
     m_stageSetup.missingBase.clear();
     m_stageSetup.standIn = {};
     notifyOptionsChanged();

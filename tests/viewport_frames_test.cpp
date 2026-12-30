@@ -7,6 +7,7 @@
 // (HydraViewportWindow::framesStarted()), not drawn.
 #include "test_harness.h"
 
+#include "usdcc/core/log.h"
 #include "usdcc/tools/tool_set.h"
 #include "usdcc/usd/camera_framing.h"
 #include "usdcc/usd/hydra_viewport_window.h"
@@ -29,6 +30,8 @@
 #include <QMouseEvent>
 
 #include <memory>
+#include <string>
+#include <vector>
 
 using namespace usdcc::usd;
 
@@ -242,4 +245,66 @@ USDCC_TEST(viewport_keeps_a_restored_view_until_it_draws) {
     const QJsonObject camera = copy->saveSessionState().value(QStringLiteral("camera")).toObject();
     CHECK(camera.value(QStringLiteral("distance")).toDouble() == 30.0 && !camera.contains(QStringLiteral("path")),
           "moved since, the session has the new view");
+}
+
+// A session's renderer that isn't available here: another one stands in for it, which a toast
+// says, and a save keeps the session's until the user picks one.
+USDCC_TEST(viewport_keeps_a_session_renderer_that_is_missing) {
+    struct ToastSink : usdcc::core::LogSink {
+        std::vector<std::string> toasts;
+        void onRecord(const usdcc::core::LogRecord& record) override {
+            if (record.toast && record.toast->title == "Renderer not available") toasts.push_back(record.message);
+        }
+    };
+    const auto sink = std::make_shared<ToastSink>();
+    usdcc::core::LogHub::instance().addSink(sink, false);
+    const PXR_NS::TfToken storm("HdStormRendererPlugin");
+    const PXR_NS::TfToken embree("HdEmbreeRendererPlugin");
+    const QString elsewhere = QStringLiteral("HdElsewhereRendererPlugin");
+    const auto rendererOf = [](const usdcc::ui::ViewPanel& panel) {
+        return panel.saveSessionState().value(QStringLiteral("renderer")).toString();
+    };
+    StageManager stages;
+    const StageRefPtr stage = stages.createStage();
+    const auto make = [&]() {
+        return std::make_unique<ViewportViewPanel>(&stages, stage, std::make_shared<usdcc::tools::ToolSet>(), nullptr);
+    };
+    const QJsonObject settings{{elsewhere, QJsonObject{{QStringLiteral("quality"), 3}}}};
+    const QJsonObject saved{{QStringLiteral("renderer"), elsewhere}, {QStringLiteral("rendererSettings"), settings}};
+    // Its first engine, which is Storm's.
+    const auto start = [&](ViewportViewPanel& panel) {
+        panel.hydraWindow()->setRendererPlugin(storm);
+        Q_EMIT panel.hydraWindow()->rendererPluginsChanged();
+    };
+
+    auto panel = make();
+    panel->restoreSessionState(saved);
+    CHECK(sink->toasts.empty() && rendererOf(*panel) == elsewhere, "before the first frame the session's");
+    start(*panel);
+    CHECK(panel->hydraWindow()->currentRendererPlugin() == storm, "Storm stands in");
+    CHECK(sink->toasts.size() == 1 && sink->toasts.front().find("HdElsewhereRendererPlugin") != std::string::npos, "a toast says so");
+    CHECK(rendererOf(*panel) == elsewhere, "the session keeps its own");
+    CHECK(panel->saveSessionState().value(QStringLiteral("rendererSettings")).toObject() == settings, "with its settings");
+    Q_EMIT panel->hydraWindow()->rendererPluginsChanged();
+    CHECK(sink->toasts.size() == 1 && rendererOf(*panel) == elsewhere, "also when the surface is made again");
+
+    // A duplicate knows it too, and doesn't tell again.
+    std::unique_ptr<usdcc::ui::ViewPanel> copy(panel->duplicate());
+    CHECK(rendererOf(*copy) == elsewhere, "a duplicate keeps it");
+    start(*static_cast<ViewportViewPanel*>(copy.get()));
+    CHECK(sink->toasts.size() == 1 && rendererOf(*copy) == elsewhere, "after its first frame too");
+
+    // Picking one replaces it, also the one that stood in.
+    static_cast<ViewportViewPanel*>(copy.get())->setRenderer(embree);
+    CHECK(rendererOf(*copy) == QLatin1String("HdEmbreeRendererPlugin"), "another one is picked");
+    // The menu's entry for the one in use tells rendererChanged() as well.
+    Q_EMIT panel->hydraWindow()->rendererChanged();
+    CHECK(rendererOf(*panel) == QLatin1String("HdStormRendererPlugin"), "the stand-in is picked");
+
+    // The next session has nothing of it.
+    panel->restoreSessionState(saved);
+    panel->restoreSessionState({{QStringLiteral("renderer"), QStringLiteral("HdStormRendererPlugin")}});
+    start(*panel);
+    CHECK(sink->toasts.size() == 1 && rendererOf(*panel) == QLatin1String("HdStormRendererPlugin"), "one that is there");
+    usdcc::core::LogHub::instance().removeSink(sink.get());
 }
