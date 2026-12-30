@@ -26,6 +26,8 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QMouseEvent>
 
@@ -307,4 +309,65 @@ USDCC_TEST(viewport_keeps_a_session_renderer_that_is_missing) {
     start(*panel);
     CHECK(sink->toasts.size() == 1 && rendererOf(*panel) == QLatin1String("HdStormRendererPlugin"), "one that is there");
     usdcc::core::LogHub::instance().removeSink(sink.get());
+}
+
+// A workspace's entry may have a panel's state and a camera: the camera goes on top of the
+// state's, whether the viewport has drawn or not (docs/done/WORKSPACES.md §7.1).
+USDCC_TEST(viewport_workspace_camera_replaces_a_restored_one) {
+    StageManager stages;
+    const StageRefPtr stage = stages.createStage();
+    const PXR_NS::SdfPath shot("/Shot");
+    PXR_NS::UsdGeomCamera::Define(stage->usdStage(), shot);
+    const auto make = [&]() {
+        return std::make_unique<ViewportViewPanel>(&stages, stage, std::make_shared<usdcc::tools::ToolSet>(), nullptr);
+    };
+    auto panel = make();
+    panel->hydraWindow()->setRendererPlugin(PXR_NS::TfToken("HdEmbreeRendererPlugin"));
+    panel->hydraWindow()->setCameraState({PXR_NS::GfVec3d(1.0, 2.0, 3.0), 42.0, 12.0, -15.0});
+    panel->hydraWindow()->setFieldOfView(33.0);
+    panel->hydraWindow()->setDetachedFrom(shot);
+    const QJsonObject detached = panel->saveSessionState();
+    CHECK(detached.value(QStringLiteral("camera")).toObject().contains(QStringLiteral("detachedFrom")), "has left the camera");
+    CHECK(panel->lookThrough(shot), "looks through the camera");
+    const QJsonObject saved = panel->saveSessionState();
+
+    const QString view = QStringLiteral("view");
+    const QJsonObject specs[] = {
+        {{view, QStringLiteral("top")}},
+        {{view, QStringLiteral("persp")}, {QStringLiteral("yaw"), 225.0}, {QStringLiteral("fit"), QStringLiteral("none")}},
+        {{QStringLiteral("target"), QJsonArray{4.0, 5.0, 6.0}}, {QStringLiteral("distance"), 9.0}, {QStringLiteral("fov"), 50.0}},
+        {{QStringLiteral("path"), QStringLiteral("first")}},
+    };
+    for (const QJsonObject& state : {saved, detached}) {
+        for (const QJsonObject& spec : specs) {
+            const std::string name = QJsonDocument(spec).toJson(QJsonDocument::Compact).toStdString();
+            auto drawn = make();
+            drawn->restoreSessionState(state);
+            Q_EMIT drawn->hydraWindow()->rendererPluginsChanged();
+            drawn->applyWorkspaceCamera(spec);
+            const QJsonValue wanted = drawn->saveSessionState().value(QStringLiteral("camera"));
+            CHECK(wanted != state.value(QStringLiteral("camera")), "%s changes the camera", name.c_str());
+
+            auto waiting = make();
+            waiting->restoreSessionState(state);
+            waiting->applyWorkspaceCamera(spec);
+            const QJsonObject before = waiting->saveSessionState();
+            CHECK(before.value(QStringLiteral("camera")) == wanted, "%s before the first frame", name.c_str());
+            CHECK(before.value(QStringLiteral("renderer")) == state.value(QStringLiteral("renderer")), "with the state's renderer");
+            CHECK(waiting->workspaceCamera() == drawn->workspaceCamera(), "a workspace saves the same");
+            Q_EMIT waiting->hydraWindow()->rendererPluginsChanged();
+            CHECK(waiting->saveSessionState().value(QStringLiteral("camera")) == wanted, "%s after it", name.c_str());
+        }
+    }
+
+    // A workspace saved before the first frame has the view that waits, and a later session's
+    // camera comes after the workspace's.
+    auto top = make();
+    top->applyWorkspaceCamera(specs[0]);
+    auto restored = make();
+    restored->restoreSessionState(top->saveSessionState());
+    CHECK(restored->workspaceCamera() == top->workspaceCamera() && restored->workspaceView() == top->workspaceView(), "the view that waits");
+    top->restoreSessionState(saved);
+    Q_EMIT top->hydraWindow()->rendererPluginsChanged();
+    CHECK(top->hydraWindow()->stageCamera() == shot && top->hydraWindow()->cameraState().distance == 42.0, "the later session's");
 }

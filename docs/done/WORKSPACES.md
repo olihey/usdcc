@@ -211,9 +211,9 @@ camera is applied.
 | `target`, `distance` / `size` | `[x, y, z]`, number | | Exact placement in scene units: the orbit target, and the perspective distance or the orthographic view's height. Giving either means `fit` `none` unless set. For workspaces made for one show's scale |
 | `path` | prim path, or `"first"` | | Look through a `UsdGeomCamera` of the stage (§3.5.5), `"first"` being the first one found. Where there's none, the rest of the object applies |
 
-Applied when the workspace **makes** the viewport. A viewport reused from before keeps its camera; it's
-picked for the entry only if its view and projection match (§7.1 step 3), so a Top view is never reused
-as the perspective one.
+Applied when the workspace **makes** the viewport, on top of the camera in the entry's `state`. A
+viewport reused from before keeps its camera; it's picked for the entry only if its view and projection
+match (§7.1 step 3), so a Top view is never reused as the perspective one.
 
 The tab's title defaults to the view's name ("Top", "Front", "Right", ...) for any view but `persp`, and
 the HUD's camera label shows it in place of "Persp" ([VIEWPORT_HUD.md](VIEWPORT_HUD.md) §2.1).
