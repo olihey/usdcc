@@ -69,7 +69,7 @@ void StagesMenu::rebuild() {
         QAction* save = stageMenu->addAction(tr("&Save Stage"));
         save->setObjectName(QStringLiteral("saveStage"));
         save->setStatusTip(tr("Save every layer of %1 that has unsaved changes").arg(name));
-        save->setEnabled(stageHasUnsavedLayers(stage));
+        save->setEnabled(canSaveStage(stage));
         connect(save, &QAction::triggered, this, whileStageLives(stage, [this](const StageRefPtr& alive) {
                     QMetaObject::invokeMethod(
                         this, [this, alive]() { saveStageInteractively(alive, m_window); }, Qt::QueuedConnection);

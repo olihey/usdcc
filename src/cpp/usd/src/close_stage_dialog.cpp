@@ -6,6 +6,7 @@
 #include "usdcc/usd/layer_actions.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/stage_names.h"
+#include "usdcc/usd/viewport_view_panel.h"
 
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/stage.h>
@@ -113,23 +114,27 @@ bool closeStagesInteractively(StageManager* stageManager, const std::vector<Stag
 bool confirmUnsavedLayers(StageManager* stageManager, const std::vector<StageRefPtr>& closing, QWidget* dialogParent,
                           const PXR_NS::UsdStageRefPtr& replacement) {
     // Which unsaved layers would be lost, and through which closing stage to save each.
-    std::vector<std::pair<StageRefPtr, PXR_NS::SdfLayerHandle>> unsaved;
-    for (const StageRefPtr& stage : closing) {
-        for (const PXR_NS::SdfLayerHandle& layer : layer_actions::unsavedLayers(stage)) {
-            const bool listed = std::any_of(unsaved.begin(), unsaved.end(), [&](const auto& u) { return u.second == layer; });
-            bool kept = false;  // another stage staying open still has it
-            for (const StageRefPtr& other : stageManager->stages()) {
-                if (std::find(closing.begin(), closing.end(), other) != closing.end()) continue;
-                const PXR_NS::SdfLayerHandleVector used = other->usdStage()->GetUsedLayers();
-                if (std::find(used.begin(), used.end(), layer) != used.end()) kept = true;
+    const auto lost = [&]() {
+        std::vector<std::pair<StageRefPtr, PXR_NS::SdfLayerHandle>> layers;
+        for (const StageRefPtr& stage : closing) {
+            for (const PXR_NS::SdfLayerHandle& layer : layer_actions::unsavedLayers(stage)) {
+                const bool listed = std::any_of(layers.begin(), layers.end(), [&](const auto& u) { return u.second == layer; });
+                bool kept = false;  // another stage staying open still has it
+                for (const StageRefPtr& other : stageManager->stages()) {
+                    if (std::find(closing.begin(), closing.end(), other) != closing.end()) continue;
+                    const PXR_NS::SdfLayerHandleVector used = other->usdStage()->GetUsedLayers();
+                    if (std::find(used.begin(), used.end(), layer) != used.end()) kept = true;
+                }
+                if (replacement) {
+                    const PXR_NS::SdfLayerHandleVector used = replacement->GetUsedLayers();
+                    if (std::find(used.begin(), used.end(), layer) != used.end()) kept = true;
+                }
+                if (!listed && !kept) layers.emplace_back(stage, layer);
             }
-            if (replacement) {
-                const PXR_NS::SdfLayerHandleVector used = replacement->GetUsedLayers();
-                if (std::find(used.begin(), used.end(), layer) != used.end()) kept = true;
-            }
-            if (!listed && !kept) unsaved.emplace_back(stage, layer);
         }
-    }
+        return layers;
+    };
+    std::vector<std::pair<StageRefPtr, PXR_NS::SdfLayerHandle>> unsaved = lost();
     if (unsaved.empty()) return true;
 
     QStringList names;
@@ -150,6 +155,15 @@ bool confirmUnsavedLayers(StageManager* stageManager, const std::vector<StageRef
     box.exec();
     if (box.clickedButton() == discard) return true;
     if (box.clickedButton() != save) return false;
+    // Saved with the stage, a viewport's setup can change a layer that had nothing to save.
+    std::vector<StageRefPtr> stages;
+    for (const auto& [stage, layer] : unsaved) {
+        if (std::find(stages.begin(), stages.end(), stage) == stages.end()) stages.push_back(stage);
+    }
+    for (const StageRefPtr& stage : stages) {
+        if (!ViewportViewPanel::saveSetupsWithStage(stage, dialogParent)) return false;
+    }
+    unsaved = lost();
     for (const auto& [stage, layer] : unsaved) {
         QString error;
         if (!layer_actions::saveLayer(stage, layer, &error)) {

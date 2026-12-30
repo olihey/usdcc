@@ -374,6 +374,48 @@ USDCC_TEST(viewport_hud_layout) {
     CHECK(layout.plates.size() == 2, "the top left's and bottom left's plates (%d)", static_cast<int>(layout.plates.size()));
 }
 
+USDCC_TEST(viewport_hud_changed_setup) {
+    // The setup the viewport has changed from (docs/done/VIEWPORT_IN_STAGE.md §4.1).
+    const QFont font = QApplication::font();
+    HudInput input = baseInput();
+    CHECK(hudItemRect(buildViewportHud(input, font), HudItem::StageSetup).isEmpty(), "not without one");
+    input.changedSetup = QStringLiteral("Main");
+    HudLayout layout = buildViewportHud(input, font);
+    const QRectF label = hudItemRect(layout, HudItem::StageSetup);
+    CHECK(findText(layout, "Main*") && label.left() > hudItemRect(layout, HudItem::Shading).right(), "after the other labels");
+    CHECK(hudItemRect(layout, HudItem::StageSetupSave).isEmpty() && hudItemRect(layout, HudItem::StageSetupRevert).isEmpty(), "alone");
+    snapshot(layout, QStringLiteral("hud_changed_setup"));
+
+    // What can be done shows while the cursor is on it, and stays as it goes there.
+    for (const HudItem hover : {HudItem::StageSetup, HudItem::StageSetupSave, HudItem::StageSetupRevert}) {
+        input.hover = hover;
+        layout = buildViewportHud(input, font);
+        const QRectF save = hudItemRect(layout, HudItem::StageSetupSave), revert = hudItemRect(layout, HudItem::StageSetupRevert);
+        CHECK(hudItemRect(layout, HudItem::StageSetup) == label, "the label stays where it is");
+        CHECK(save.left() == label.right() && revert.left() == save.right() && save.top() == label.top(), "no gap on the way");
+        CHECK(hudItemAt(layout, save.center()) == HudItem::StageSetupSave && hudItemAt(layout, revert.center()) == HudItem::StageSetupRevert, "clickable");
+        if (hover == HudItem::StageSetupSave) snapshot(layout, QStringLiteral("hud_changed_setup_hover"));
+    }
+    input.hover = HudItem::Camera;
+    CHECK(hudItemRect(buildViewportHud(input, font), HudItem::StageSetupSave).isEmpty(), "not for another label");
+
+    // A narrow viewport has it under the labels, and one without them at their place.
+    input.hover = HudItem::StageSetup;
+    for (double width = 170.0; width < 800.0; width += 10.0) {
+        input.size.setWidth(width);
+        layout = buildViewportHud(input, font);
+        for (const HudItem item : {HudItem::StageSetup, HudItem::StageSetupSave, HudItem::StageSetupRevert}) {
+            const QRectF rect = hudItemRect(layout, item);
+            CHECK(!rect.isEmpty() && rect.left() >= 0.0 && rect.right() <= width && hudItemAt(layout, rect.center()) == item, "%g wide: item %d is there",
+                  width, static_cast<int>(item));
+        }
+        if (width == 320.0) snapshot(layout, QStringLiteral("hud_changed_setup_narrow"));
+    }
+    input.showCamera = false;
+    layout = buildViewportHud(input, font);
+    CHECK(hudItemRect(layout, HudItem::StageSetup).left() < 10.0 && !findText(layout, "Persp"), "without the labels");
+}
+
 USDCC_TEST(viewport_hud_settings_and_panel) {
     TestSettings testSettings;
     defineViewportDisplaySettings();
@@ -383,9 +425,9 @@ USDCC_TEST(viewport_hud_settings_and_panel) {
         CHECK(settings.contains(key) && settings.definition(key)->group == "HUD", "%s, in the HUD group", key);
     }
     const auto defaults = defaultViewportDisplay();
-    CHECK(defaults.hud && defaults.hudCamera && defaults.hudAxes && defaults.hudToolReadout && !defaults.hudStats &&
-              !defaults.hudPerformance && !defaults.hudRollover,
-          "on, with only the quiet parts");
+    CHECK(defaults.hud && defaults.hudCamera && defaults.hudAxes && defaults.hudToolReadout && defaults.hudPerformance &&
+              !defaults.hudStats && !defaults.hudRollover,
+          "on, without the counts and the prim under the cursor");
 
     ViewportDisplayOverrides overrides;
     overrides.hud = false;

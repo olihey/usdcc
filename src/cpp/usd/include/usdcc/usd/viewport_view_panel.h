@@ -290,6 +290,24 @@ public:
     // such setup.
     bool loadStageSetup(const PXR_NS::SdfPath& path, bool freeText, std::vector<std::string>* leftOut = nullptr,
                         std::string* error = nullptr);
+    // Whether this viewport differs from the setup it was last saved to or loaded from: whether
+    // revertStageSetup() would change it (§4.1). Not for what a load can't bring back, as a camera
+    // that is gone, nor for looking around from the setup's camera (hasLeftCameraOf()). False
+    // without a setup.
+    bool stageSetupChanged() const;
+    // Whether the free camera shows where a drag went from the setup's camera, rather than a view
+    // that was picked. A save keeps the setup's camera then.
+    bool hasLeftCameraOf(const usdcc::render::ViewportSetup& setup) const;
+    // Loads that setup again. Settings that the load before left out stay out, and other free text
+    // is asked about.
+    void revertStageSetup();
+    // For a save of `stage` that the user asked for: saves the changed setups of its viewports in
+    // it first, or not, as Settings > Viewport > Save the viewport setup with the stage says
+    // (§4.2). It may ask, and returns false if the user cancels the save there. `toNewFile`: Save
+    // Stage As, which also takes along what is in a stage in memory.
+    static bool saveSetupsWithStage(const StageRefPtr& stage, QWidget* parent, bool toNewFile = false);
+    // Whether that has anything to save or to ask about.
+    static bool hasSetupsToSave(const StageRefPtr& stage);
     // `stage` was opened: the first viewport that shows it sets itself up as the stage says (§5),
     // now if one shows it already. Settings > Viewport > The stage's viewport setup may ask first,
     // or leave it. For a stage opened by the user or a script, not one a session restores.
@@ -359,7 +377,8 @@ private:
         PXR_NS::TfToken renderer;  // empty: the one it would start with
         HydraViewportWindow::CameraState camera;
         double fov = HydraViewportWindow::verticalFieldOfView();
-        PXR_NS::SdfPath stageCamera;  // empty: the orbit camera
+        PXR_NS::SdfPath stageCamera;   // empty: the orbit camera
+        PXR_NS::SdfPath detachedFrom;  // the window's
     };
     // The view it has, or before its first frame the one it is to start with.
     View currentView() const;
@@ -394,6 +413,13 @@ private:
     void saveStageSetupFromMenu(const std::string& name, std::optional<bool> openWith);
     void saveStageSetupAs();
     void loadStageSetupFromMenu(const PXR_NS::SdfPath& path);
+    // Finds out whether the setup has changed, for the HUD: a moment from now, or at once.
+    void checkStageSetupSoon();
+    void checkStageSetup();
+    // Whether a layer or the base can draw with `renderer` here.
+    bool hasRenderer(const std::string& renderer) const;
+    // The viewports whose setup a save of `stage` is to save, with where each goes.
+    static std::vector<std::pair<ViewportViewPanel*, PXR_NS::SdfPath>> setupsToSave(const StageRefPtr& stage, bool toNewFile);
     bool editStageSetups(const QString& description, const std::vector<PXR_NS::SdfLayerHandle>& layers,
                          const std::function<bool()>& edit);
     // A free text setting of a setup.
@@ -479,6 +505,7 @@ private:
         std::map<std::string, std::vector<std::string>> leftOut;
     };
     StageSetupLink m_stageSetup;
+    QTimer* m_stageSetupTimer = nullptr;
     // What anyRendererSettingsChanged() last told, to tell only a real change.
     struct RendererState {
         PXR_NS::TfToken pluginId;

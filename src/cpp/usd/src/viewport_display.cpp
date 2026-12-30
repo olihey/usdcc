@@ -430,6 +430,18 @@ void defineViewportDisplaySettings() {
         .defaultValue = std::string(kStageSetupApply),
         .choices = {kStageSetupApply, kStageSetupAsk, kStageSetupIgnore},
     });
+    settings.define({
+        .key = kViewportStageSetupOnSaveKey,
+        .category = "Viewport",
+        .group = "Stage",
+        .label = "Save the viewport setup with the stage",
+        .description = "Whether saving a stage also saves the changes of a viewport to its setup in the stage (a "
+                       "viewport's options menu, Stage Setup). A stage without a setup gets one, of the viewport used "
+                       "last. Never leaves it to the menu, and Ask asks at each save.",
+        .type = SettingType::Choice,
+        .defaultValue = std::string(kStageSetupOnSaveNever),
+        .choices = {kStageSetupOnSaveNever, kStageSetupOnSaveAsk, kStageSetupOnSaveAlways},
+    });
 
     // How Hydra draws the stage (docs/done/VIEWPORT_DISPLAY.md).
     std::vector<std::string> complexities;

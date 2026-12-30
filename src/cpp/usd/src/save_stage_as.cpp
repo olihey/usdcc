@@ -14,6 +14,7 @@
 #include "usdcc/usd/session_stages.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/stage_names.h"
+#include "usdcc/usd/viewport_view_panel.h"
 
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/stage.h>
@@ -47,8 +48,10 @@ bool isSwitchingStage() { return s_switching; }
 
 bool stageHasUnsavedLayers(const StageRefPtr& stage) { return stage && !layer_actions::unsavedLayers(stage).empty(); }
 
+bool canSaveStage(const StageRefPtr& stage) { return stageHasUnsavedLayers(stage) || ViewportViewPanel::hasSetupsToSave(stage); }
+
 bool saveStageInteractively(const StageRefPtr& stage, QWidget* parent) {
-    if (!stage) return false;
+    if (!stage || !ViewportViewPanel::saveSetupsWithStage(stage, parent)) return false;
     const PXR_NS::SdfLayerHandle root = stage->usdStage()->GetRootLayer();
     const std::string name = root->IsAnonymous() ? std::string("The in-memory stage") : root->GetDisplayName();
     const std::size_t count = layer_actions::unsavedLayers(stage).size();
@@ -94,6 +97,7 @@ StageRefPtr saveStageAsInteractively(StageManager& stageManager, const StageRefP
     if (path.isEmpty()) return {};
     // USD needs an extension to know the format.
     if (QFileInfo(path).suffix().isEmpty()) path += QStringLiteral(".usda");
+    if (!ViewportViewPanel::saveSetupsWithStage(stage, parent, /*toNewFile=*/true)) return {};
     QString error;
     const StageRefPtr saved = saveStageAsAndSwitch(stageManager, stage, path.toStdString(), &error);
     if (!saved) {

@@ -36,6 +36,9 @@ enum class HudItem {
     Shading,     // the shading mode; the Shading menu
     Aov,         // the AOV shown, when it isn't color; the AOV menu
     RenderPass,  // the render pass shown, when there is one; the Render Pass menu
+    StageSetup,        // the viewport's setup in the stage, while the viewport differs; its menu
+    StageSetupSave,    // beside it while the cursor is on it or on these: saves the setup
+    StageSetupRevert,  // and sets the viewport up as it was saved
     EditTarget,  // bottom left, when it isn't the root layer; the stage's layers
     AxisPosX,    // the axis triad's ends: the view from that side
     AxisNegX,
@@ -47,6 +50,8 @@ enum class HudItem {
 };
 
 bool isHudAxis(HudItem item);
+// The changed setup's label, or one of the two beside it.
+bool isHudStageSetup(HudItem item);
 // The world direction an axis end points to ((1, 0, 0) for AxisPosX): the camera goes
 // there, looking back at its target. Nothing for the others.
 std::optional<PXR_NS::GfVec3d> hudAxisDirection(HudItem item);
@@ -104,6 +109,9 @@ struct HudInput {
     QString shading;
     QString aov;                   // its label; empty for color
     QString renderPass;            // "Pass: characters"; empty for the full scene
+    // The setup in the stage that the viewport differs from (docs/done/VIEWPORT_IN_STAGE.md §4.1).
+    // Empty when it doesn't, or has none. Shown whether or not `showCamera` is on.
+    QString changedSetup;
     bool shadingAvailable = true;  // greyed when the renderer draws Smooth Shaded only
 
     // Top right: the axis triad, turning with the camera.

@@ -41,12 +41,16 @@ USDCC_USD_UI_API StageRefPtr replaceStage(StageManager& stageManager, const Stag
 USDCC_USD_UI_API bool isSwitchingStage();
 
 // Stages > a stage > Save Stage, and a panel tab's Save Stage: every file layer of `stage`
-// with unsaved changes (layer_actions::saveAll()). A toast says how it went: saved (a
+// with unsaved changes (layer_actions::saveAll()), and the viewport's setup if Settings say so
+// (ViewportViewPanel::saveSetupsWithStage()). A toast says how it went: saved (a
 // success toast), nothing to save (info), or why a layer couldn't be saved (an error that
 // stays until dismissed). Returns whether all were saved.
 USDCC_USD_UI_API bool saveStageInteractively(const StageRefPtr& stage, QWidget* parent);
-// Whether Save Stage has anything to do: `stage` has a layer with unsaved changes.
+// Whether `stage` has a layer with unsaved changes.
 USDCC_USD_UI_API bool stageHasUnsavedLayers(const StageRefPtr& stage);
+// Whether Save Stage has anything to do: that, or a viewport's setup to save with the stage
+// (ViewportViewPanel::hasSetupsToSave()).
+USDCC_USD_UI_API bool canSaveStage(const StageRefPtr& stage);
 // Stages > a stage > Save Stage As...: asks for a file and saveStageAsAndSwitch()es to it,
 // which then goes in File > Open Recent. Returns the stage now in use (null if cancelled or
 // it failed, which a message box says).

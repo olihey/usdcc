@@ -25,6 +25,7 @@
 #include "usdcc/usd/prim_tree_dialog.h"
 #include "usdcc/usd/usda_preview_dialog.h"
 #include "usdcc/usd/variant_editor_dialog.h"
+#include "usdcc/usd/viewport_view_panel.h"
 
 #include <pxr/usd/sdf/fileFormat.h>
 #include <pxr/usd/usd/stage.h>
@@ -507,6 +508,7 @@ void LayerEditorViewPanel::refresh() {
 }
 
 bool LayerEditorViewPanel::saveAll() {
+    if (!ViewportViewPanel::saveSetupsWithStage(currentStage(), this)) return false;
     QString error;
     if (!layer_actions::saveAll(currentStage(), &error)) {
         QMessageBox::warning(this, tr("Save All"), error);

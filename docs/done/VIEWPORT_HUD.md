@@ -46,6 +46,11 @@ Persp ▾   Storm ▾   Smooth Shaded ▾
 - **Render pass**, only while one is shown ([RENDER_PASSES.md](../in-progress/RENDER_PASSES.md) §6): clicking opens
   the Render Pass menu.
 
+- **Changed setup**, only while the viewport differs from its setup in the stage
+  ([VIEWPORT_IN_STAGE.md](VIEWPORT_IN_STAGE.md) §4.1): `Main*`, after the labels, or under them where the row is full.
+  With the cursor on it, **Save** and **Revert** are beside it. Clicking the name opens the Stage Setup menu. It
+  shows with the labels switched off too.
+
 These duplicate the options menu on purpose: the menu hides them, the HUD shows the state.
 
 ### 2.2 Top right: orientation — *v1, clickable*
@@ -143,6 +148,7 @@ Yes, but little, and only where the HUD shows state the user wants to change on 
 | Shading label | Shading menu | highlight |
 | AOV label | AOV menu | highlight |
 | Render pass label | Render Pass menu | highlight |
+| Changed setup label | Stage Setup menu | highlight, with Save and Revert beside it, which act at once |
 | Axis triad | snap the view; centre resets | highlight, side name |
 | Edit target | opens the Layer Editor on that layer | highlight |
 | Everything else | nothing: clicks go through to tools and camera | — |
@@ -195,7 +201,7 @@ Like the other display options ([VIEWPORT_GRID.md](VIEWPORT_GRID.md) §3–4):
 | `Viewport/hudCamera` (top-left labels) | Bool | on |
 | `Viewport/hudAxes` | Bool | on |
 | `Viewport/hudStats` (stage and selection counts) | Bool | off |
-| `Viewport/hudPerformance` | Bool | off |
+| `Viewport/hudPerformance` | Bool | on |
 | `Viewport/hudToolReadout` | Bool | on |
 | `Viewport/hudRollover` | Bool | off |
 
@@ -237,8 +243,8 @@ Each phase ships on its own; 0–3 make a useful v1.
 ## 9. What was built
 
 All phases, with the answers proposed in §8: the v1 items on by default (labels, triad, up
-axis and units, edit target, Paused, the empty-viewport hint, the tool readout), counts,
-performance and the prim under the cursor in but off; a triad, not a cube; no HUD in session
+axis and units, edit target, Paused, the empty-viewport hint, the tool readout), counts and
+the prim under the cursor in but off; performance was off too, and is on since 2026-12-30; a triad, not a cube; no HUD in session
 previews; clickable labels.
 
 | Piece | Where |
