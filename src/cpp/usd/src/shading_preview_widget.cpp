@@ -3,12 +3,14 @@
 
 #include "usdcc/core/qt_text.h"
 #include "usdcc/core/settings.h"
+#include "usdcc/ui/app_settings.h"
 #include "usdcc/ui/panel_icon_button.h"
 #include "usdcc/ui/panel_menu_button.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
 #include "usdcc/usd/hydra_viewport_window.h"
 #include "usdcc/usd/orbit_camera.h"
+#include "usdcc/usd/renderer_settings.h"
 #include "usdcc/usd/shader_node_catalog.h"
 #include "usdcc/usd/shading_preview.h"
 #include "usdcc/usd/viewport_view_panel.h"
@@ -246,6 +248,14 @@ ShadingPreviewWidget::ShadingPreviewWidget(QWidget* parent) : QWidget(parent) {
         menu.exec(globalPos);
     });
     m_viewportsChanged = ViewportViewPanel::viewportsChanged().connect([this]() { followRenderer(); });
+    // The first engine may be another renderer's than the one asked for.
+    connect(m_viewport, &HydraViewportWindow::rendererPluginsChanged, this, &ShadingPreviewWidget::applyRendererSettings);
+    m_rendererSettingsChanged =
+        ViewportViewPanel::anyRendererSettingsChanged().connect([this](ViewportViewPanel*) { applyRendererSettings(); });
+    // Settings > Renderers' values, which no viewport tells of when none shows the stage.
+    usdcc::ui::onSettingsChanged(this, [this](const std::string& key) {
+        if (isRendererSettingKey(key)) applyRendererSettings();
+    });
 
     updateShown();
 }
@@ -688,7 +698,14 @@ void ShadingPreviewWidget::followRenderer() {
     TfToken renderer = ViewportViewPanel::rendererFor(m_stage);
     if (renderer.IsEmpty()) renderer = kStorm;
     if (renderer != m_viewport->currentRendererPlugin()) m_viewport->setRendererPlugin(renderer);
+    applyRendererSettings();
     checkRenderer();
+}
+
+void ShadingPreviewWidget::applyRendererSettings() {
+    // Not the renderer asked for: the switch to it may have failed.
+    const TfToken renderer = m_viewport->currentRendererPlugin();
+    if (!renderer.IsEmpty()) m_viewport->setRendererSettings(renderer, ViewportViewPanel::rendererSettingsFor(m_stage, renderer));
 }
 
 void ShadingPreviewWidget::checkRenderer() {

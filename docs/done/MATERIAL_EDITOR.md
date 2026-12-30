@@ -868,8 +868,10 @@ as the native window gets no context menu event its container would see). The ch
   picture stays square at the top. `MaterialEditorViewPanel::fitPreview()` sizes it, from
   `ShadingPreviewWidget::heightForSquare()` (the toolbar and any warning line on top of the width).
 - **Renderer:** the one of the viewport showing the same stage, the last focused if there are several. It
-  follows that viewport's `rendererChanged()`. With no viewport open on the stage, Storm. A material
-  the renderer can't draw (MDL in Storm, §3.5) gets a line saying so, rather than a default-grey shape.
+  follows that viewport's `rendererChanged()`, and gives the renderer the settings it has there: Settings >
+  Renderers' values with the viewport's overrides. With no viewport open on the stage, Storm with
+  Settings' values. A material the renderer can't draw (MDL in Storm, §3.5) gets a line saying so,
+  rather than a default-grey shape.
 - **Pause:** an icon button in the preview's toolbar, showing what a click does: pause bars while it
   renders, a play triangle while it's paused.
   - Paused, the last frame stays, fitted to the window. Nothing renders, and a progressive

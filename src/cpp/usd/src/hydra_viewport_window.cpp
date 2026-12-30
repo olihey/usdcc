@@ -700,10 +700,14 @@ void HydraViewportWindow::configureEngine() {
     const QColor& selection = m_display.selectionColor;
     m_engine->setSelectionColor(PXR_NS::GfVec4f(static_cast<float>(selection.redF()), static_cast<float>(selection.greenF()),
                                                 static_cast<float>(selection.blueF()), 1.0f));
-    m_engine->setRendererSetting(PXR_NS::HdRenderSettingsTokens->domeLightCameraVisibility,
-                                 PXR_NS::VtValue(m_display.domeLightTextures));
+    applyDomeLightVisibility();
     applyRendererSettings();
     updateEngineSelection();
+}
+
+void HydraViewportWindow::applyDomeLightVisibility() {
+    m_engine->setRendererSetting(PXR_NS::HdRenderSettingsTokens->domeLightCameraVisibility,
+                                 PXR_NS::VtValue(m_display.domeLightTextures));
 }
 
 void HydraViewportWindow::setRendererSettings(const PXR_NS::TfToken& pluginId, const RendererSettingValues& values) {
@@ -1383,10 +1387,12 @@ void HydraViewportWindow::setRendererPlugin(const PXR_NS::TfToken& pluginId) {
     const PXR_NS::TfToken previous = m_engine->rendererId();
     const bool switched = m_engine->setRenderer(pluginId);
     m_caches->picture.drop();
+    // A new delegate starts from its defaults, also the previous renderer's after a failed switch.
+    applyDomeLightVisibility();
+    applyRendererSettings();
     if (switched) {
         if (m_engine->rendererId() != previous) forgetRendererHalt();  // a new one, running
-        requestColorAov();        // a new delegate's task controller starts without it
-        applyRendererSettings();  // a new delegate starts from its defaults
+        requestColorAov();  // a new delegate's task controller starts without it
         USDCC_LOG_INFO("usdcc.viewport", "Viewport renderer: {}", viewportRendererDisplayName(pluginId));
         Q_EMIT rendererChanged();
     } else {

@@ -26,6 +26,7 @@ namespace usdcc::usd {
 
 class HydraViewportWindow;
 class ShadingPreviewStage;
+class ViewportViewPanel;
 
 // The settings of the preview (docs/done/MATERIAL_EDITOR.md §7.3, §7.4).
 inline constexpr const char* kPreviewShapeFoldersKey = "Materials/previewShapePaths";
@@ -146,6 +147,8 @@ private:
     void scaleView(double factor);
     void applyEnvironment();
     void followRenderer();
+    // Hands the preview's renderer the settings it has in the viewport it follows.
+    void applyRendererSettings();
     void checkRenderer();
     void updateShown();
     void updatePauseButton();
@@ -188,6 +191,7 @@ private:
     usdcc::core::Signal<double>::Connection m_timeChanged;
     usdcc::core::Signal<const PrimMoves&>::Connection m_primsMoved;
     usdcc::core::Signal<>::Connection m_viewportsChanged;
+    usdcc::core::Signal<ViewportViewPanel*>::Connection m_rendererSettingsChanged;
 };
 
 }  // namespace usdcc::usd
