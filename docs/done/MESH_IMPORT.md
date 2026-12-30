@@ -242,7 +242,8 @@ fresh stage is scaled ×100.
   colour. *Measured* on 2026-11-29 with the same Sketchfab `.glb`. The import is right; turn on
   Cull Backfaces to see it. Decided 2026-11-30: the viewport's default stays off, so flipped
   normals stay visible ([VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md)). Path tracers that render
-  single-sided meshes from both sides show the hull in a final render too.
+  single-sided meshes from both sides show the hull in a final render too. Tools > Sketchfab >
+  Remove outlines takes the hull out ([OUTLINE_HULLS.md](OUTLINE_HULLS.md)).
 - **Dropping a network** removes the Material's outputs for it (`outputs:surface` and
   `outputs:displacement` for the preview surface, `outputs:mtlx:*` for MaterialX) and the
   Material's children only those outputs lead into. The Material's own inputs stay.
