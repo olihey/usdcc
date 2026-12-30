@@ -477,6 +477,8 @@ private:
     QJsonObject m_cameraSpec;
     QString m_pendingFit;
     std::optional<View> m_startView;  // startWith()'s, until it is applied
+    // Whether the viewport has a camera that replaces m_startView's: only its renderer waits.
+    bool m_startCameraReplaced = false;
     // The renderer a session asked for and this installation can't run, and the one shown for
     // it. Picking any renderer clears it, also picking the one shown.
     struct MissingRenderer {

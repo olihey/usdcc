@@ -213,7 +213,7 @@ bool choose(ViewportViewPanel& panel, const char* entry, const PXR_NS::SdfPath& 
     return true;
 }
 
-bool near(double a, double b) { return std::abs(a - b) < 1e-6; }
+bool closeTo(double a, double b) { return std::abs(a - b) < 1e-6; }
 
 }  // namespace
 
@@ -911,10 +911,10 @@ USDCC_TEST(viewport_stage_setup_says_what_changed) {
     };
     CHECK(shown() == "Main", "named");
     Q_EMIT window->hudMenuRequested(usdcc::usd::HudItem::StageSetupRevert, {});
-    CHECK(window->hudInput().changedSetup.isEmpty() && near(window->cameraState().yaw, 12.0), "Revert");
+    CHECK(window->hudInput().changedSetup.isEmpty() && closeTo(window->cameraState().yaw, 12.0), "Revert");
     window->setCameraState(camera);
     Q_EMIT window->hudMenuRequested(usdcc::usd::HudItem::StageSetupSave, {});
-    CHECK(window->hudInput().changedSetup.isEmpty() && near(usdcc::render::readViewportSetup(scene.usd, kMain, nullptr)->orbit.yaw, 17.0), "Save");
+    CHECK(window->hudInput().changedSetup.isEmpty() && closeTo(usdcc::render::readViewportSetup(scene.usd, kMain, nullptr)->orbit.yaw, 17.0), "Save");
     scene.undo->stack(scene.stage)->undo();
     CHECK(shown() == "Main", "a save undone is unsaved again");
     CHECK(choose(*viewport, "stageSetupRevert") && !viewport->stageSetupChanged(), "the menu's Revert to Saved");
