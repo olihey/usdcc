@@ -1014,6 +1014,16 @@ void HydraViewportWindow::setHudCounts(const HudCounts& counts) {
     refreshHud();
 }
 
+void HydraViewportWindow::setHudChangedSetup(const QString& name) {
+    if (name == m_hudChangedSetup) return;
+    m_hudChangedSetup = name;
+    if (name.isEmpty() && isHudStageSetup(m_hudHover)) {  // clicked away from under the cursor
+        m_hudHover = HudItem::None;
+        unsetCursor();
+    }
+    refreshHud();
+}
+
 HudInput HydraViewportWindow::hudInput() const {
     HudInput input;
     input.size = QSizeF(width(), height());
@@ -1094,6 +1104,7 @@ HudInput HydraViewportWindow::hudInput() const {
     input.shading = shadingModeLabel(shownShading());
     if (const PXR_NS::TfToken aov = shownAov(); aov != PXR_NS::HdAovTokens->color) input.aov = aovLabel(aov.GetString());
     if (const PXR_NS::SdfPath pass = shownRenderPass(); !pass.IsEmpty()) input.renderPass = QStringLiteral("Pass: %1").arg(QString::fromStdString(pass.GetName()));
+    input.changedSetup = m_hudChangedSetup;
     input.shadingAvailable = renderer.IsEmpty() || rendererDrawsShadingModes(renderer);
 
     input.showAxes = m_display.hudAxes;
@@ -1419,6 +1430,13 @@ void HydraViewportWindow::forgetStageCamera() {
     Q_EMIT stageCameraChanged();
 }
 
+void HydraViewportWindow::setDetachedFrom(const PXR_NS::SdfPath& camera) {
+    if (isLookingThroughStageCamera() || camera == m_detachedFrom) return;
+    m_detachedFrom = camera;
+    scheduleFrame();
+    Q_EMIT stageCameraChanged();
+}
+
 bool HydraViewportWindow::setStageCamera(const PXR_NS::SdfPath& path) {
     if (path.IsEmpty()) {
         forgetStageCamera();
@@ -1498,7 +1516,7 @@ void HydraViewportWindow::followPeer() {
     if (!view || view == m_followed) return;
     m_followed = view;
     if (isLookingThroughStageCamera()) {
-        m_stageCamera = PXR_NS::SdfPath();
+        m_detachedFrom = std::exchange(m_stageCamera, PXR_NS::SdfPath());
         Q_EMIT stageCameraChanged();
     }
     adoptPose(orbitPoseFromFrustum(view->frustum(), view->distance, m_yaw, cameraZUp()));

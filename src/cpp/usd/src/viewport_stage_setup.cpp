@@ -7,18 +7,21 @@
 #include "usdcc/core/toast.h"
 #include "usdcc/usd/camera_framing.h"
 #include "usdcc/usd/hydra_viewport_window.h"
+#include "usdcc/usd/layer_actions.h"
 #include "usdcc/usd/orbit_camera.h"
 #include "usdcc/usd/render/hydra_final_renderer.h"
 #include "usdcc/usd/render/render_pass.h"
 #include "usdcc/usd/render/render_spec.h"
 #include "usdcc/usd/render/viewport_setup.h"
 #include "usdcc/usd/renderer_settings.h"
+#include "usdcc/usd/share/live_layers.h"
 #include "usdcc/usd/undo_manager.h"
 #include "usdcc/usd/viewport_display.h"
 #include "usdcc/usd/viewport_schema.h"
 
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usdGeom/camera.h>
 
 #include <QAction>
 #include <QCheckBox>
@@ -38,6 +41,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <set>
 #include <utility>
@@ -48,6 +52,7 @@ namespace {
 
 using usdcc::render::RenderDisplayOverrides;
 using usdcc::render::ViewportSetup;
+using usdcc::render::ViewportSetupOrbit;
 using usdcc::render::ViewportSetupRenderer;
 
 QString qs(const std::string& text) { return QString::fromStdString(text); }
@@ -58,6 +63,29 @@ QString menuText(const std::string& text) { return qs(text).replace(QLatin1Char(
 void warn(const std::string& title, const std::string& text) {
     const usdcc::core::ToastRequest toast{.kind = usdcc::core::ToastKind::Warning, .title = title};
     USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Warning, "usdcc.viewport", toast, "{}", text);
+}
+
+// The stages without a setup whose user, asked at a save, didn't want one.
+std::vector<std::weak_ptr<Stage>>& stagesWithoutSetup() {
+    static std::vector<std::weak_ptr<Stage>> stages;
+    return stages;
+}
+
+bool near(double a, double b) { return std::abs(a - b) <= 1e-6 * std::max({1.0, std::abs(a), std::abs(b)}); }
+
+// `other` without a field of view has the viewer's own.
+bool sameView(const ViewportSetupOrbit& orbit, const ViewportSetupOrbit& other) {
+    const double fov = HydraViewportWindow::verticalFieldOfView();
+    return near(orbit.target[0], other.target[0]) && near(orbit.target[1], other.target[1]) && near(orbit.target[2], other.target[2]) &&
+           near(orbit.distance, other.distance) && near(orbit.yaw, other.yaw) && near(orbit.pitch, other.pitch) &&
+           near(orbit.roll, other.roll) && near(orbit.fov.value_or(fov), other.fov.value_or(fov)) && orbit.view == other.view &&
+           orbit.orthographic == other.orthographic && near(orbit.size, other.size);
+}
+
+// Whether `layer` is written when its stage is saved, or with it to a new file.
+bool isSavedWith(const PXR_NS::UsdStagePtr& stage, const PXR_NS::SdfLayerHandle& layer, bool toNewFile) {
+    if (toNewFile && layer == stage->GetRootLayer()) return true;
+    return layer && !layer->IsAnonymous() && !layer->GetRealPath().empty() && !share::isSharedEditsLayer(layer);
 }
 
 // The stages opened whose setup waits for a viewport to show them.
@@ -136,7 +164,18 @@ ViewportDisplayOverrides overridesWith(ViewportDisplayOverrides overrides, const
     return overrides;
 }
 
+// Whether the setup names a camera the stage has.
+bool hasSetupCamera(const PXR_NS::UsdStagePtr& usd, const ViewportSetup& setup) {
+    const PXR_NS::UsdPrim prim = setup.camera.IsEmpty() ? PXR_NS::UsdPrim() : usd->GetPrimAtPath(setup.camera);
+    return prim && prim.IsActive() && prim.IsA<PXR_NS::UsdGeomCamera>();
+}
+
 }  // namespace
+
+bool ViewportViewPanel::hasLeftCameraOf(const ViewportSetup& setup) const {
+    const StageRefPtr stage = currentStage();
+    return stage && hasSetupCamera(stage->usdStage(), setup) && m_viewport->detachedFrom() == setup.camera;
+}
 
 ViewportSetup ViewportViewPanel::stageSetup() const {
     ViewportSetup setup;
@@ -231,6 +270,8 @@ PXR_NS::SdfPath ViewportViewPanel::saveStageSetup(const std::string& name, std::
     ViewportSetupRenderer& base = setup.renderers.front();
     const std::optional<ViewportSetup> before = usdcc::render::readViewportSetup(usd, path, nullptr);
     if (before) {
+        // Looking around doesn't take the setup's camera away (§4.1).
+        if (hasLeftCameraOf(*before)) setup.camera = before->camera;
         // The names a viewport doesn't have.
         setup.name = before->name;
         base.id = before->renderers.front().id;
@@ -298,6 +339,7 @@ PXR_NS::SdfPath ViewportViewPanel::saveStageSetup(const std::string& name, std::
     for (std::size_t i = 1; i < setup.renderers.size(); ++i) {
         m_stageSetup.layerPrims[m_viewport->layers()[i - 1].id] = setup.renderers[i].id;
     }
+    checkStageSetup();
     return path;
 }
 
@@ -356,12 +398,6 @@ bool ViewportViewPanel::applyStageSetup(const PXR_NS::SdfPath& path, const Stage
     }
 
     std::vector<std::string> missing;  // what the setup names and isn't there, a sentence each
-    const std::vector<PXR_NS::TfToken> plugins = m_viewport->rendererPlugins();
-    const auto installed = [&plugins](const std::string& renderer) {
-        // Before the first frame the viewport has no list.
-        if (plugins.empty()) return usdcc::render::FinalRenderers::instance().find(renderer) != nullptr;
-        return std::find(plugins.begin(), plugins.end(), renderer) != plugins.end();
-    };
     const std::vector<PXR_NS::SdfPath> passes = usdcc::render::renderPassPrims(usd);
     const auto passOf = [&](const ViewportSetupRenderer& renderer) {
         if (renderer.renderPass.IsEmpty() || std::find(passes.begin(), passes.end(), renderer.renderPass) != passes.end()) {
@@ -388,7 +424,7 @@ bool ViewportViewPanel::applyStageSetup(const PXR_NS::SdfPath& path, const Stage
         layer.name = from.name;
         layer.renderer = PXR_NS::TfToken(from.renderer);
         layer.enabled = from.enabled;
-        if (from.enabled && !installed(from.renderer)) {
+        if (from.enabled && !hasRenderer(from.renderer)) {
             layer.enabled = false;
             missing.push_back(from.renderer + " isn't installed: its layer is off.");
         }
@@ -406,7 +442,7 @@ bool ViewportViewPanel::applyStageSetup(const PXR_NS::SdfPath& path, const Stage
     const ViewportSetupRenderer& base = setup->renderers.front();
     setDisplayOverrides(overridesWith(m_displayOverrides, *setup));
     // The settings first: the renderer starts with them.
-    if (!base.renderer.empty() && installed(base.renderer)) {
+    if (!base.renderer.empty() && hasRenderer(base.renderer)) {
         const PXR_NS::TfToken plugin(base.renderer);
         RendererOverrides overrides = m_rendererOverrides;
         overrides[plugin] = base.settings;
@@ -453,6 +489,7 @@ bool ViewportViewPanel::applyStageSetup(const PXR_NS::SdfPath& path, const Stage
     }
 
     m_stageSetup = std::move(link);
+    checkStageSetup();
     notifyOptionsChanged();
     if (!missing.empty()) {
         std::string all;
@@ -472,7 +509,10 @@ bool ViewportViewPanel::deleteStageSetup(const PXR_NS::SdfPath& path, std::strin
     if (!editStageSetups(tr("Delete Viewport Setup %1").arg(qs(path.GetName())), layers, edit)) return false;
     // Saving one of them again goes to the setup the stage has, not back to this one.
     for (ViewportViewPanel* viewport : openViewports()) {
-        if (viewport->currentStage() == stage && viewport->m_stageSetup.path == path) viewport->m_stageSetup = {};
+        if (viewport->currentStage() == stage && viewport->m_stageSetup.path == path) {
+            viewport->m_stageSetup = {};
+            viewport->checkStageSetup();
+        }
     }
     return true;
 }
@@ -510,6 +550,7 @@ QJsonObject ViewportViewPanel::stageSetupToJson() const {
 
 void ViewportViewPanel::stageSetupFromJson(const QJsonObject& json) {
     m_stageSetup = {};
+    checkStageSetupSoon();
     const std::string path = json.value(QStringLiteral("path")).toString().toStdString();
     if (!PXR_NS::SdfPath::IsValidPathString(path)) return;
     m_stageSetup.path = PXR_NS::SdfPath(path);
@@ -535,6 +576,217 @@ void ViewportViewPanel::forgetRemovedLayers() {
 void ViewportViewPanel::nameStandIn() {
     // Loaded before the first frame, when the viewport had no renderer to name.
     if (!m_stageSetup.missingBase.empty() && m_stageSetup.standIn.IsEmpty()) m_stageSetup.standIn = m_viewport->currentRendererPlugin();
+}
+
+// --- What has changed (§4.1) ---
+
+bool ViewportViewPanel::hasRenderer(const std::string& renderer) const {
+    const std::vector<PXR_NS::TfToken> plugins = m_viewport->rendererPlugins();
+    // Before the first frame the viewport has no list.
+    if (plugins.empty()) return usdcc::render::FinalRenderers::instance().find(renderer) != nullptr;
+    return std::find(plugins.begin(), plugins.end(), renderer) != plugins.end();
+}
+
+bool ViewportViewPanel::stageSetupChanged() const {
+    const StageRefPtr stage = currentStage();
+    if (!stage || m_stageSetup.path.IsEmpty() || m_awaitsFirstFrame) return false;
+    const PXR_NS::UsdStagePtr usd = stage->usdStage();
+    const std::optional<ViewportSetup> saved = usdcc::render::readViewportSetup(usd, m_stageSetup.path, nullptr);
+    if (!saved) return false;
+    const ViewportSetup shown = stageSetup();
+
+    // Through a stage camera the free one isn't seen, and moves along with it. Looking around from
+    // there leaves the camera, but picks no other view for the setup.
+    if (hasSetupCamera(usd, *saved)) {
+        if (shown.camera != saved->camera && !hasLeftCameraOf(*saved)) return true;
+    } else if (saved->hasOrbit && (!shown.camera.IsEmpty() || !sameView(shown.orbit, saved->orbit))) {
+        return true;
+    }
+
+    // What the setup doesn't say follows Settings, as after a load.
+    const HydraViewportWindow::DisplayOptions options = displayOptions();
+    const HydraViewportWindow::DisplayOptions wanted = overridesWith(m_displayOverrides, *saved).applyTo(defaultViewportDisplay());
+    if (!(displayOf(options) == displayOf(wanted)) || options.resolution != wanted.resolution || options.renderScale != wanted.renderScale ||
+        options.aov != wanted.aov || options.ambientOcclusion != wanted.ambientOcclusion || options.fxaa != wanted.fxaa) {
+        return true;
+    }
+
+    const std::vector<PXR_NS::SdfPath> passes = usdcc::render::renderPassPrims(usd);
+    const auto samePass = [&passes](const ViewportSetupRenderer& now, const ViewportSetupRenderer& then) {
+        const bool there = std::find(passes.begin(), passes.end(), then.renderPass) != passes.end();
+        return now.renderPass == (there ? then.renderPass : PXR_NS::SdfPath());
+    };
+    const auto savedSettings = [this](const ViewportSetupRenderer& then) {
+        RendererSettingValues values = then.settings;
+        if (const auto keys = m_stageSetup.leftOut.find(then.id); keys != m_stageSetup.leftOut.end()) {
+            for (const std::string& key : keys->second) values.erase(PXR_NS::TfToken(key));
+        }
+        const PXR_NS::TfToken renderer(then.renderer);
+        return changedSettings(renderer, rendererSettingValuesWith(renderer, values));
+    };
+
+    const ViewportSetupRenderer& base = shown.renderers.front();
+    const ViewportSetupRenderer& savedBase = saved->renderers.front();
+    if (base.enabled != savedBase.enabled || !samePass(base, savedBase)) return true;
+    // One that stands in for the setup's own is no change, nor is one that isn't known before the
+    // first frame.
+    const bool standsIn = !m_stageSetup.missingBase.empty() &&
+                          (m_stageSetup.standIn.IsEmpty() || base.renderer == m_stageSetup.standIn.GetString());
+    if (!base.renderer.empty() && !savedBase.renderer.empty() && !standsIn &&
+        (base.renderer != savedBase.renderer || base.settings != savedSettings(savedBase))) {
+        return true;
+    }
+
+    std::vector<const ViewportSetupRenderer*> layers;
+    for (std::size_t i = 1; i < saved->renderers.size(); ++i) {
+        if (!saved->renderers[i].renderer.empty()) layers.push_back(&saved->renderers[i]);
+    }
+    if (layers.size() + 1 != shown.renderers.size()) return true;
+    for (std::size_t i = 0; i < layers.size(); ++i) {
+        const ViewportSetupRenderer& now = shown.renderers[i + 1];
+        const ViewportSetupRenderer& then = *layers[i];
+        const std::string shading = then.display.shading.value_or(shadingModeName(ShadingMode::SmoothShaded));
+        if (now.id != then.id || now.name != then.name || now.renderer != then.renderer ||
+            now.enabled != (then.enabled && hasRenderer(then.renderer)) || now.display.shading != shading || !samePass(now, then) ||
+            now.renderScale != then.renderScale || !near(now.opacity, then.opacity) || now.blend != then.blend ||
+            now.waitForPicture != then.waitForPicture || now.settings != savedSettings(then)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void ViewportViewPanel::checkStageSetupSoon() {
+    // Not started again by each step of a drag, which would put it off to the drag's end.
+    if (m_stageSetupTimer && !m_stageSetupTimer->isActive()) m_stageSetupTimer->start();
+}
+
+void ViewportViewPanel::checkStageSetup() {
+    m_viewport->setHudChangedSetup(stageSetupChanged() ? qs(setupTitle(currentStage()->usdStage(), m_stageSetup.path)) : QString());
+}
+
+void ViewportViewPanel::revertStageSetup() {
+    const StageRefPtr stage = currentStage();
+    const PXR_NS::SdfPath path = m_stageSetup.path;
+    if (!stage || path.IsEmpty()) return;
+    std::string error;
+    const std::optional<ViewportSetup> setup = usdcc::render::readViewportSetup(stage->usdStage(), path, &error);
+    if (!setup) {
+        warn("Can't load the viewport's setup", error);
+        return;
+    }
+    std::vector<StageSetupText> texts = newTexts(*setup);
+    std::erase_if(texts, [&](const StageSetupText& text) {
+        const auto keys = m_stageSetup.leftOut.find(setup->renderers[text.renderer].id);
+        return keys != m_stageSetup.leftOut.end() && std::find(keys->second.begin(), keys->second.end(), text.key.GetString()) != keys->second.end();
+    });
+    if (texts.empty()) {
+        if (!loadStageSetup(path, false, nullptr, &error)) warn("Can't load the viewport's setup", error);
+        return;
+    }
+    loadStageSetupFromMenu(path);
+}
+
+// --- Saving with the stage (§4.2) ---
+
+std::vector<std::pair<ViewportViewPanel*, PXR_NS::SdfPath>> ViewportViewPanel::setupsToSave(const StageRefPtr& stage, bool toNewFile) {
+    std::vector<std::pair<ViewportViewPanel*, PXR_NS::SdfPath>> found;
+    const usdcc::core::Settings& settings = usdcc::core::Settings::instance();
+    const std::string choice =
+        settings.contains(kViewportStageSetupOnSaveKey) ? settings.get<std::string>(kViewportStageSetupOnSaveKey) : kStageSetupOnSaveNever;
+    if (!stage || choice == kStageSetupOnSaveNever) return found;
+    const PXR_NS::UsdStagePtr usd = stage->usdStage();
+    if (!isSavedWith(usd, usd->GetRootLayer(), toNewFile)) return found;
+    ViewportViewPanel* last = lastUsedOn(stage);
+    if (!last) return found;
+
+    // Two viewports can have the same setup: the one used last has its say.
+    std::vector<ViewportViewPanel*> viewports{last};
+    for (ViewportViewPanel* viewport : openViewports()) {
+        if (viewport != last && !viewport->isClosed() && viewport->currentStage() == stage) viewports.push_back(viewport);
+    }
+    std::set<PXR_NS::SdfPath> seen;
+    for (ViewportViewPanel* viewport : viewports) {
+        const PXR_NS::SdfPath& path = viewport->m_stageSetup.path;
+        if (!path.IsEmpty() && seen.insert(path).second && viewport->stageSetupChanged()) found.emplace_back(viewport, path);
+    }
+    // A viewport that doesn't use the stage's setups leaves them alone. Without any, the stage gets
+    // its first.
+    if (last->m_awaitsFirstFrame || !usdcc::render::viewportSetups(usd).empty()) return found;
+    if (choice == kStageSetupOnSaveAsk) {
+        const auto same = [&stage](const std::weak_ptr<Stage>& other) { return other.lock() == stage; };
+        const bool refused = std::any_of(stagesWithoutSetup().begin(), stagesWithoutSetup().end(), same);
+        // Not worth a question by itself, where nothing else is to be saved.
+        if (refused || (!toNewFile && layer_actions::unsavedLayers(stage).empty())) return found;
+    }
+    found.emplace_back(last, last->stageSetupPath());
+    return found;
+}
+
+bool ViewportViewPanel::hasSetupsToSave(const StageRefPtr& stage) { return !setupsToSave(stage, false).empty(); }
+
+bool ViewportViewPanel::saveSetupsWithStage(const StageRefPtr& stage, QWidget* parent, bool toNewFile) {
+    const auto setups = setupsToSave(stage, toNewFile);
+    if (setups.empty()) return true;
+    const PXR_NS::UsdStagePtr usd = stage->usdStage();
+    const bool asks = usdcc::core::Settings::instance().get<std::string>(kViewportStageSetupOnSaveKey) == kStageSetupOnSaveAsk;
+    std::string whyNot;
+    const PXR_NS::SdfLayerHandle layer = usd->GetEditTarget().GetLayer();
+    if (!isSavedWith(usd, layer, toNewFile)) {
+        whyNot = "The edit target, " + (layer ? layer->GetDisplayName() : std::string("no layer")) + ", isn't saved with the stage.";
+    } else {
+        for (const auto& [viewport, path] : setups) {
+            if (!usdcc::render::canWriteViewportSetup(usd, path, &whyNot)) break;
+        }
+    }
+    if (!whyNot.empty()) {
+        // The stage's own changes are saved all the same.
+        if (!asks) warn("The viewport's setup isn't saved with the stage", whyNot);
+        return true;
+    }
+    if (asks) {
+        const bool first = usdcc::render::viewportSetups(usd).empty();
+        QStringList names;
+        for (const auto& [viewport, path] : setups) names << qs(setupTitle(usd, path));
+        const QString file = qs(usd->GetRootLayer()->GetDisplayName());
+        QMessageBox ask(QMessageBox::Question, tr("Save Viewport Setup"),
+                        first ? tr("Save the viewport's setup in %1 too?").arg(file)
+                              : tr("The viewport has changed from its setup %1. Save that in %2 too?")
+                                    .arg(names.join(QStringLiteral(", ")), file),
+                        QMessageBox::Cancel, parent);
+        ask.setObjectName(QStringLiteral("stageSetupSaveAsk"));
+        ask.setTextFormat(Qt::PlainText);
+        ask.setInformativeText(
+            tr("It is the camera, the renderer, the layers and their settings. Settings > Viewport > Save the viewport setup with "
+               "the stage can do it always, or never."));
+        QPushButton* save = ask.addButton(tr("Save It Too"), QMessageBox::AcceptRole);
+        save->setObjectName(QStringLiteral("stageSetupSaveToo"));
+        QPushButton* without = ask.addButton(tr("Save Without It"), QMessageBox::DestructiveRole);
+        without->setObjectName(QStringLiteral("stageSetupSaveWithout"));
+        ask.setDefaultButton(save);
+        std::vector<QPointer<ViewportViewPanel>> alive;
+        for (const auto& [viewport, path] : setups) alive.emplace_back(viewport);
+        ask.exec();
+        if (ask.clickedButton() == without) {
+            if (first) {
+                std::erase_if(stagesWithoutSetup(), [](const std::weak_ptr<Stage>& other) { return other.expired(); });
+                stagesWithoutSetup().push_back(stage);
+            }
+            return true;
+        }
+        if (ask.clickedButton() != save) return false;
+        const auto gone = [&stage](const QPointer<ViewportViewPanel>& viewport) { return !viewport || viewport->currentStage() != stage; };
+        if (std::any_of(alive.begin(), alive.end(), gone)) return false;
+    }
+    for (const auto& [viewport, path] : setups) {
+        std::string error;
+        if (viewport->saveStageSetup({}, std::nullopt, &error).IsEmpty()) {
+            warn("Can't save the viewport's setup", error);
+        } else {
+            USDCC_LOG_INFO("usdcc.viewport", "Saved the viewport's setup {} with the stage", path.GetString());
+        }
+    }
+    return true;
 }
 
 // --- Opening (§5) ---
@@ -852,6 +1104,15 @@ void ViewportViewPanel::addStageSetupEntries(QMenu* menu) {
     save->setToolTip(can ? tr("The camera, the renderer, the layers and their settings, as %1 in %2")
                                .arg(qs(path.GetString()), qs(usd->GetEditTarget().GetLayer()->GetDisplayName()))
                          : qs(whyNot));
+    // Also the way back to the setup's camera, which is no change to have left.
+    const std::optional<ViewportSetup> used =
+        m_stageSetup.path.IsEmpty() ? std::nullopt : usdcc::render::readViewportSetup(usd, m_stageSetup.path, nullptr);
+    const bool changed = stageSetupChanged() || (used && hasLeftCameraOf(*used));
+    QAction* revert = menu->addAction(tr("Revert to Saved"), this, [this]() { revertStageSetup(); });
+    revert->setObjectName(QStringLiteral("stageSetupRevert"));
+    revert->setEnabled(changed);
+    revert->setToolTip(changed ? tr("Set this viewport up as %1 is again").arg(qs(path.GetString()))
+                               : tr("The viewport has no changes to a setup in the stage"));
     // Another name helps where that one can't be written, but not where the layer can't be.
     whyNot.clear();
     const bool canSaveAs = usdcc::render::canWriteViewportSetup(usd, usdcc::render::newViewportSetupPath(usd, "Main"), &whyNot);

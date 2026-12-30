@@ -923,6 +923,8 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
     // A HUD label's menu, under it (docs/done/VIEWPORT_HUD.md §3).
     connect(m_viewport, &HydraViewportWindow::hudMenuRequested, this, [this](HudItem item, QPoint globalPos) {
         makeActive();
+        if (item == HudItem::StageSetupSave) return saveStageSetupFromMenu({}, std::nullopt);
+        if (item == HudItem::StageSetupRevert) return revertStageSetup();
         QMenu menu(window());
         populateHudMenu(&menu, item);
         if (!menu.isEmpty()) menu.exec(globalPos);
@@ -936,6 +938,18 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
     m_countTimer = new QTimer(this);
     m_countTimer->setSingleShot(true);
     connect(m_countTimer, &QTimer::timeout, this, &ViewportViewPanel::runCounts);
+    // Whether the viewport still is as its setup in the stage says
+    // (docs/done/VIEWPORT_IN_STAGE.md §4.1).
+    m_stageSetupTimer = new QTimer(this);
+    m_stageSetupTimer->setSingleShot(true);
+    m_stageSetupTimer->setInterval(100);
+    connect(m_stageSetupTimer, &QTimer::timeout, this, &ViewportViewPanel::checkStageSetup);
+    connect(m_viewport, &HydraViewportWindow::cameraChanged, this, &ViewportViewPanel::checkStageSetupSoon);
+    connect(m_viewport, &HydraViewportWindow::stageCameraChanged, this, &ViewportViewPanel::checkStageSetupSoon);
+    connect(m_viewport, &HydraViewportWindow::layersChanged, this, &ViewportViewPanel::checkStageSetupSoon);
+    connect(m_viewport, &HydraViewportWindow::rendererPluginsChanged, this, &ViewportViewPanel::checkStageSetupSoon);
+    connect(this, &ViewportViewPanel::displayChanged, this, &ViewportViewPanel::checkStageSetupSoon);
+    connect(this, &ViewportViewPanel::rendererSettingsChanged, this, &ViewportViewPanel::checkStageSetupSoon);
     viewportList().push_back(this);
     viewportsChanged()();
     // One undo step per gizmo drag. The stage is remembered at the start so the
@@ -968,6 +982,7 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
 
 void ViewportViewPanel::onStageChanged(const StageRefPtr& stage) {
     m_stageSetup = {};
+    checkStageSetupSoon();
     m_viewport->setStage(stage ? stage->usdStage() : PXR_NS::UsdStageRefPtr());
     // The stage's time, which every panel on it shares (docs/done/ANIMATION.md §4.1).
     m_viewport->setTime(stage ? stage->timeCode() : PXR_NS::UsdTimeCode::Default());
@@ -1002,6 +1017,7 @@ void ViewportViewPanel::onStageChanged(const StageRefPtr& stage) {
         if (m_viewport->primvarColoring().active()) m_coloringTimer->start();
         m_viewport->refreshPrimvarVisualizations();
         m_viewport->scheduleFrame();
+        checkStageSetupSoon();  // an undo, or someone else, may have changed the setup
         // The camera orbits about the stage's up axis, which Layer Properties can change.
         m_viewport->stageUpAxisMayHaveChanged();
         // The stage camera looked through, or one of its parents, moved, changed lens or went.
@@ -1504,13 +1520,17 @@ usdcc::ui::ViewPanel* ViewportViewPanel::duplicate(QWidget* parent) const {
     const HydraViewportWindow::CameraState cameraState = m_viewport->cameraState();
     const double fov = m_viewport->fieldOfView();
     const PXR_NS::SdfPath stageCamera = m_viewport->stageCamera();
-    connect(copy->m_viewport, &HydraViewportWindow::rendererPluginsChanged, copy, [copy, rendererPluginId, cameraState, fov, stageCamera]() {
+    const PXR_NS::SdfPath detachedFrom = m_viewport->detachedFrom();
+    copy->m_awaitsFirstFrame = true;
+    connect(copy->m_viewport, &HydraViewportWindow::rendererPluginsChanged, copy, [copy, rendererPluginId, cameraState, fov, stageCamera, detachedFrom]() {
+                copy->m_awaitsFirstFrame = false;
                 const std::vector<PXR_NS::TfToken> plugins = copy->m_viewport->rendererPlugins();
                 if (std::find(plugins.begin(), plugins.end(), rendererPluginId) != plugins.end()) {
                     copy->m_viewport->setRendererPlugin(rendererPluginId);
                 }
                 copy->m_viewport->setCameraState(cameraState);
                 copy->m_viewport->setFieldOfView(fov);
+                copy->m_viewport->setDetachedFrom(detachedFrom);
                 if (!stageCamera.IsEmpty()) copy->m_viewport->setStageCamera(stageCamera); }, Qt::SingleShotConnection);
 
     return copy;
@@ -1519,6 +1539,7 @@ usdcc::ui::ViewPanel* ViewportViewPanel::duplicate(QWidget* parent) const {
 void ViewportViewPanel::setRenderPass(const PXR_NS::SdfPath& pass) {
     if (pass == renderPass()) return;
     m_viewport->setRenderPass(pass);
+    checkStageSetupSoon();
     notifyOptionsChanged();
     viewportsChanged()();
 }
@@ -1957,6 +1978,8 @@ QJsonObject ViewportViewPanel::saveSessionState() const {
     }
     if (m_viewport->isLookingThroughStageCamera()) {
         orbit.insert(QStringLiteral("path"), QString::fromStdString(m_viewport->stageCamera().GetString()));
+    } else if (!m_viewport->detachedFrom().IsEmpty()) {
+        orbit.insert(QStringLiteral("detachedFrom"), QString::fromStdString(m_viewport->detachedFrom().GetString()));
     }
     QJsonObject state;
     state.insert(QStringLiteral("camera"), orbit);
@@ -2026,14 +2049,18 @@ void ViewportViewPanel::restoreSessionState(const QJsonObject& state) {
     const std::optional<double> fov =
         orbit.value(QStringLiteral("fov")).isDouble() ? std::optional<double>(orbit.value(QStringLiteral("fov")).toDouble()) : std::nullopt;
     const std::string stageCamera = orbit.value(QStringLiteral("path")).toString().toStdString();
+    const std::string detachedFrom = orbit.value(QStringLiteral("detachedFrom")).toString().toStdString();
     const PXR_NS::TfToken renderer(state.value(QStringLiteral("renderer")).toString().toStdString());
-    auto apply = [this, camera, renderer, fov, stageCamera]() {
+    auto apply = [this, camera, renderer, fov, stageCamera, detachedFrom]() {
+        m_awaitsFirstFrame = false;
+        checkStageSetupSoon();
         const std::vector<PXR_NS::TfToken> plugins = m_viewport->rendererPlugins();
         if (!renderer.IsEmpty() && std::find(plugins.begin(), plugins.end(), renderer) != plugins.end()) {
             m_viewport->setRendererPlugin(renderer);
         }
         m_viewport->setCameraState(camera);
         if (fov) m_viewport->setFieldOfView(*fov);
+        if (PXR_NS::SdfPath::IsValidPathString(detachedFrom)) m_viewport->setDetachedFrom(PXR_NS::SdfPath(detachedFrom));
         // The camera it looked through, if the stage still has it.
         if (!stageCamera.empty()) {
             const bool found = PXR_NS::SdfPath::IsValidPathString(stageCamera) &&
@@ -2050,6 +2077,7 @@ void ViewportViewPanel::restoreSessionState(const QJsonObject& state) {
     if (!m_viewport->rendererPlugins().empty()) {
         apply();
     } else {
+        m_awaitsFirstFrame = true;
         connect(m_viewport, &HydraViewportWindow::rendererPluginsChanged, this, apply, Qt::SingleShotConnection);
     }
 }
@@ -2433,6 +2461,9 @@ void ViewportViewPanel::populateHudMenu(QMenu* menu, HudItem item) {
             break;
         case HudItem::Layers:
             addLayerEntries(menu);
+            break;
+        case HudItem::StageSetup:
+            addStageSetupEntries(menu);
             break;
         case HudItem::Aov:
             addAovEntries(menu);

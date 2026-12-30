@@ -10,9 +10,11 @@
 #include "usdcc/usd/render/render_spec.h"
 #include "usdcc/usd/render/viewport_setup.h"
 #include "usdcc/usd/renderer_settings.h"
+#include "usdcc/usd/save_stage_as.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
 #include "usdcc/usd/viewport_display.h"
+#include "usdcc/usd/viewport_hud.h"
 #include "usdcc/usd/viewport_view_panel.h"
 
 #include <pxr/usd/sdf/layer.h>
@@ -27,6 +29,7 @@
 #include <QCheckBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
@@ -35,10 +38,12 @@
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QUndoStack>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -207,6 +212,8 @@ bool choose(ViewportViewPanel& panel, const char* entry, const PXR_NS::SdfPath& 
     action->trigger();
     return true;
 }
+
+bool near(double a, double b) { return std::abs(a - b) < 1e-6; }
 
 }  // namespace
 
@@ -825,4 +832,280 @@ USDCC_TEST(viewport_stage_setup_menu) {
     }
     CHECK(menu.findChild<QAction*>("stageSetupLoad")->isEnabled(), "Load isn't");
     scene.usd->GetRootLayer()->SetPermissionToEdit(true);
+}
+
+USDCC_TEST(viewport_stage_setup_says_what_changed) {
+    Scene scene;
+    const auto viewport = scene.viewport();
+    HydraViewportWindow* window = viewport->hydraWindow();
+    setUp(*viewport);
+    CHECK(!viewport->stageSetupChanged() && !choose(*viewport, "stageSetupRevert"), "nothing is saved: nothing to have changed from");
+    viewport->saveStageSetup();
+    CHECK(!viewport->stageSetupChanged() && window->hudInput().changedSetup.isEmpty(), "just saved");
+
+    // Each kind of change, and back.
+    const std::vector<std::pair<const char*, std::function<void()>>> changes = {
+        {"the camera", [&]() { window->setStageCamera({}); }},
+        {"the renderer", [&]() { viewport->setRenderer(kStorm); }},
+        {"a setting", [&]() { viewport->setRendererOverride(kEmbree, kSamples, PXR_NS::VtValue(4)); }},
+        {"a setting at its default", [&]() { viewport->setRendererOverrides({}); }},
+        {"a layer's setting", [&]() { viewport->setLayerSetting("2", kSamples, PXR_NS::VtValue(6)); }},
+        {"a layer's opacity", [&]() { window->editLayer("1", [](ViewportLayer& layer) { layer.opacity = 0.75; }); }},
+        {"a layer more", [&]() { window->addLayer(kStorm, "Wire"); }},
+        {"a layer less", [&]() { window->removeLayer("1"); }},
+        {"the layers' order", [&]() { window->moveLayer(window->layers()[0].id, 1); }},
+        {"the base shown", [&]() { window->setBaseShown(true); }},
+        {"the pass", [&]() { viewport->setRenderPass({}); }},
+        {"a display option", [&]() {
+             usdcc::usd::ViewportDisplayOverrides display = viewport->displayOverrides();
+             display.shading = usdcc::usd::ShadingMode::Wireframe;
+             viewport->setDisplayOverrides(display);
+         }},
+        {"the resolution", [&]() {
+             usdcc::usd::ViewportDisplayOverrides display = viewport->displayOverrides();
+             display.resolution = "640x480";
+             viewport->setDisplayOverrides(display);
+         }},
+    };
+    for (const auto& [what, change] : changes) {
+        change();
+        CHECK(viewport->stageSetupChanged(), "%s", what);
+        viewport->revertStageSetup();
+        CHECK(!viewport->stageSetupChanged(), "%s, reverted", what);
+    }
+    CHECK(window->stageCamera() == PXR_NS::SdfPath("/World/Cam") && window->layers().size() == 2, "as it was saved");
+
+    // How the user works is no part of it.
+    usdcc::usd::ViewportDisplayOverrides display = viewport->displayOverrides();
+    display.showGrid = true;
+    display.hudStats = true;
+    viewport->setDisplayOverrides(display);
+    CHECK(!viewport->stageSetupChanged(), "the grid and the HUD");
+
+    // The free camera, which the stage camera hides.
+    HydraViewportWindow::CameraState camera = window->cameraState();
+    window->setStageCamera({});
+    viewport->saveStageSetup();
+    CHECK(!viewport->stageSetupChanged(), "saved with the free camera");
+    camera.yaw += 5.0;
+    window->setCameraState(camera);
+    CHECK(viewport->stageSetupChanged(), "orbited");
+
+    // The HUD says so, a moment later, and what is done there.
+    const auto shown = [&]() {
+        QElapsedTimer timer;
+        timer.start();
+        while (timer.elapsed() < 300) QApplication::processEvents(QEventLoop::AllEvents, 20);
+        return window->hudInput().changedSetup;
+    };
+    CHECK(shown() == "Main", "named");
+    Q_EMIT window->hudMenuRequested(usdcc::usd::HudItem::StageSetupRevert, {});
+    CHECK(window->hudInput().changedSetup.isEmpty() && near(window->cameraState().yaw, 12.0), "Revert");
+    window->setCameraState(camera);
+    Q_EMIT window->hudMenuRequested(usdcc::usd::HudItem::StageSetupSave, {});
+    CHECK(window->hudInput().changedSetup.isEmpty() && near(usdcc::render::readViewportSetup(scene.usd, kMain, nullptr)->orbit.yaw, 17.0), "Save");
+    scene.undo->stack(scene.stage)->undo();
+    CHECK(shown() == "Main", "a save undone is unsaved again");
+    CHECK(choose(*viewport, "stageSetupRevert") && !viewport->stageSetupChanged(), "the menu's Revert to Saved");
+
+    // A setup without everything follows Settings, and what isn't here is no change.
+    scene.usd->GetPrimAtPath(kMain.AppendChild(PXR_NS::TfToken("Base"))).RemoveProperty(PXR_NS::TfToken("usdcc:render:display:shading"));
+    viewport->loadStageSetup(kMain, false);
+    CHECK(!viewport->stageSetupChanged(), "no shading in it");
+    ViewportSetup missing = *usdcc::render::readViewportSetup(scene.usd, kMain, nullptr);
+    missing.camera = PXR_NS::SdfPath("/World/Gone");
+    missing.renderers[0].renderPass = PXR_NS::SdfPath("/Render/Gone");
+    missing.renderers[0].renderer = "HdGoneRendererPlugin";
+    missing.renderers[2].renderer = "HdGoneRendererPlugin";
+    missing.renderers[2].enabled = true;
+    CHECK(usdcc::render::writeViewportSetup(scene.usd, kMain, missing, nullptr) && viewport->loadStageSetup(kMain, false), "loaded without them");
+    CHECK(!viewport->stageSetupChanged(), "a camera, a pass and renderers that are gone");
+
+    // Free text a load left out isn't either, and a revert doesn't ask about it.
+    missing.renderers[0].renderer = kTexts.GetString();
+    missing.renderers[0].settings = {{PXR_NS::TfToken("log:file"), PXR_NS::VtValue(std::string("/tmp/there.log"))}};
+    usdcc::render::writeViewportSetup(scene.usd, kMain, missing, nullptr);
+    viewport->loadStageSetup(kMain, false);
+    CHECK(!viewport->stageSetupChanged(), "left out");
+    window->setBaseShown(!window->isBaseShown());
+    viewport->revertStageSetup();
+    CHECK(!viewport->stageSetupChanged() && !viewport->rendererOverrides().count(kTexts), "and still is");
+
+    // A session's viewport isn't as the user has it before its first frame.
+    const auto restored = scene.viewport();
+    restored->restoreSessionState(viewport->saveSessionState());
+    CHECK(!restored->stageSetupChanged(), "not known yet");
+}
+
+USDCC_TEST(viewport_stage_setup_keeps_its_camera) {
+    Scene scene;
+    const PXR_NS::SdfPath cam("/World/Cam");
+    const PXR_NS::SdfPath other("/World/Other");
+    PXR_NS::UsdGeomCamera::Define(scene.usd, other);
+    const auto viewport = scene.viewport();
+    HydraViewportWindow* window = viewport->hydraWindow();
+    setUp(*viewport);
+    viewport->saveStageSetup();
+    const auto saved = [&]() { return usdcc::render::readViewportSetup(scene.usd, kMain, nullptr)->camera; };
+    // As a drag does.
+    const auto leave = [&]() {
+        window->setStageCamera(cam);
+        window->detachFromStageCamera();
+        window->frameBox(PXR_NS::GfRange3d(PXR_NS::GfVec3d(-1.0), PXR_NS::GfVec3d(1.0)));
+    };
+
+    leave();
+    CHECK(window->stageCamera().IsEmpty() && !viewport->stageSetupChanged(), "looking around is no change");
+    window->editLayer("1", [](ViewportLayer& layer) { layer.opacity = 0.75; });
+    CHECK(viewport->stageSetupChanged(), "a layer is");
+    CHECK(viewport->saveStageSetup() == kMain && saved() == cam && !viewport->stageSetupChanged(), "saved with its camera");
+    CHECK(window->stageCamera().IsEmpty() && window->detachedFrom() == cam, "the view stays");
+    CHECK(choose(*viewport, "stageSetupRevert") && window->stageCamera() == cam, "Revert to Saved is a way back");
+    CHECK(!choose(*viewport, "stageSetupRevert"), "nothing to go back to");
+
+    // A duplicate and a restored session know the camera that was left.
+    leave();
+    const std::unique_ptr<usdcc::ui::ViewPanel> made(viewport->duplicate());
+    auto* copy = dynamic_cast<ViewportViewPanel*>(made.get());
+    Q_EMIT copy->hydraWindow()->rendererPluginsChanged();
+    CHECK(copy->hydraWindow()->stageCamera().IsEmpty() && copy->hydraWindow()->detachedFrom() == cam, "duplicated");
+    const auto restored = scene.viewport();
+    restored->restoreSessionState(viewport->saveSessionState());
+    if (restored->hydraWindow()->detachedFrom().IsEmpty()) Q_EMIT restored->hydraWindow()->rendererPluginsChanged();
+    CHECK(restored->hydraWindow()->stageCamera().IsEmpty() && restored->hydraWindow()->detachedFrom() == cam, "restored");
+
+    // Another view that was picked is one, and is what a save stores.
+    window->setView(usdcc::usd::CameraView::Top);
+    CHECK(viewport->stageSetupChanged(), "a view that was picked");
+    viewport->revertStageSetup();
+    window->setStageCamera(other);
+    CHECK(viewport->stageSetupChanged(), "another camera");
+    window->detachFromStageCamera();
+    CHECK(viewport->stageSetupChanged(), "looking around from another camera");
+    window->setStageCamera(other);
+    CHECK(viewport->saveStageSetup() == kMain && saved() == other, "saved with the other one");
+    window->setStageCamera({});
+    CHECK(viewport->stageSetupChanged() && viewport->saveStageSetup() == kMain && saved().IsEmpty(), "Persp, picked");
+
+    // A new setup is what the viewport shows.
+    window->setStageCamera(cam);
+    viewport->saveStageSetup();
+    leave();
+    const PXR_NS::SdfPath second = viewport->saveStageSetup("Second");
+    CHECK(second != kMain && usdcc::render::readViewportSetup(scene.usd, second, nullptr)->camera.IsEmpty() && saved() == cam, "another setup");
+}
+
+USDCC_TEST(viewport_stage_setup_saved_with_the_stage) {
+    Scene scene;
+    usdcc::usd::defineViewportDisplaySettings();
+    usdcc::core::Settings& settings = usdcc::core::Settings::instance();
+    CHECK(settings.get<std::string>(usdcc::usd::kViewportStageSetupOnSaveKey) == usdcc::usd::kStageSetupOnSaveNever, "Never at first");
+    const auto choose = [&settings](const char* choice) { settings.setValue(usdcc::usd::kViewportStageSetupOnSaveKey, std::string(choice)); };
+    QTemporaryDir folder;
+    const std::string path = folder.filePath(QStringLiteral("scene.usda")).toStdString();
+    CHECK(PXR_NS::SdfLayer::CreateNew(path)->Save(), "a file");
+    const usdcc::usd::StageRefPtr stage = scene.stages.openStage(path);
+    const PXR_NS::UsdStageRefPtr usd = stage->usdStage();
+    auto viewport = std::make_unique<ViewportViewPanel>(&scene.stages, stage, std::make_shared<usdcc::tools::ToolSet>(), scene.undo);
+    HydraViewportWindow* window = viewport->hydraWindow();
+    const auto orbit = [&](double yaw) {
+        HydraViewportWindow::CameraState camera = window->cameraState();
+        camera.yaw = yaw;
+        window->setCameraState(camera);
+    };
+    // The yaw of the setup in the file, not in the open stage.
+    const auto onDisk = [&]() -> std::optional<double> {
+        const PXR_NS::SdfLayerRefPtr copy = PXR_NS::SdfLayer::CreateAnonymous(".usda");
+        if (!copy->Import(path)) return std::nullopt;
+        const auto read = usdcc::render::readViewportSetup(PXR_NS::UsdStage::Open(copy), kMain, nullptr);
+        return read ? std::optional<double>(read->orbit.yaw) : std::nullopt;
+    };
+    int asked = 0;
+    const auto save = [&](const char* button = nullptr) {
+        asked = 0;
+        QTimer::singleShot(0, qApp, [&asked, button]() {
+            auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            if (!box) return;
+            ++asked;
+            if (auto* chosen = button ? box->findChild<QPushButton*>(QString::fromLatin1(button)) : nullptr) return chosen->click();
+            box->reject();
+        });
+        const bool saved = usdcc::usd::saveStageInteractively(stage, nullptr);
+        QApplication::processEvents();
+        return saved;
+    };
+    const auto edit = [&](const char* name) { usd->DefinePrim(PXR_NS::SdfPath(name)); };
+
+    orbit(10.0);
+    CHECK(!usdcc::usd::canSaveStage(stage), "Never: a view is nothing to save");
+    edit("/A");
+    CHECK(save() && asked == 0 && !onDisk(), "and isn't");
+
+    // Ask, for a stage without a setup: once, and only when something is saved anyway.
+    choose(usdcc::usd::kStageSetupOnSaveAsk);
+    CHECK(save() && asked == 0, "nothing else to save: not asked");
+    edit("/B");
+    CHECK(!save() && asked == 1 && usdcc::usd::stageHasUnsavedLayers(stage), "cancelled: nothing is saved");
+    CHECK(save("stageSetupSaveWithout") && asked == 1 && !onDisk() && !usdcc::usd::stageHasUnsavedLayers(stage), "without it");
+    edit("/C");
+    CHECK(save() && asked == 0, "not asked again");
+
+    // Always: the stage gets its first setup, and opens with it.
+    choose(usdcc::usd::kStageSetupOnSaveAlways);
+    CHECK(usdcc::usd::canSaveStage(stage) && save() && asked == 0 && onDisk() == 10.0 && usdcc::render::stageViewportSetup(usd) == kMain, "the first setup");
+    CHECK(!usdcc::usd::canSaveStage(stage), "nothing left to save");
+    orbit(20.0);
+    CHECK(usdcc::usd::canSaveStage(stage) && save() && onDisk() == 20.0, "a view alone is saved");
+
+    // Ask, for one that has changed.
+    choose(usdcc::usd::kStageSetupOnSaveAsk);
+    orbit(30.0);
+    CHECK(save("stageSetupSaveWithout") && asked == 1 && onDisk() == 20.0 && viewport->stageSetupChanged(), "without it: still changed");
+    CHECK(save("stageSetupSaveToo") && asked == 1 && onDisk() == 30.0 && !viewport->stageSetupChanged(), "with it");
+    edit("/D");
+    CHECK(save() && asked == 0, "not changed: not asked");
+
+    // A viewport that doesn't use the setup leaves it alone. Of two that do, the one used last
+    // counts.
+    choose(usdcc::usd::kStageSetupOnSaveAlways);
+    auto other = std::make_unique<ViewportViewPanel>(&scene.stages, stage, std::make_shared<usdcc::tools::ToolSet>(), scene.undo);
+    HydraViewportWindow::CameraState camera = other->hydraWindow()->cameraState();
+    camera.yaw = 77.0;
+    other->hydraWindow()->setCameraState(camera);
+    Q_EMIT other->hydraWindow()->pressed();
+    edit("/E");
+    CHECK(save() && onDisk() == 30.0, "another viewport's view");
+    other->loadStageSetup(kMain, false);
+    other->hydraWindow()->setCameraState(camera);
+    orbit(40.0);
+    CHECK(save() && onDisk() == 77.0, "the one used last");
+    other.reset();
+    CHECK(viewport->saveStageSetup() == kMain && save() && onDisk() == 40.0, "the other one");
+
+    // Looking around from the setup's camera is nothing to save.
+    const PXR_NS::SdfPath cam = PXR_NS::UsdGeomCamera::Define(usd, PXR_NS::SdfPath("/Cam")).GetPath();
+    window->setStageCamera(cam);
+    CHECK(save() && !usdcc::usd::canSaveStage(stage), "the setup has a camera");
+    window->detachFromStageCamera();
+    CHECK(!usdcc::usd::canSaveStage(stage), "left by a drag");
+    edit("/F");
+    CHECK(save() && usdcc::render::readViewportSetup(usd, kMain, nullptr)->camera == cam, "and kept");
+    orbit(40.0);
+    CHECK(save() && onDisk() == 40.0, "a view that was set");
+
+    // An edit target that isn't saved: the stage is, all the same.
+    usd->SetEditTarget(usd->GetSessionLayer());
+    orbit(50.0);
+    usd->GetRootLayer()->SetComment("more");
+    CHECK(save() && onDisk() == 40.0 && !usdcc::usd::stageHasUnsavedLayers(stage) && viewport->stageSetupChanged(), "not into the session layer");
+    usd->SetEditTarget(usd->GetRootLayer());
+    CHECK(save() && onDisk() == 50.0, "with the root layer again");
+    viewport.reset();
+    scene.stages.closeStage(stage);
+
+    // A stage in memory: only Save Stage As has a file for it.
+    const auto unsaved = scene.viewport();
+    CHECK(!usdcc::usd::canSaveStage(scene.stage) && ViewportViewPanel::saveSetupsWithStage(scene.stage, nullptr) && !scene.usd->GetPrimAtPath(kMain),
+          "nowhere to save it");
+    CHECK(ViewportViewPanel::saveSetupsWithStage(scene.stage, nullptr, true) && scene.usd->GetPrimAtPath(kMain), "to a new file");
 }

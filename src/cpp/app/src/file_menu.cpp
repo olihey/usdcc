@@ -200,7 +200,7 @@ void buildFileMenu(AppContext& ctx) {
         menu->addSeparator();
         QAction* save = menu->addAction(QObject::tr("Save Stage"));
         save->setObjectName(QStringLiteral("tabSaveStage"));
-        save->setEnabled(usdcc::usd::stageHasUnsavedLayers(stage));
+        save->setEnabled(usdcc::usd::canSaveStage(stage));
         QObject::connect(save, &QAction::triggered, &window, [stage, &window]() {
             QMetaObject::invokeMethod(
                 &window, [stage, &window]() { usdcc::usd::saveStageInteractively(stage, &window); }, Qt::QueuedConnection);
@@ -313,8 +313,8 @@ void buildFileMenu(AppContext& ctx) {
                      [&stageManager, saveStageAction, saveStageMenu, saveStageAsAction, saveStageAsMenu]() {
                          const auto& stages = stageManager.stages();
                          const bool several = stages.size() > 1;
-                         bool anyUnsaved = false;
-                         for (const usdcc::usd::StageRefPtr& stage : stages) anyUnsaved = anyUnsaved || usdcc::usd::stageHasUnsavedLayers(stage);
+                         bool anyToSave = false;
+                         for (const usdcc::usd::StageRefPtr& stage : stages) anyToSave = anyToSave || usdcc::usd::canSaveStage(stage);
         // No stage open: the plain actions, greyed. The plain Save Stage shows the key the
         // window's action has, as text only: a second action with it would be ambiguous.
         // So does the submenu with several stages, where the key asks which one to save.
@@ -325,16 +325,16 @@ void buildFileMenu(AppContext& ctx) {
                          saveStageAction->setText(saveLabel);
                          saveStageMenu->menuAction()->setText(saveLabel);
                          saveStageAction->setVisible(!several);
-                         saveStageAction->setEnabled(stages.size() == 1 && anyUnsaved);
+                         saveStageAction->setEnabled(stages.size() == 1 && anyToSave);
                          saveStageAsAction->setVisible(!several);
                          saveStageAsAction->setEnabled(stages.size() == 1);
                          saveStageMenu->menuAction()->setVisible(several);
-                         saveStageMenu->menuAction()->setEnabled(anyUnsaved);
+                         saveStageMenu->menuAction()->setEnabled(anyToSave);
                          saveStageAsMenu->menuAction()->setVisible(several);
                      });
     // One entry per open stage, built when the submenu opens. Each holds its stage weakly, so
     // a stage closed since then isn't kept in memory by the menu.
-    const auto fillStageMenu = [&stageManager](QMenu* menu, bool onlyUnsaved,
+    const auto fillStageMenu = [&stageManager](QMenu* menu, bool onlyToSave,
                                                std::function<void(const usdcc::usd::StageRefPtr&)> run) {
         menu->clear();
         const auto& stages = stageManager.stages();
@@ -343,7 +343,7 @@ void buildFileMenu(AppContext& ctx) {
             const usdcc::usd::StageRefPtr stage = stages[i];
             QAction* action = menu->addAction(QString::fromStdString(names[i]));
             action->setToolTip(QString::fromStdString(stage->usdStage()->GetRootLayer()->GetIdentifier()));
-            if (onlyUnsaved) action->setEnabled(usdcc::usd::stageHasUnsavedLayers(stage));
+            if (onlyToSave) action->setEnabled(usdcc::usd::canSaveStage(stage));
             QObject::connect(action, &QAction::triggered, menu, usdcc::usd::whileStageLives(stage, run));
         }
     };

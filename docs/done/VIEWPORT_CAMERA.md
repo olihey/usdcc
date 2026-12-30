@@ -52,6 +52,7 @@ Duplicate. Selecting and gizmo drags work the same in all three: only the camera
   the camera's field of view and projection. The HUD's camera label reads `Persp ← Cam`.
 - **Back to Camera** (Camera menu) looks through it again. While detached, **Reset Camera** does
   the same, rather than going to the default Persp view; Reset Camera a second time does that.
+  Duplicate and sessions keep the camera that was left, and following a peer leaves one the same way.
 - **Copy View to Camera** puts the stage camera where the free view is: one undo step, at the
   edit target, with the same checks as Drive (§2.2). Then it looks through it again.
 - **New Camera from View** (also in Persp, any time) defines a `UsdGeomCamera` at

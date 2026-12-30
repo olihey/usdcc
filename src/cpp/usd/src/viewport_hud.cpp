@@ -95,6 +95,8 @@ QRectF keptInside(QRectF rect, const QSizeF& bounds, double margin) {
 
 bool isHudAxis(HudItem item) { return item >= HudItem::AxisPosX && item <= HudItem::AxisCenter; }
 
+bool isHudStageSetup(HudItem item) { return item >= HudItem::StageSetup && item <= HudItem::StageSetupRevert; }
+
 std::optional<PXR_NS::GfVec3d> hudAxisDirection(HudItem item) {
     for (const AxisSpec& spec : axisSpecs()) {
         if (item == spec.positive) return spec.direction;
@@ -264,6 +266,7 @@ HudLayout buildViewportHud(const HudInput& input, const QFont& font) {
     }
 
     // Top left: camera, renderer, shading, AOV, render pass, each opening its menu.
+    double labelsEnd = margin - padX;
     if (input.showCamera) {
         // The label's text, not its padding, lines up with the other corners'.
         double x = margin - padX;
@@ -291,14 +294,43 @@ HudLayout buildViewportHud(const HudInput& input, const QFont& font) {
             layout.texts.push_back(hudText);
             x = rect.right() + labelGap;
         }
-        addPlate(topLeftText);
+        labelsEnd = x;
     }
+    // After them: the setup in the stage that the viewport has changed from. What can be done
+    // about it shows while the cursor is on it, with no gap in between that would hide it again.
+    if (!input.changedSetup.isEmpty()) {
+        const double left = margin - padX;
+        double x = labelsEnd;
+        double y = margin - padY;
+        const auto add = [&](const QString& text, HudItem item, const QColor& color) {
+            const double w = textWidth(text) + 2 * padX;
+            if (x > left && x + w > topRightEdge) {  // the row is full
+                x = left;
+                y += lineHeight + 2 * padY;
+            }
+            const QString shown = elided(text, topRightEdge - x - 2 * padX);
+            if (shown.isEmpty()) return;
+            const QRectF rect(x, y, textWidth(shown) + 2 * padX, lineHeight + 2 * padY);
+            HudText hudText{shown, rect, color, item};
+            hudText.hovered = input.hover == item;
+            hudText.plated = true;
+            topLeftText |= rect.adjusted(padX, padY, -padX, -padY);
+            layout.texts.push_back(hudText);
+            x = rect.right();
+        };
+        add(input.changedSetup + QLatin1Char('*'), HudItem::StageSetup, kPlateWarning);
+        if (isHudStageSetup(input.hover)) {
+            add(QStringLiteral("Save"), HudItem::StageSetupSave, kPlateInk);
+            add(QStringLiteral("Revert"), HudItem::StageSetupRevert, kPlateInk);
+        }
+    }
+    addPlate(topLeftText);
 
     // Under the top left's labels: what Color By shows (docs/done/PRIMVAR_VIEWER.md §17).
     if (input.legend) {
         const HudLegend& legend = *input.legend;
         const double swatch = lineHeight * 0.8;
-        const double top = (input.showCamera && topLeftText.isValid() ? topLeftText.bottom() + platePadY : margin - platePadY) + 8.0 * s;
+        const double top = (topLeftText.isValid() ? topLeftText.bottom() + platePadY : margin - platePadY) + 8.0 * s;
         HudLegendLayout shown;
         shown.legend = legend;
         double contentWidth = textWidth(legend.title);
@@ -405,7 +437,7 @@ HudLayout buildViewportHud(const HudInput& input, const QFont& font) {
         layout.texts.push_back(badge);
     };
     if (input.paused) {
-        const double top = input.showCamera ? margin + lineHeight + 2 * padY + 6.0 * s : margin;
+        const double top = input.showCamera || topLeftText.isValid() ? margin + lineHeight + 2 * padY + 6.0 * s : margin;
         addBadge(QStringLiteral("Paused"), QPointF(0, top), true);
     }
     // Beside the cursor: what a drop will do, what a drag is doing, or the prim under it.
