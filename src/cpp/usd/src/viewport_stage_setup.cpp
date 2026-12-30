@@ -174,22 +174,23 @@ bool hasSetupCamera(const PXR_NS::UsdStagePtr& usd, const ViewportSetup& setup) 
 
 bool ViewportViewPanel::hasLeftCameraOf(const ViewportSetup& setup) const {
     const StageRefPtr stage = currentStage();
-    return stage && hasSetupCamera(stage->usdStage(), setup) && m_viewport->detachedFrom() == setup.camera;
+    return stage && hasSetupCamera(stage->usdStage(), setup) && currentView().detachedFrom == setup.camera;
 }
 
 ViewportSetup ViewportViewPanel::stageSetup() const {
     ViewportSetup setup;
-    const HydraViewportWindow::CameraState camera = m_viewport->cameraState();
+    const View view = currentView();
+    const HydraViewportWindow::CameraState& camera = view.camera;
     setup.orbit.target = camera.target;
     setup.orbit.distance = camera.distance;
     setup.orbit.yaw = camera.yaw;
     setup.orbit.pitch = camera.pitch;
     setup.orbit.roll = camera.roll;
-    if (m_viewport->fieldOfView() != HydraViewportWindow::verticalFieldOfView()) setup.orbit.fov = m_viewport->fieldOfView();
+    if (view.fov != HydraViewportWindow::verticalFieldOfView()) setup.orbit.fov = view.fov;
     setup.orbit.view = cameraViewName(camera.view);
     setup.orbit.orthographic = camera.orthographic;
     setup.orbit.size = camera.orthoSize;
-    setup.camera = m_viewport->stageCamera();
+    setup.camera = view.stageCamera;
 
     const HydraViewportWindow::DisplayOptions shown = displayOptions();
     setup.resolution = shown.resolution;
@@ -198,7 +199,7 @@ ViewportSetup ViewportViewPanel::stageSetup() const {
     setup.fxaa = shown.fxaa;
 
     ViewportSetupRenderer base;
-    const PXR_NS::TfToken renderer = m_viewport->currentRendererPlugin();
+    const PXR_NS::TfToken& renderer = view.renderer;
     base.enabled = m_viewport->isBaseShown();
     base.renderer = renderer.GetString();
     if (!renderer.IsEmpty()) base.settings = changedSettings(renderer, rendererSettingValues(renderer));
@@ -300,6 +301,10 @@ PXR_NS::SdfPath ViewportViewPanel::saveStageSetup(const std::string& name, std::
         if (!m_stageSetup.missingBase.empty() && m_viewport->currentRendererPlugin() == m_stageSetup.standIn) {
             const PXR_NS::TfToken own(m_stageSetup.missingBase);
             base.renderer = m_stageSetup.missingBase;
+            base.settings = changedSettings(own, rendererSettingValues(own));
+        } else if (const PXR_NS::TfToken own = rendererToSave(PXR_NS::TfToken(base.renderer)); own != base.renderer) {
+            // The one a session asked for.
+            base.renderer = own.GetString();
             base.settings = changedSettings(own, rendererSettingValues(own));
         }
         // What the load left out stays in the setup, for the next one to ask about.
@@ -447,17 +452,20 @@ bool ViewportViewPanel::applyStageSetup(const PXR_NS::SdfPath& path, const Stage
         RendererOverrides overrides = m_rendererOverrides;
         overrides[plugin] = base.settings;
         setRendererOverrides(overrides);
+        const PXR_NS::TfToken shown = currentView().renderer;
         if (load.keepRenderer) {
-            if (m_viewport->currentRendererPlugin() != plugin) {
+            if (shown != plugin) {
                 link.missingBase = base.renderer;
-                link.standIn = m_viewport->currentRendererPlugin();
+                link.standIn = shown;
             }
-        } else if (m_viewport->currentRendererPlugin() != plugin) {
+        } else if (shown != plugin) {
             setRenderer(plugin);
+        } else {
+            m_missingRenderer.reset();
         }
     } else if (!base.renderer.empty()) {
         link.missingBase = base.renderer;
-        link.standIn = m_viewport->currentRendererPlugin();
+        link.standIn = currentView().renderer;
         missing.push_back(base.renderer + " isn't installed: the viewport keeps the renderer it has.");
     }
     m_viewport->setLayers(layers);
@@ -479,10 +487,11 @@ bool ViewportViewPanel::applyStageSetup(const PXR_NS::SdfPath& path, const Stage
             camera.orthoSize = setup->orbit.size;
             m_viewport->setCameraState(camera);
             m_viewport->setFieldOfView(setup->orbit.fov.value_or(HydraViewportWindow::verticalFieldOfView()));
+            if (m_startView) *m_startView = {m_startView->renderer, camera, m_viewport->fieldOfView(), {}, {}};
         }
         if (!setup->camera.IsEmpty()) {
             m_pendingFit.clear();
-            if (!m_viewport->setStageCamera(setup->camera)) {
+            if (!lookThrough(setup->camera)) {
                 missing.push_back("The stage has no camera " + setup->camera.GetString() + ".");
             }
         }
@@ -589,7 +598,7 @@ bool ViewportViewPanel::hasRenderer(const std::string& renderer) const {
 
 bool ViewportViewPanel::stageSetupChanged() const {
     const StageRefPtr stage = currentStage();
-    if (!stage || m_stageSetup.path.IsEmpty() || m_awaitsFirstFrame) return false;
+    if (!stage || m_stageSetup.path.IsEmpty() || m_startView) return false;
     const PXR_NS::UsdStagePtr usd = stage->usdStage();
     const std::optional<ViewportSetup> saved = usdcc::render::readViewportSetup(usd, m_stageSetup.path, nullptr);
     if (!saved) return false;
@@ -628,10 +637,12 @@ bool ViewportViewPanel::stageSetupChanged() const {
     const ViewportSetupRenderer& base = shown.renderers.front();
     const ViewportSetupRenderer& savedBase = saved->renderers.front();
     if (base.enabled != savedBase.enabled || !samePass(base, savedBase)) return true;
-    // One that stands in for the setup's own is no change, nor is one that isn't known before the
-    // first frame.
-    const bool standsIn = !m_stageSetup.missingBase.empty() &&
-                          (m_stageSetup.standIn.IsEmpty() || base.renderer == m_stageSetup.standIn.GetString());
+    // One that stands in for the setup's own, or for the same one of a session, is no change. Nor
+    // is one that isn't known before the first frame.
+    const std::string own = rendererToSave(PXR_NS::TfToken(base.renderer)).GetString();
+    const bool standsIn = (!m_stageSetup.missingBase.empty() &&
+                           (m_stageSetup.standIn.IsEmpty() || base.renderer == m_stageSetup.standIn.GetString())) ||
+                          (own != base.renderer && own == savedBase.renderer);
     if (!base.renderer.empty() && !savedBase.renderer.empty() && !standsIn &&
         (base.renderer != savedBase.renderer || base.settings != savedSettings(savedBase))) {
         return true;
@@ -712,7 +723,7 @@ std::vector<std::pair<ViewportViewPanel*, PXR_NS::SdfPath>> ViewportViewPanel::s
     }
     // A viewport that doesn't use the stage's setups leaves them alone. Without any, the stage gets
     // its first.
-    if (last->m_awaitsFirstFrame || !usdcc::render::viewportSetups(usd).empty()) return found;
+    if (last->m_startView || !usdcc::render::viewportSetups(usd).empty()) return found;
     if (choice == kStageSetupOnSaveAsk) {
         const auto same = [&stage](const std::weak_ptr<Stage>& other) { return other.lock() == stage; };
         const bool refused = std::any_of(stagesWithoutSetup().begin(), stagesWithoutSetup().end(), same);
@@ -926,7 +937,8 @@ bool ViewportViewPanel::takeFromFinalRender(bool freeText, std::vector<std::stri
     overrides[plugin] = final.settings;
     setRendererOverrides(overrides);
     if (m_viewport->currentRendererPlugin() != plugin) setRenderer(plugin);
-    // Picked by the user, also where it stood in for the setup's own.
+    // Picked by the user, also where it stood in for the setup's own or a session's.
+    m_missingRenderer.reset();
     m_stageSetup.missingBase.clear();
     m_stageSetup.standIn = {};
     notifyOptionsChanged();

@@ -1,14 +1,17 @@
 // How many frames the viewport draws for a change: a gizmo drag step and a selection change
 // are one frame each, however many parts of the viewport they touch (the tool's edit and
 // the gizmo, the selection, the gizmo's target and the HUD's counts). And the render
-// settings' resolution, cached between frames, follows the stage's edits.
+// settings' resolution, cached between frames, follows the stage's edits. Also what a viewport
+// has before its first frame.
 // Runs in usdcc_ui_tests (offscreen): there is no GL, so a frame is counted as it starts
 // (HydraViewportWindow::framesStarted()), not drawn.
 #include "test_harness.h"
 
+#include "usdcc/core/log.h"
 #include "usdcc/tools/tool_set.h"
 #include "usdcc/usd/camera_framing.h"
 #include "usdcc/usd/hydra_viewport_window.h"
+#include "usdcc/usd/render/viewport_setup.h"
 #include "usdcc/usd/stage.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/viewport_view_panel.h"
@@ -16,15 +19,19 @@
 #include <pxr/base/gf/frustum.h>
 #include <pxr/base/gf/vec2i.h>
 #include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usdGeom/camera.h>
 #include <pxr/usd/usdGeom/cube.h>
 #include <pxr/usd/usdGeom/xformCommonAPI.h>
 #include <pxr/usd/usdRender/settings.h>
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QJsonObject>
 #include <QMouseEvent>
 
 #include <memory>
+#include <string>
+#include <vector>
 
 using namespace usdcc::usd;
 
@@ -175,4 +182,129 @@ USDCC_TEST(viewport_duplicate_takes_the_camera_once) {
     Q_EMIT window->rendererPluginsChanged();  // its surface made again
     CHECK(window->cameraState().distance == 30.0 && window->cameraState().yaw == -60.0,
           "the copy keeps its own camera: %.1f, %.1f", window->cameraState().distance, window->cameraState().yaw);
+}
+
+// A viewport restored from a session has the session's view only from its first frame. One in a
+// background tab may be saved or duplicated before that: with the view it is to start with.
+USDCC_TEST(viewport_keeps_a_restored_view_until_it_draws) {
+    StageManager stages;
+    const StageRefPtr stage = stages.createStage();
+    const PXR_NS::SdfPath shot("/Shot");
+    PXR_NS::UsdGeomCamera::Define(stage->usdStage(), shot);
+    const auto make = [&]() {
+        return std::make_unique<ViewportViewPanel>(&stages, stage, std::make_shared<usdcc::tools::ToolSet>(), nullptr);
+    };
+    auto panel = make();
+    panel->hydraWindow()->setRendererPlugin(PXR_NS::TfToken("HdEmbreeRendererPlugin"));
+    panel->hydraWindow()->setCameraState({PXR_NS::GfVec3d(1.0, 2.0, 3.0), 42.0, 12.0, -15.0});
+    panel->hydraWindow()->setFieldOfView(33.0);
+    CHECK(panel->hydraWindow()->setStageCamera(shot), "looks through the camera");
+    const QJsonObject saved = panel->saveSessionState();
+
+    auto restored = make();
+    restored->restoreSessionState(saved);
+    CHECK(restored->hydraWindow()->cameraState().distance != 42.0, "not applied before the first frame");
+    CHECK(restored->saveSessionState() == saved, "saved again as it was");
+    CHECK(restored->stageSetup() == panel->stageSetup(), "and as a stage's setup");
+
+    std::unique_ptr<usdcc::ui::ViewPanel> copy(restored->duplicate());
+    CHECK(copy->saveSessionState() == saved, "a duplicate has it too");
+    HydraViewportWindow* window = static_cast<ViewportViewPanel*>(copy.get())->hydraWindow();
+    Q_EMIT window->rendererPluginsChanged();  // its first engine
+    CHECK(window->cameraState().distance == 42.0 && window->fieldOfView() == 33.0 && window->stageCamera() == shot,
+          "which its first frame shows");
+
+    // What is asked for before the first frame comes before the session's.
+    auto asked = make();
+    asked->restoreSessionState(saved);
+    asked->setRenderer(PXR_NS::TfToken("HdStormRendererPlugin"));
+    PXR_NS::UsdGeomCamera::Define(stage->usdStage(), PXR_NS::SdfPath("/Other"));
+    CHECK(asked->lookThrough(PXR_NS::SdfPath("/Other")), "looks through another camera");
+    CHECK(asked->saveSessionState().value(QStringLiteral("renderer")).toString() == QLatin1String("HdStormRendererPlugin"),
+          "the renderer asked for is saved");
+    Q_EMIT asked->hydraWindow()->rendererPluginsChanged();
+    CHECK(asked->hydraWindow()->stageCamera() == PXR_NS::SdfPath("/Other"), "which the first frame keeps");
+    CHECK(asked->hydraWindow()->cameraState().distance == 42.0, "with the session's own camera behind it");
+    CHECK(asked->hydraWindow()->currentRendererPlugin() == PXR_NS::TfToken("HdStormRendererPlugin"), "and the renderer");
+
+    // A stage's setup too.
+    const PXR_NS::SdfPath setup = panel->saveStageSetup();
+    CHECK(!setup.IsEmpty(), "the setup is saved");
+    auto loaded = make();
+    QJsonObject other = saved;
+    other.insert(QStringLiteral("camera"), QJsonObject{{QStringLiteral("distance"), 7.0}});
+    loaded->restoreSessionState(other);
+    CHECK(loaded->loadStageSetup(setup, false), "loaded before the first frame");
+    CHECK(loaded->saveSessionState().value(QStringLiteral("camera")) == saved.value(QStringLiteral("camera")), "has its camera");
+    Q_EMIT loaded->hydraWindow()->rendererPluginsChanged();
+    CHECK(loaded->hydraWindow()->cameraState().distance == 42.0 && loaded->hydraWindow()->stageCamera() == shot,
+          "which the first frame keeps");
+
+    // From then on it's the view it has.
+    window->setCameraState({PXR_NS::GfVec3d(0.0), 30.0, -60.0, -25.0});
+    const QJsonObject camera = copy->saveSessionState().value(QStringLiteral("camera")).toObject();
+    CHECK(camera.value(QStringLiteral("distance")).toDouble() == 30.0 && !camera.contains(QStringLiteral("path")),
+          "moved since, the session has the new view");
+}
+
+// A session's renderer that isn't available here: another one stands in for it, which a toast
+// says, and a save keeps the session's until the user picks one.
+USDCC_TEST(viewport_keeps_a_session_renderer_that_is_missing) {
+    struct ToastSink : usdcc::core::LogSink {
+        std::vector<std::string> toasts;
+        void onRecord(const usdcc::core::LogRecord& record) override {
+            if (record.toast && record.toast->title == "Renderer not available") toasts.push_back(record.message);
+        }
+    };
+    const auto sink = std::make_shared<ToastSink>();
+    usdcc::core::LogHub::instance().addSink(sink, false);
+    const PXR_NS::TfToken storm("HdStormRendererPlugin");
+    const PXR_NS::TfToken embree("HdEmbreeRendererPlugin");
+    const QString elsewhere = QStringLiteral("HdElsewhereRendererPlugin");
+    const auto rendererOf = [](const usdcc::ui::ViewPanel& panel) {
+        return panel.saveSessionState().value(QStringLiteral("renderer")).toString();
+    };
+    StageManager stages;
+    const StageRefPtr stage = stages.createStage();
+    const auto make = [&]() {
+        return std::make_unique<ViewportViewPanel>(&stages, stage, std::make_shared<usdcc::tools::ToolSet>(), nullptr);
+    };
+    const QJsonObject settings{{elsewhere, QJsonObject{{QStringLiteral("quality"), 3}}}};
+    const QJsonObject saved{{QStringLiteral("renderer"), elsewhere}, {QStringLiteral("rendererSettings"), settings}};
+    // Its first engine, which is Storm's.
+    const auto start = [&](ViewportViewPanel& panel) {
+        panel.hydraWindow()->setRendererPlugin(storm);
+        Q_EMIT panel.hydraWindow()->rendererPluginsChanged();
+    };
+
+    auto panel = make();
+    panel->restoreSessionState(saved);
+    CHECK(sink->toasts.empty() && rendererOf(*panel) == elsewhere, "before the first frame the session's");
+    start(*panel);
+    CHECK(panel->hydraWindow()->currentRendererPlugin() == storm, "Storm stands in");
+    CHECK(sink->toasts.size() == 1 && sink->toasts.front().find("HdElsewhereRendererPlugin") != std::string::npos, "a toast says so");
+    CHECK(rendererOf(*panel) == elsewhere, "the session keeps its own");
+    CHECK(panel->saveSessionState().value(QStringLiteral("rendererSettings")).toObject() == settings, "with its settings");
+    Q_EMIT panel->hydraWindow()->rendererPluginsChanged();
+    CHECK(sink->toasts.size() == 1 && rendererOf(*panel) == elsewhere, "also when the surface is made again");
+
+    // A duplicate knows it too, and doesn't tell again.
+    std::unique_ptr<usdcc::ui::ViewPanel> copy(panel->duplicate());
+    CHECK(rendererOf(*copy) == elsewhere, "a duplicate keeps it");
+    start(*static_cast<ViewportViewPanel*>(copy.get()));
+    CHECK(sink->toasts.size() == 1 && rendererOf(*copy) == elsewhere, "after its first frame too");
+
+    // Picking one replaces it, also the one that stood in.
+    static_cast<ViewportViewPanel*>(copy.get())->setRenderer(embree);
+    CHECK(rendererOf(*copy) == QLatin1String("HdEmbreeRendererPlugin"), "another one is picked");
+    // The menu's entry for the one in use tells rendererChanged() as well.
+    Q_EMIT panel->hydraWindow()->rendererChanged();
+    CHECK(rendererOf(*panel) == QLatin1String("HdStormRendererPlugin"), "the stand-in is picked");
+
+    // The next session has nothing of it.
+    panel->restoreSessionState(saved);
+    panel->restoreSessionState({{QStringLiteral("renderer"), QStringLiteral("HdStormRendererPlugin")}});
+    start(*panel);
+    CHECK(sink->toasts.size() == 1 && rendererOf(*panel) == QLatin1String("HdStormRendererPlugin"), "one that is there");
+    usdcc::core::LogHub::instance().removeSink(sink.get());
 }

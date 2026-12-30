@@ -641,16 +641,26 @@ usdcc::core::Signal<>& ViewportViewPanel::viewportsChanged() {
     return signal;
 }
 
-PXR_NS::TfToken ViewportViewPanel::rendererFor(const StageRefPtr& stage) {
-    if (!stage) return {};
+ViewportViewPanel* ViewportViewPanel::followedOn(const StageRefPtr& stage) {
+    if (!stage) return nullptr;
     const std::vector<ViewportViewPanel*>& clicked = clickOrder();
     for (auto it = clicked.rbegin(); it != clicked.rend(); ++it) {
-        if ((*it)->currentStage() == stage) return (*it)->m_viewport->currentRendererPlugin();
+        if ((*it)->currentStage() == stage) return *it;
     }
     for (ViewportViewPanel* viewport : viewportList()) {
-        if (viewport->currentStage() == stage) return viewport->m_viewport->currentRendererPlugin();
+        if (viewport->currentStage() == stage) return viewport;
     }
-    return {};
+    return nullptr;
+}
+
+PXR_NS::TfToken ViewportViewPanel::rendererFor(const StageRefPtr& stage) {
+    const ViewportViewPanel* viewport = followedOn(stage);
+    return viewport ? viewport->m_viewport->currentRendererPlugin() : PXR_NS::TfToken();
+}
+
+RendererSettingValues ViewportViewPanel::rendererSettingsFor(const StageRefPtr& stage, const PXR_NS::TfToken& pluginId) {
+    const ViewportViewPanel* viewport = followedOn(stage);
+    return viewport ? viewport->rendererSettingValues(pluginId) : rendererSettingDefaults(pluginId);
 }
 
 ViewportViewPanel::~ViewportViewPanel() {
@@ -745,6 +755,8 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
     // The delegate's own settings: the first renderer's once there is one, and each new one's.
     connect(m_viewport, &HydraViewportWindow::rendererPluginsChanged, this, &ViewportViewPanel::applyRendererSettings);
     connect(m_viewport, &HydraViewportWindow::rendererChanged, this, &ViewportViewPanel::applyRendererSettings);
+    connect(m_viewport, &HydraViewportWindow::rendererPluginsChanged, this, &ViewportViewPanel::applyStartView);
+    connect(m_viewport, &HydraViewportWindow::rendererChanged, this, [this]() { m_missingRenderer.reset(); });
     // A click in the viewport focuses this panel, which makes its stage the
     // current one (CurrentStageTracker): ADS doesn't see the native window's
     // focus. Only the highlight moves; the viewport keeps the keyboard.
@@ -1095,7 +1107,14 @@ ViewportViewPanel* ViewportViewPanel::lastUsedOn(const StageRefPtr& stage) {
     return oldest == all.end() ? nullptr : *oldest;
 }
 
-bool ViewportViewPanel::lookThrough(const PXR_NS::SdfPath& path) { return m_viewport->setStageCamera(path); }
+bool ViewportViewPanel::lookThrough(const PXR_NS::SdfPath& path) {
+    if (!m_viewport->setStageCamera(path)) return false;
+    if (m_startView) {
+        m_startView->stageCamera = path;
+        m_startView->detachedFrom = {};
+    }
+    return true;
+}
 
 bool ViewportViewPanel::backToCamera() {
     const PXR_NS::SdfPath camera = m_viewport->detachedFrom();
@@ -1465,6 +1484,8 @@ void ViewportViewPanel::applyRendererSettings() {
 }
 
 void ViewportViewPanel::setRenderer(const PXR_NS::TfToken& pluginId) {
+    if (m_startView) m_startView->renderer = pluginId;
+    m_missingRenderer.reset();
     m_viewport->setRendererPlugin(pluginId);  // with an engine, rendererChanged() applies them already
     applyRendererSettings();
 }
@@ -1511,29 +1532,62 @@ usdcc::ui::ViewPanel* ViewportViewPanel::duplicate(QWidget* parent) const {
     copy->setPrimvarVisualizations(primvarVisualizations());
     copy->m_stageSetup = m_stageSetup;
 
-    // Renderer selection and camera state: the duplicate's HydraViewportWindow
-    // has no GL context yet (it's created lazily on first expose), so it has
-    // no renderers to pick from until rendererPluginsChanged() fires. Apply
-    // both once that happens rather than immediately. Once: it fires again each time the
-    // surface is made again, and the copy's camera has moved on since.
-    const PXR_NS::TfToken rendererPluginId = m_viewport->currentRendererPlugin();
-    const HydraViewportWindow::CameraState cameraState = m_viewport->cameraState();
-    const double fov = m_viewport->fieldOfView();
-    const PXR_NS::SdfPath stageCamera = m_viewport->stageCamera();
-    const PXR_NS::SdfPath detachedFrom = m_viewport->detachedFrom();
-    copy->m_awaitsFirstFrame = true;
-    connect(copy->m_viewport, &HydraViewportWindow::rendererPluginsChanged, copy, [copy, rendererPluginId, cameraState, fov, stageCamera, detachedFrom]() {
-                copy->m_awaitsFirstFrame = false;
-                const std::vector<PXR_NS::TfToken> plugins = copy->m_viewport->rendererPlugins();
-                if (std::find(plugins.begin(), plugins.end(), rendererPluginId) != plugins.end()) {
-                    copy->m_viewport->setRendererPlugin(rendererPluginId);
-                }
-                copy->m_viewport->setCameraState(cameraState);
-                copy->m_viewport->setFieldOfView(fov);
-                copy->m_viewport->setDetachedFrom(detachedFrom);
-                if (!stageCamera.IsEmpty()) copy->m_viewport->setStageCamera(stageCamera); }, Qt::SingleShotConnection);
-
+    copy->m_missingRenderer = m_missingRenderer;
+    copy->startWith(currentView());
     return copy;
+}
+
+ViewportViewPanel::View ViewportViewPanel::currentView() const {
+    if (m_startView) {
+        View view = *m_startView;
+        if (view.renderer.IsEmpty()) view.renderer = m_viewport->currentRendererPlugin();
+        return view;
+    }
+    return {m_viewport->currentRendererPlugin(), m_viewport->cameraState(), m_viewport->fieldOfView(), m_viewport->stageCamera(),
+            m_viewport->detachedFrom()};
+}
+
+void ViewportViewPanel::startWith(const View& view) {
+    m_startView = view;
+    // A viewport that hasn't drawn yet has no GL context, so no renderers to pick from:
+    // rendererPluginsChanged() applies it then.
+    if (!m_viewport->rendererPlugins().empty()) applyStartView();
+}
+
+void ViewportViewPanel::applyStartView() {
+    // Once: rendererPluginsChanged() comes again each time the surface is made again, and the
+    // camera has moved on since.
+    if (!m_startView) return;
+    const View view = *m_startView;
+    m_startView.reset();
+    checkStageSetupSoon();
+    const std::vector<PXR_NS::TfToken> plugins = m_viewport->rendererPlugins();
+    // Kept over the switch, which is no pick of the user's: a duplicate starts with a stand-in.
+    std::optional<MissingRenderer> missing = m_missingRenderer;
+    if (std::find(plugins.begin(), plugins.end(), view.renderer) != plugins.end()) m_viewport->setRendererPlugin(view.renderer);
+    // Not installed, or it can't run here.
+    if (const PXR_NS::TfToken shown = m_viewport->currentRendererPlugin(); !view.renderer.IsEmpty() && shown != view.renderer) {
+        missing = MissingRenderer{view.renderer, shown};
+        const usdcc::core::ToastRequest toast{.kind = usdcc::core::ToastKind::Warning, .title = "Renderer not available"};
+        USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Warning, "usdcc.viewport", toast,
+                           "The session's viewport used {}, which isn't available here: it shows {}. Saving the session "
+                           "keeps {} until another renderer is picked.",
+                           view.renderer.GetString(), m_viewport->rendererDisplayName(shown).toStdString(), view.renderer.GetString());
+    }
+    m_missingRenderer = missing;
+    m_viewport->setCameraState(view.camera);
+    m_viewport->setFieldOfView(view.fov);
+    m_viewport->setDetachedFrom(view.detachedFrom);
+    // The camera it looked through, if the stage still has it.
+    if (view.stageCamera.IsEmpty() || m_viewport->setStageCamera(view.stageCamera)) return;
+    const usdcc::core::ToastRequest toast{.kind = usdcc::core::ToastKind::Warning, .title = "Camera not found"};
+    USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Warning, "usdcc.viewport", toast,
+                       "The session's viewport looked through {}, which the stage no longer has: it shows Persp.",
+                       view.stageCamera.GetString());
+}
+
+PXR_NS::TfToken ViewportViewPanel::rendererToSave(const PXR_NS::TfToken& shown) const {
+    return m_missingRenderer && m_missingRenderer->standIn == shown ? m_missingRenderer->wanted : shown;
 }
 
 void ViewportViewPanel::setRenderPass(const PXR_NS::SdfPath& pass) {
@@ -1958,7 +2012,8 @@ static std::vector<ViewportLayer> viewportLayersFromJson(const QJsonArray& array
 }
 
 QJsonObject ViewportViewPanel::saveSessionState() const {
-    const HydraViewportWindow::CameraState camera = m_viewport->cameraState();
+    const View view = currentView();
+    const HydraViewportWindow::CameraState& camera = view.camera;
     QJsonObject orbit;
     orbit.insert(QStringLiteral("target"), QJsonArray{camera.target[0], camera.target[1], camera.target[2]});
     orbit.insert(QStringLiteral("distance"), camera.distance);
@@ -1973,18 +2028,14 @@ QJsonObject ViewportViewPanel::saveSessionState() const {
     // What a stage camera left it with, and the camera it looks through
     // (docs/done/VIEWPORT_CAMERA.md §3).
     if (camera.roll != 0.0) orbit.insert(QStringLiteral("roll"), camera.roll);
-    if (m_viewport->fieldOfView() != HydraViewportWindow::verticalFieldOfView()) {
-        orbit.insert(QStringLiteral("fov"), m_viewport->fieldOfView());
-    }
-    if (m_viewport->isLookingThroughStageCamera()) {
-        orbit.insert(QStringLiteral("path"), QString::fromStdString(m_viewport->stageCamera().GetString()));
-    } else if (!m_viewport->detachedFrom().IsEmpty()) {
-        orbit.insert(QStringLiteral("detachedFrom"), QString::fromStdString(m_viewport->detachedFrom().GetString()));
-    }
+    if (view.fov != HydraViewportWindow::verticalFieldOfView()) orbit.insert(QStringLiteral("fov"), view.fov);
+    if (!view.stageCamera.IsEmpty()) orbit.insert(QStringLiteral("path"), QString::fromStdString(view.stageCamera.GetString()));
+    if (!view.detachedFrom.IsEmpty()) orbit.insert(QStringLiteral("detachedFrom"), QString::fromStdString(view.detachedFrom.GetString()));
     QJsonObject state;
     state.insert(QStringLiteral("camera"), orbit);
-    const PXR_NS::TfToken renderer = m_viewport->currentRendererPlugin();
-    if (!renderer.IsEmpty()) state.insert(QStringLiteral("renderer"), QString::fromStdString(renderer.GetString()));
+    if (const PXR_NS::TfToken renderer = rendererToSave(view.renderer); !renderer.IsEmpty()) {
+        state.insert(QStringLiteral("renderer"), QString::fromStdString(renderer.GetString()));
+    }
     if (!m_viewport->layers().empty()) state.insert(QStringLiteral("layers"), viewportLayersToJson(m_viewport->layers()));
     if (!m_viewport->isBaseShown()) state.insert(QStringLiteral("baseShown"), false);
     if (!m_displayOverrides.isEmpty()) state.insert(QStringLiteral("display"), m_displayOverrides.toJson());
@@ -2035,7 +2086,10 @@ void ViewportViewPanel::restoreSessionState(const QJsonObject& state) {
     setPrimvarColoring(primvarColoringFromJson(state.value(QStringLiteral("colorBy")).toObject()));
     setPrimvarVisualizations(primvarVisualizationsFromJson(state.value(QStringLiteral("visualize")).toObject()));
     stageSetupFromJson(state.value(QStringLiteral("stageSetup")).toObject());
-    HydraViewportWindow::CameraState camera = m_viewport->cameraState();
+    View view;
+    view.fov = m_viewport->fieldOfView();
+    view.camera = m_viewport->cameraState();
+    HydraViewportWindow::CameraState& camera = view.camera;
     const QJsonObject orbit = state.value(QStringLiteral("camera")).toObject();
     const QJsonArray target = orbit.value(QStringLiteral("target")).toArray();
     if (target.size() == 3) camera.target = PXR_NS::GfVec3d(target[0].toDouble(), target[1].toDouble(), target[2].toDouble());
@@ -2046,40 +2100,14 @@ void ViewportViewPanel::restoreSessionState(const QJsonObject& state) {
     camera.orthographic = orbit.value(QStringLiteral("orthographic")).toBool(false);
     camera.orthoSize = orbit.value(QStringLiteral("size")).toDouble(camera.orthoSize);
     camera.roll = orbit.value(QStringLiteral("roll")).toDouble(0.0);
-    const std::optional<double> fov =
-        orbit.value(QStringLiteral("fov")).isDouble() ? std::optional<double>(orbit.value(QStringLiteral("fov")).toDouble()) : std::nullopt;
+    view.fov = orbit.value(QStringLiteral("fov")).toDouble(view.fov);
     const std::string stageCamera = orbit.value(QStringLiteral("path")).toString().toStdString();
+    if (PXR_NS::SdfPath::IsValidPathString(stageCamera)) view.stageCamera = PXR_NS::SdfPath(stageCamera);
     const std::string detachedFrom = orbit.value(QStringLiteral("detachedFrom")).toString().toStdString();
-    const PXR_NS::TfToken renderer(state.value(QStringLiteral("renderer")).toString().toStdString());
-    auto apply = [this, camera, renderer, fov, stageCamera, detachedFrom]() {
-        m_awaitsFirstFrame = false;
-        checkStageSetupSoon();
-        const std::vector<PXR_NS::TfToken> plugins = m_viewport->rendererPlugins();
-        if (!renderer.IsEmpty() && std::find(plugins.begin(), plugins.end(), renderer) != plugins.end()) {
-            m_viewport->setRendererPlugin(renderer);
-        }
-        m_viewport->setCameraState(camera);
-        if (fov) m_viewport->setFieldOfView(*fov);
-        if (PXR_NS::SdfPath::IsValidPathString(detachedFrom)) m_viewport->setDetachedFrom(PXR_NS::SdfPath(detachedFrom));
-        // The camera it looked through, if the stage still has it.
-        if (!stageCamera.empty()) {
-            const bool found = PXR_NS::SdfPath::IsValidPathString(stageCamera) &&
-                               m_viewport->setStageCamera(PXR_NS::SdfPath(stageCamera));
-            if (!found) {
-                const usdcc::core::ToastRequest toast{.kind = usdcc::core::ToastKind::Warning, .title = "Camera not found"};
-                USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Warning, "usdcc.viewport", toast,
-                                   "The session's viewport looked through {}, which the stage no longer has: it shows Persp.",
-                                   stageCamera);
-            }
-        }
-    };
-    // As for duplicate(): a viewport that hasn't drawn yet has no renderers to pick from.
-    if (!m_viewport->rendererPlugins().empty()) {
-        apply();
-    } else {
-        m_awaitsFirstFrame = true;
-        connect(m_viewport, &HydraViewportWindow::rendererPluginsChanged, this, apply, Qt::SingleShotConnection);
-    }
+    if (PXR_NS::SdfPath::IsValidPathString(detachedFrom)) view.detachedFrom = PXR_NS::SdfPath(detachedFrom);
+    view.renderer = PXR_NS::TfToken(state.value(QStringLiteral("renderer")).toString().toStdString());
+    m_missingRenderer.reset();
+    startWith(view);
 }
 
 bool ViewportViewPanel::fitToView() {

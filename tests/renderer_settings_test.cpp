@@ -17,6 +17,7 @@
 #include "usdcc/usd/render/render_settings_form.h"
 #include "usdcc/usd/renderer_hints.h"
 #include "usdcc/usd/renderer_settings.h"
+#include "usdcc/usd/shading_preview_widget.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/viewport_renderer_view_panel.h"
 #include "usdcc/usd/viewport_view_panel.h"
@@ -646,4 +647,43 @@ USDCC_TEST(renderer_settings_schema_options) {
               field->choices == mode->choices && field->group == "Model",
           "a final render saves it as model:drawMode, a choice");
     CHECK(samples != fields.end() && samples->attribute == "embree:ambientOcclusionSamples", "and the delegate's own under its namespace");
+}
+
+// The Material Editor's preview draws with the renderer of the viewport showing its stage, with the
+// settings that renderer has there (docs/done/MATERIAL_EDITOR.md §7.5).
+USDCC_TEST(renderer_settings_in_the_material_preview) {
+    TestSettings testSettings;
+    QTemporaryDir dir;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()), dir.filePath(QStringLiteral("ui.ini")));
+    usdcc::usd::defineRendererSettings();
+    Settings& settings = Settings::instance();
+    settings.setValue(kAoSamplesKey, 9);
+
+    usdcc::usd::StageManager stages;
+    const usdcc::usd::StageRefPtr stage = stages.createStage();
+    auto panel = std::make_unique<ViewportViewPanel>(&stages, stage, std::make_shared<usdcc::tools::ToolSet>(), nullptr);
+    panel->setRenderer(kEmbree);
+    usdcc::usd::ShadingPreviewWidget preview;
+    preview.setStage(stage);
+    const auto given = [&preview](const TfToken& key) {
+        const usdcc::usd::RendererSettingValues& values = preview.viewport()->rendererSettings();
+        const auto found = values.find(key);
+        return found == values.end() ? VtValue() : found->second;
+    };
+    CHECK(preview.viewport()->currentRendererPlugin() == kEmbree, "the viewport's renderer");
+    CHECK(given(kAoSamples) == VtValue(9), "with Settings > Renderers' value");
+    settings.setValue(kAoSamplesKey, 4);
+    CHECK(given(kAoSamples) == VtValue(4), "which it follows");
+    panel->setRendererOverride(kEmbree, kAoSamples, VtValue(32));
+    CHECK(given(kAoSamples) == VtValue(32), "the viewport's override comes first");
+    panel->setRendererOverride(kEmbree, kAoSamples, std::nullopt);
+    CHECK(given(kAoSamples) == VtValue(4), "until it is dropped");
+
+    // Without a viewport on the stage: Storm, with Settings' values.
+    panel.reset();
+    const TfToken culling("enableTinyPrimCulling");
+    const std::string cullingKey = usdcc::usd::rendererSettingKey(kStorm, culling);
+    CHECK(preview.viewport()->currentRendererPlugin() == kStorm && given(culling) == VtValue(false), "Storm's own");
+    settings.setValue(cullingKey, true);
+    CHECK(given(culling) == VtValue(true), "and it follows Settings by itself");
 }

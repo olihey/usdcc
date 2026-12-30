@@ -305,6 +305,9 @@ A plugin that isn't installed only warns; it can't block loading. A plugin of an
 (`"pack"`, [USD_PLUGINS.md](../in-progress/USD_PLUGINS.md) §10) that the user removed doesn't even warn: the session
 loads without it, as it was asked to.
 
+A viewport whose renderer isn't there, or can't run, shows the one it starts with, and a toast says so. Saving
+the session keeps the missing one, with its settings, until the user picks a renderer.
+
 ### 4.4 Saving
 
 - **Unsaved edits** are not stored, and saving the session doesn't save them. To be sure that's not a
