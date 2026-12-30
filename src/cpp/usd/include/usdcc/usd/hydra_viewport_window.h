@@ -324,9 +324,12 @@ public:
     bool isCameraLocked() const;
     // The same, and says so (navigationRefused()) when it is.
     bool refusedByLock();
-    // The stage camera the orbit camera last left by Detach, until another view is put on
-    // (a named view, a camera, a reset): Back to Camera's. Empty otherwise.
+    // The stage camera the orbit camera last left by Detach or to follow a peer, until another
+    // view is put on (a named view, a camera, a reset): Back to Camera's. Empty otherwise.
     const PXR_NS::SdfPath& detachedFrom() const { return m_detachedFrom; }
+    // For a view that is put back as it was, after setCameraState(), which forgets it. Nothing
+    // while looking through a stage camera.
+    void setDetachedFrom(const PXR_NS::SdfPath& camera);
     // Something of the camera looked through, or of its parents, changed: draws again
     // and says cameraChanged(); if the camera is gone, the orbit camera goes on from where
     // it was and stageCameraLost() says so. Its panel calls this on the stage's notices.
@@ -435,7 +438,7 @@ public:
         bool hudCamera = true;       // top left: camera, renderer, shading
         bool hudAxes = true;         // top right: the axis triad
         bool hudStats = false;       // bottom left: stage and selection counts
-        bool hudPerformance = false; // bottom right: frame time, convergence
+        bool hudPerformance = true;  // bottom right: frame time, convergence
         bool hudToolReadout = true;  // what a gizmo drag is doing
         bool hudRollover = false;    // the prim under the cursor
         // Wireframes of the stage's physics colliders and joint frames (docs/done/PHYSICS.md §5.1).
@@ -565,6 +568,9 @@ public:
         bool operator==(const HudCounts&) const = default;
     };
     void setHudCounts(const HudCounts& counts);
+    // The name of the setup in the stage that the viewport differs from (HudInput::changedSetup),
+    // which its panel finds out; empty for none.
+    void setHudChangedSetup(const QString& name);
     // What the HUD would show now, and where it put it last frame (empty before one).
     HudInput hudInput() const;
     const HudLayout& hudLayout() const { return m_hudLayout; }
@@ -611,7 +617,7 @@ Q_SIGNALS:
     // and detached instead: why.
     void navigationRefused(const QString& why, bool locked);
     // A HUD label was clicked (Camera, Renderer, Shading, EditTarget): its menu belongs
-    // under `globalPos`.
+    // under `globalPos`. StageSetupSave and StageSetupRevert have none: they are done at once.
     void hudMenuRequested(usdcc::usd::HudItem item, QPoint globalPos);
 
     void rendererPluginsChanged();
@@ -1009,6 +1015,7 @@ private:
     bool m_hudTextureStale = true;
     HudItem m_hudHover = HudItem::None;
     HudCounts m_hudCounts;
+    QString m_hudChangedSetup;
     QPointF m_cursorPos;
     QString m_rollover;
     QTimer* m_rolloverTimer = nullptr;  // the cursor has rested

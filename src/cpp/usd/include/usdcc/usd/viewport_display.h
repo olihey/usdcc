@@ -70,6 +70,11 @@ inline constexpr const char* kViewportStageSetupKey = "Viewport/stageSetup";
 inline constexpr const char* kStageSetupApply = "Apply";
 inline constexpr const char* kStageSetupAsk = "Ask";
 inline constexpr const char* kStageSetupIgnore = "Ignore";
+// Whether saving a stage saves the viewport's setup in it too (§4.2): one of the three below.
+inline constexpr const char* kViewportStageSetupOnSaveKey = "Viewport/stageSetupOnSave";
+inline constexpr const char* kStageSetupOnSaveNever = "Never";
+inline constexpr const char* kStageSetupOnSaveAsk = "Ask";
+inline constexpr const char* kStageSetupOnSaveAlways = "Always";
 // "detach", "drive", "locked"; and their labels, "Detach", "Drive", "Locked".
 inline constexpr const char* kCameraNavigations[] = {"detach", "drive", "locked"};
 QString cameraNavigationLabel(const std::string& name);

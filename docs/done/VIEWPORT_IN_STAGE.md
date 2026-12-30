@@ -19,7 +19,8 @@ has been tried.
   never changes the other. Values go across only when the user copies them (§6).
 - **OpenUSD's own attributes wherever there is one,** then those usdcc already writes for final renders,
   and new ones only for the rest (§3.2).
-- **Saved only when asked.** Orbiting or trying a renderer never changes the file.
+- **Saved only when asked.** Orbiting or trying a renderer never changes the file, unless the user has it saved with
+  the stage (§4.2). What isn't saved shows in the viewport (§4.1).
 - **Opening a stage applies its setup,** unless the user turned that off (§5).
 - **What makes the picture is saved.** The grid, the HUD and how one navigates stay the user's (§3.3).
 - **One small schema of ours,** for the prim that holds a setup. Files work without it (§3.4).
@@ -209,6 +210,7 @@ type (SCHEMAS.md §2). The prefix says who defined it, not who may read it. Two 
 - **The viewport's options menu > Stage Setup:**
   - **Save to Stage** updates the setup this viewport was loaded from or saved to, else the one the
     root layer names. The first save makes "Main", and the stage opens with it.
+  - **Revert to Saved** sets the viewport up as that setup is again, when it has changed (§4.1).
   - **Save to Stage As...** asks for a name, and whether the stage opens with it. It says so when the name
     is that of a setup there is, which it replaces.
   - **A submenu for each of the stage's setups,** as Renderer > Layers has one for each layer, with
@@ -238,6 +240,46 @@ type (SCHEMAS.md §2). The prefix says who defined it, not who may read it. Two 
   renderer. Save to Stage As... can't take its settings along to the new setup.
 - **When it can't be written** (a `.usdz`, a layer without permission to edit), the entries are off and their
   tooltip says why.
+
+### 4.1 What isn't saved yet
+
+A viewport that has changed since its setup was saved or loaded says so in the HUD
+([VIEWPORT_HUD.md](VIEWPORT_HUD.md) §2.1): the setup's name with an asterisk, `Main*`. With the cursor on it, **Save**
+and **Revert** are beside it.
+
+- **Changed means that a load would change the viewport.** It is compared with the prims, not with a copy from the
+  last save, so undoing a save shows the asterisk again, and so does someone else's edit of the setup.
+- **What a load can't bring back is no change:** a renderer, a camera or a pass that isn't there, and the free text it
+  left out (§5). What the setup doesn't say follows Settings, as after a load.
+- **Through a stage camera** the free one isn't compared: it isn't seen, and moves along.
+- **Looking around from the setup's camera is no change.** A drag there leaves the camera
+  ([VIEWPORT_CAMERA.md](VIEWPORT_CAMERA.md) §2.1), but picks no other view: the HUD says `Persp ← Cam`, without an
+  asterisk, and a save, also one for another change, keeps the camera in the setup. Another camera, Persp or a named
+  view from the Camera menu, or an axis of the triad, is a change. A new setup, by Save to Stage As..., is what the
+  viewport shows.
+- **Revert** loads the setup again. It asks about free text only if there is some that the last load didn't leave out.
+  In the menu it is also a way back to the setup's camera.
+- **A viewport without a setup** has nothing to differ from. Nor has one that a session restored, before its first
+  frame: it has its camera and renderer only then.
+
+"Saved" is saved in the stage. The file has it once the stage is saved.
+
+### 4.2 With the stage
+
+**Settings > Viewport > Save the viewport setup with the stage:** Never (the default), Ask or Always. It is for the
+saves a user asks for: Save Stage, its key, Save Stage As, the Layers panel's Save All, and Save All when a stage with
+unsaved layers closes. Not for one layer's Save, nor for a script's.
+
+- **Which viewports:** those that use a setup and have changed from it. Of two with the same setup, the one used last.
+  One that uses none leaves the stage's setups alone.
+- **A stage without any setup** gets its first, of the viewport used last, and opens with it. With Ask, only when the
+  stage has something else to save, and a no is for as long as the stage is open.
+- **Always** makes a changed view something to save: Save Stage is there for it alone.
+- **Ask** has three answers: with it, without it, and Cancel, which saves nothing.
+- **It is Save to Stage** (§4), so it goes into the edit target's layer and is an undo step.
+- **Not when the edit target isn't saved with the stage:** the session layer, a layer in memory or a shared stage's
+  edits. The stage is saved without it. With Always, a toast says so.
+- **A stage in memory** has no file, so only Save Stage As does it.
 
 ## 5. Opening
 
@@ -340,9 +382,10 @@ viewport.take_from_final_render()              # gives the attributes it left ou
 | Between a setup and its prims, without widgets: `readViewportSetup()`, `writeViewportSetup()`, `viewportSetups()`, `stageViewportSetup()` and `setStageViewportSetup()` for the pointer, `freeTextSettings()` for §5 | [viewport_setup.h](../../src/cpp/usd/include/usdcc/usd/render/viewport_setup.h) in `usdcc_render`, beside `render_spec.h`, whose readers and writers it uses |
 | The type and §7's rule: `isViewportSetup()`, `isInViewportSetup()` | [viewport_schema.h](../../src/cpp/usd/include/usdcc/usd/viewport_schema.h) in `usdcc_usd`, as `camera_framing.cpp` needs them too |
 | A viewport's state to and from a setup, saving, loading and deleting one, and the menu | `ViewportViewPanel`, in [viewport_stage_setup.cpp](../../src/cpp/usd/src/viewport_stage_setup.cpp) |
+| What has changed, and saving it with the stage: `stageSetupChanged()`, `revertStageSetup()`, `saveSetupsWithStage()` | `ViewportViewPanel`, in `viewport_stage_setup.cpp`. `saveStageInteractively()` and `saveStageAsInteractively()` (`save_stage_as.cpp`), `confirmUnsavedLayers()` and `LayerEditorViewPanel::saveAll()` call the last. The HUD's label is `HudItem::StageSetup` |
 | The schema | `resources/schemas/usdccViewport/`, copied by `tools/deploy.py`. `installSettings()` registers it before the first stage opens, in the app and in `usdcc_node`. The Create menu leaves the type out, as a prim made there would hold nothing |
 | Applying it at opening | `ViewportViewPanel::openWithStageSetup()`, which `viewportOnStageOpened` (`stage_viewports.cpp`) calls for a stage that opens, and `restoreSession()` (`restore.cpp`) for the one on the command line |
-| The setting, `Viewport/stageSetup` | `defineViewportDisplaySettings()` |
+| The settings, `Viewport/stageSetup` and `Viewport/stageSetupOnSave` | `defineViewportDisplaySettings()` |
 | The final render's commands: `readFinalRenderer()` and `writeFinalRenderer()`, and the menu's `useForFinalRender()` and `takeFromFinalRender()` | `viewport_setup.h`, and `ViewportViewPanel` in `viewport_stage_setup.cpp` |
 | Python | `usdcc.app.Viewport`, `app.py` |
 
@@ -388,8 +431,6 @@ Phase 1's are `viewport_setup_test.cpp`, run twice: in `usdcc_tests` without the
 
 ## 11. Open questions
 
-1. **Should File > Save update the setup** when the stage has one? This page says no: a colleague who only looks
-   around would change it with every save.
-2. **Should usdcc read Omniverse's `cameraSettings`,** for the first view of a file from Kit? Small, and only
+1. **Should usdcc read Omniverse's `cameraSettings`,** for the first view of a file from Kit? Small, and only
    reading. Not part of the phases.
-3. **A setup per user** in a shared stage? They can save under their own names. Nothing more until someone asks.
+2. **A setup per user** in a shared stage? They can save under their own names. Nothing more until someone asks.
