@@ -45,13 +45,17 @@ struct Imported {
     Conversion conversion;       // for Mode::Convert and Mode::Copy
     std::string assetPath;       // as the reference names it; empty for Mode::Copy
     QString correction;          // "Y-up, 1 m → Z-up, 1 cm", empty when none was applied
+    // The stage's range after the import, when the import set it: a stage with no range of its
+    // own gets the frames the file plays on.
+    std::optional<TimeRange> stageRange;
     QString became;              // what the notification says it is, when that's no reference
     bool ok() const { return error.isEmpty(); }
 };
 
 // Converts `source` (Mode::Convert) and makes the prim under `parent`, as one undo step
 // named "Import <name>". With Mode::Copy the prim holds the file's meshes and materials
-// themselves, in the edit target, and only the textures are files. A USD file is never
+// themselves, in the edit target, and only the textures are files. A stage with no start
+// and end time code gets the file's, in the same step. A USD file is never
 // converted or copied: it gets a reference whatever the mode. Undo takes the prim away,
 // not the files the conversion wrote.
 Imported importAsset(UndoManager& undo, const StageRefPtr& stage, const std::string& source,
@@ -60,6 +64,10 @@ Imported importAsset(UndoManager& undo, const StageRefPtr& stage, const std::str
 // is its result for Mode::Convert or Mode::Copy, null to reference `source` itself.
 Imported place(UndoManager& undo, const StageRefPtr& stage, const std::string& source, const PXR_NS::SdfPath& parent,
                const Options& options, const Conversion* conversion);
+
+// The layers an import writes: the edit target's, and the one that gets the stage's range. A
+// step around several imports records both (UndoManager::applyAcrossLayers()).
+std::vector<PXR_NS::SdfLayerHandle> layersOfImport(const StageRefPtr& stage);
 
 // Several files placed under `parent` as one undo step ("Import 3 Files"), each after its
 // convert() (`conversions[i]`, null to reference that file as it is). One result per file,

@@ -2,6 +2,7 @@
 
 #include "usdcc/core/qt_text.h"
 #include "usdcc/core/settings.h"
+#include "usdcc/usd/prim_copy.h"
 
 #include <pxr/base/gf/rotation.h>
 #include <pxr/base/gf/vec3d.h>
@@ -13,6 +14,7 @@
 #include <pxr/usd/ar/packageUtils.h>
 #include <pxr/usd/ar/resolver.h>
 #include <pxr/usd/kind/registry.h>
+#include <pxr/usd/pcp/mapFunction.h>
 #include <pxr/usd/sdf/assetPath.h>
 #include <pxr/usd/sdf/attributeSpec.h>
 #include <pxr/usd/sdf/copyUtils.h>
@@ -557,6 +559,17 @@ void sourceUnits(const PXR_NS::SdfLayerHandle& layer, const std::string& source,
     }
 }
 
+std::optional<TimeRange> animatedRange(const PXR_NS::SdfLayerHandle& layer) {
+    if (!layer) return std::nullopt;
+    if (layer->HasStartTimeCode() && layer->HasEndTimeCode()) {
+        const TimeRange range{layer->GetStartTimeCode(), layer->GetEndTimeCode()};
+        return range.length() > 0 ? std::optional(range) : std::nullopt;
+    }
+    const std::set<double> times = layer->ListAllTimeSamples();
+    if (times.size() < 2) return std::nullopt;
+    return TimeRange{*times.begin(), *times.rbegin()};
+}
+
 void correctCopy(const PXR_NS::SdfLayerHandle& layer, const std::string& source) {
     if (!layer || !canImport(source)) return;
     PXR_NS::TfToken upAxis;
@@ -657,6 +670,8 @@ Conversion convert(const std::string& source, const std::string& folder, const O
 
     // Metadata (§4 step 5).
     sourceUnits(copy, source, &result.upAxis, &result.metersPerUnit);
+    result.frames = animatedRange(copy);
+    result.timeCodesPerSecond = copy->GetTimeCodesPerSecond();
     const PXR_NS::SdfPrimSpecHandle root = copy->GetPseudoRoot();
     root->SetInfo(PXR_NS::UsdGeomTokens->upAxis, PXR_NS::VtValue(result.upAxis));
     root->SetInfo(PXR_NS::UsdGeomTokens->metersPerUnit, PXR_NS::VtValue(result.metersPerUnit));
@@ -911,6 +926,14 @@ PXR_NS::SdfPath authorCopy(const PXR_NS::UsdStageRefPtr& stage, const PXR_NS::Sd
     const PXR_NS::SdfLayerHandle layer = target.GetLayer();
     const PXR_NS::SdfPath spec = target.MapToSpecPath(path);
     if (!layer || spec.IsEmpty() || !PXR_NS::SdfCopySpec(source, from, layer, spec)) return {};
+
+    // A reference plays at the file's own speed whatever the two frame rates are, and so does
+    // the copy: a glTF's times are in seconds, one time code each.
+    const double fileRate = source->GetTimeCodesPerSecond();
+    const double stageRate = stage->GetTimeCodesPerSecond();
+    const double rate = fileRate > 0 && stageRate > 0 ? stageRate / fileRate : 1.0;
+    const PXR_NS::SdfLayerOffset toLayer = target.GetMapFunction().GetTimeOffset().GetInverse();
+    if (std::abs(rate - 1.0) > 1e-9 || !toLayer.IsIdentity()) prim_copy::retime(layer, {spec}, rate, toLayer);
 
     // The textures: the copy named them as a layer in `folder` would.
     std::vector<PXR_NS::SdfPath> attributes;

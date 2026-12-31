@@ -1,5 +1,7 @@
 #pragma once
 
+#include "usdcc/usd/time_range.h"
+
 #include <pxr/base/gf/matrix4d.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/usd/sdf/layer.h>
@@ -9,6 +11,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -116,6 +119,10 @@ struct Conversion {
     // none, the format's convention (§5).
     PXR_NS::TfToken upAxis;
     double metersPerUnit = 1.0;
+    // What the source plays, in its own time codes, and how many of those are a second
+    // (animatedRange()).
+    std::optional<TimeRange> frames;
+    double timeCodesPerSecond = kDefaultTimeCodesPerSecond;
     bool ok() const { return error.isEmpty(); }
 };
 
@@ -175,6 +182,10 @@ void reloadConverted(const std::string& layerPath);
 void sourceUnits(const PXR_NS::SdfLayerHandle& layer, const std::string& source, PXR_NS::TfToken* upAxis,
                  double* metersPerUnit);
 
+// The time codes a file plays: its start to its end time code, else its first to its last time
+// sample. None for a file with neither, or with a range of no length.
+std::optional<TimeRange> animatedRange(const PXR_NS::SdfLayerHandle& layer);
+
 // The matrix that turns a file with `fromUp`/`fromMetersPerUnit` into the stage's
 // `toUp`/`toMetersPerUnit`: a scale, then +-90 degrees about X between Y-up and Z-up.
 // Identity when they agree.
@@ -206,8 +217,9 @@ PXR_NS::SdfPath author(const PXR_NS::UsdStageRefPtr& stage, const PXR_NS::SdfPat
 // default prim of `source`, a layer convert() read for Mode::Copy, is copied onto an Xform
 // `name` under `parent` with its children, and made a component. Paths inside the copy
 // follow it; its "./textures/<name>" asset paths name the files in `folder` as the edit
-// target's layer names them. The correction goes first, before the file's own ops. Returns
-// the new prim's path, or empty.
+// target's layer names them. Its animation keeps its speed: the times are scaled when the
+// two frame rates differ. The correction goes first, before the file's own ops. Returns the
+// new prim's path, or empty.
 PXR_NS::SdfPath authorCopy(const PXR_NS::UsdStageRefPtr& stage, const PXR_NS::SdfPath& parent,
                            const PXR_NS::TfToken& name, const PXR_NS::SdfLayerHandle& source, const std::string& folder,
                            const PXR_NS::GfMatrix4d& matrix);

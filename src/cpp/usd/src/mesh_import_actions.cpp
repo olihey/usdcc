@@ -10,7 +10,10 @@
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
 
+#include <pxr/usd/pcp/mapFunction.h>
 #include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/layerOffset.h>
+#include <pxr/usd/usd/editTarget.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/metrics.h>
@@ -24,6 +27,7 @@
 #include <QPushButton>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <memory>
 
@@ -161,8 +165,39 @@ Target importTarget(const StageRefPtr& stage, const std::vector<PXR_NS::SdfPath>
     return {target.parent, target.problem};
 }
 
-Imported place(UndoManager& undo, const StageRefPtr& stage, const std::string& source, const PXR_NS::SdfPath& parent,
-               const Options& options, const Conversion* conversion) {
+namespace {
+
+// The layer an import gives the stage's range to. The root layer, one of the two USD reads it
+// from, or the session layer for an import into that, which leaves the files alone.
+PXR_NS::SdfLayerHandle rangeLayer(const PXR_NS::UsdStageRefPtr& stage) {
+    const PXR_NS::SdfLayerHandle session = stage->GetSessionLayer();
+    return session && stage->GetEditTarget().GetLayer() == session ? session : stage->GetRootLayer();
+}
+
+// Whether the stage has no start and no end time code, so that an import gives it some.
+bool wantsRange(const PXR_NS::UsdStageRefPtr& stage) {
+    for (const PXR_NS::SdfLayerHandle& layer : {stage->GetRootLayer(), stage->GetSessionLayer()}) {
+        if (layer && (layer->HasStartTimeCode() || layer->HasEndTimeCode())) return false;
+    }
+    return rangeLayer(stage)->PermissionToEdit();
+}
+
+// `frames` of a file at `rate` time codes per second, as the stage plays them, in whole frames.
+// `offset` is the edit target's, which a reference in it goes through.
+TimeRange onStage(const TimeRange& frames, double rate, const PXR_NS::UsdStageRefPtr& stage,
+                  const PXR_NS::SdfLayerOffset& offset) {
+    const double scale = rate > 0 ? timeCodesPerSecond(stage) / rate : 1.0;
+    const TimeRange range = ordered({offset * (frames.start * scale), offset * (frames.end * scale)});
+    // A file's times can be floats: 3.0333333 seconds is frame 72.8, and 10 seconds may be
+    // 240.00001.
+    constexpr double kRounding = 1e-3;
+    return {std::floor(range.start + kRounding), std::ceil(range.end - kRounding)};
+}
+
+// place(), with `givesRange` saying whether the stage's range is the import's to set. An earlier
+// file of the same import may have set it, and it's then widened.
+Imported placeOne(UndoManager& undo, const StageRefPtr& stage, const std::string& source, const PXR_NS::SdfPath& parent,
+                  const Options& options, const Conversion* conversion, bool givesRange) {
     Imported result;
     const PXR_NS::UsdStageRefPtr& usdStage = stage->usdStage();
     if (const QString why = prim_actions::whyNotCreateUnder(usdStage->GetPrimAtPath(parent)); !why.isEmpty()) {
@@ -173,25 +208,21 @@ Imported place(UndoManager& undo, const StageRefPtr& stage, const std::string& s
 
     PXR_NS::TfToken upAxis;
     double metersPerUnit = 1.0;
+    std::optional<TimeRange> frames;
+    double rate = kDefaultTimeCodesPerSecond;
     // A Mode::Copy conversion: its layer is copied in, and there's no file to reference.
     const PXR_NS::SdfLayerRefPtr copied = conversion ? conversion->layer : nullptr;
     if (conversion) {
         result.conversion = *conversion;
         upAxis = conversion->upAxis;
         metersPerUnit = conversion->metersPerUnit;
+        frames = conversion->frames;
+        rate = conversion->timeCodesPerSecond;
         if (copied) {
             // What a reference would have done for it, and a copy doesn't.
             if (copied->GetRootPrims().size() > 1) {
                 result.conversion.warnings.push_back(
                     tr("Only %1 was copied: the file's other root prims weren't").arg(qs(copied->GetDefaultPrim().GetString())));
-            }
-            const double fileRate = copied->GetTimeCodesPerSecond();
-            const double stageRate = usdStage->GetTimeCodesPerSecond();
-            if (fileRate != stageRate && !copied->ListAllTimeSamples().empty()) {
-                result.conversion.warnings.push_back(
-                    tr("Its animation is at %1 time codes per second and the stage's at %2: it's copied frame for frame")
-                        .arg(fileRate)
-                        .arg(stageRate));
             }
         } else {
             result.assetPath = assetPathFor(editLayer, conversion->layerPath);
@@ -204,6 +235,8 @@ Imported place(UndoManager& undo, const StageRefPtr& stage, const std::string& s
             return result;
         }
         sourceUnits(layer, source, &upAxis, &metersPerUnit);
+        frames = animatedRange(layer);
+        rate = layer->GetTimeCodesPerSecond();
         result.assetPath = assetPathFor(editLayer, source);
     }
     const PXR_NS::TfToken stageUp = PXR_NS::UsdGeomGetStageUpAxis(usdStage);
@@ -216,10 +249,22 @@ Imported place(UndoManager& undo, const StageRefPtr& stage, const std::string& s
 
     const PXR_NS::TfToken name = primName(usdStage, parent, source);
     PXR_NS::SdfPath made;
-    if (!undo.apply(stage, tr("Import %1").arg(qs(name.GetString())), [&]() {
+    const PXR_NS::SdfLayerHandle ranged = rangeLayer(usdStage);
+    if (!undo.applyAcrossLayers(stage, layersOfImport(stage), tr("Import %1").arg(qs(name.GetString())), [&]() {
             made = copied ? authorCopy(usdStage, parent, name, copied, result.conversion.folder, matrix)
                           : author(usdStage, parent, name, result.assetPath, options.payload, matrix);
-            return !made.IsEmpty();
+            if (made.IsEmpty()) return false;
+            if (givesRange && frames) {
+                // A copy is made at the stage's own time, whatever the edit target's offset.
+                const PXR_NS::SdfLayerOffset offset =
+                    copied ? PXR_NS::SdfLayerOffset() : usdStage->GetEditTarget().GetMapFunction().GetTimeOffset();
+                TimeRange range = onStage(*frames, rate, usdStage, offset);
+                if (hasAuthoredTimeRange(usdStage)) range = united(stageTimeRange(usdStage), range);
+                ranged->SetStartTimeCode(range.start);
+                ranged->SetEndTimeCode(range.end);
+                result.stageRange = range;
+            }
+            return true;
         })) {
         result.error = tr("Couldn't make %1 under %2").arg(qs(name.GetString()), qs(parent.GetString()));
         return result;
@@ -227,6 +272,17 @@ Imported place(UndoManager& undo, const StageRefPtr& stage, const std::string& s
     result.prim = made;
     stage->primCreated(made);
     return result;
+}
+
+}  // namespace
+
+std::vector<PXR_NS::SdfLayerHandle> layersOfImport(const StageRefPtr& stage) {
+    return {stage->usdStage()->GetEditTarget().GetLayer(), rangeLayer(stage->usdStage())};
+}
+
+Imported place(UndoManager& undo, const StageRefPtr& stage, const std::string& source, const PXR_NS::SdfPath& parent,
+               const Options& options, const Conversion* conversion) {
+    return placeOne(undo, stage, source, parent, options, conversion, wantsRange(stage->usdStage()));
 }
 
 Imported importAsset(UndoManager& undo, const StageRefPtr& stage, const std::string& source,
@@ -267,6 +323,7 @@ QString summary(const std::string& source, const Imported& imported) {
     if (const int scaled = imported.conversion.emissionScaled; scaled > 0) {
         parts << (scaled == 1 ? tr("1 emission shown as in the file") : tr("%1 emissions shown as in the file").arg(scaled));
     }
+    if (imported.stageRange) parts << tr("the stage plays frames %1 to %2").arg(imported.stageRange->start).arg(imported.stageRange->end);
     QString text = tr("%1 → %2: %3").arg(qs(fileName(source)), qs(imported.prim.GetString()), parts.join(QStringLiteral(", ")));
     for (const QString& warning : imported.conversion.warnings) text += QLatin1Char('\n') + warning;
     return text;
@@ -324,22 +381,29 @@ std::vector<Imported> placeAll(UndoManager& undo, const StageRefPtr& stage, cons
                                const PXR_NS::SdfPath& parent, const Options& options,
                                const std::vector<const Conversion*>& conversions) {
     std::vector<Imported> results;
-    // One undo step for all of them: sessions nest, and place()'s apply() joins this one.
+    // One undo step for all of them: a layer recorded here isn't recorded again by placeOne().
     const QString name = sources.size() == 1 ? tr("Import %1").arg(qs(folderNameFor(sources.front())))
                                              : tr("Import %1 Files").arg(sources.size());
-    undo.beginEdit(stage, name);
-    for (size_t i = 0; i < sources.size(); ++i) {
-        const Conversion* conversion = i < conversions.size() ? conversions[i] : nullptr;
-        if (conversion && !conversion->ok()) {
-            Imported failed;
-            failed.error = conversion->error;
-            failed.conversion = *conversion;
-            results.push_back(failed);
-            continue;
+    const PXR_NS::UsdStageRefPtr& usdStage = stage->usdStage();
+    const bool givesRange = wantsRange(usdStage);
+    undo.applyAcrossLayers(stage, layersOfImport(stage), name, [&]() {
+        for (size_t i = 0; i < sources.size(); ++i) {
+            const Conversion* conversion = i < conversions.size() ? conversions[i] : nullptr;
+            if (conversion && !conversion->ok()) {
+                Imported failed;
+                failed.error = conversion->error;
+                failed.conversion = *conversion;
+                results.push_back(failed);
+                continue;
+            }
+            results.push_back(placeOne(undo, stage, sources[i], parent, options, conversion, givesRange));
         }
-        results.push_back(place(undo, stage, sources[i], parent, options, conversion));
+        return true;
+    });
+    // Each says the range all of them made.
+    for (Imported& result : results) {
+        if (result.stageRange) result.stageRange = stageTimeRange(usdStage);
     }
-    undo.endEdit(stage);
     return results;
 }
 

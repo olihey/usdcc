@@ -110,6 +110,10 @@ The third mode has no file between the source and the stage: what a reference to
   transform), `kind = component`, the correction first in `xformOpOrder`. Material bindings,
   connections and other paths inside the copy point at the copy. It's one undo step, and
   Undo leaves the textures, as it leaves a conversion's files.
+- **Animation** keeps its speed, as through a reference: the copied times are scaled when the
+  file's `timeCodesPerSecond` differs from the stage's (`prim_copy::retime()`), and moved for an
+  edit target with a layer offset. A glTF's times are in seconds, one time code per second, so
+  10 seconds become 240 frames at 24.
 - **Textures** are named as the edit target's layer names a file: relative to it when it's
   saved (`./imported/Helmet/textures/base.png`), else absolute. A texture that can't be written
   out (a UDIM set, one that can't be read) is named by its absolute path, since the copy isn't
@@ -123,8 +127,6 @@ The third mode has no file between the source and the stage: what a reference to
 - **What a reference does and a copy doesn't:**
   - Root prims beside the default prim aren't copied. A reference wouldn't show them
     either, but an internal reference to one would have worked. The notification says so.
-  - Time samples are copied frame for frame. When the file's `timeCodesPerSecond` differs
-    from the stage's, the notification says so.
   - There's no payload to unload: **As a payload** is off for a copy.
 - **Size.** The geometry is in the layer being edited. In a `.usda` that is text: a big mesh
   makes a big, slow file, where a conversion's `.usdc` stays small. Not checked for yet.
@@ -195,6 +197,16 @@ The units a file has when it doesn't say: glTF, OBJ and PLY are Y-up in metres, 
 millimetres (as CAD and 3D printing write it), and a USD file has USD's own fallbacks (Y-up,
 centimetres). A stage that doesn't say is Y-up in centimetres too, as USD has it, so a glTF into a
 fresh stage is scaled ×100.
+
+**The stage's range.** A stage with no start and no end time code gets the file's, in whole frames
+at the stage's frame rate, so the timeline plays all of the animation: a 10-second glTF gives a new
+stage frames 0 to 240. Every mode does it, and the notification says so.
+- A stage with a range of its own keeps it, and a file with no animation sets none.
+- What the file plays is its own start to end time code, else its first to last time sample
+  (`animatedRange()`).
+- Several files imported at once give the range that holds them all.
+- USD reads the range from the root layer, so it goes there whatever the edit target is, or to the
+  session layer for an import into that. It's part of the import's one undo step.
 
 ## 6. Materials and textures
 
@@ -412,7 +424,7 @@ access, with what isn't given as Settings > Import has it.
 | **3. Re-import** *(done)* | §7: `provenance()`, `sourceState()`, `reimport()`, `reloadConverted()`; Re-import in the arc's ⋮ menu and the Dependencies panel; "source changed" | `mesh_import_reimport`: a changed source seen, converted again over the same file, the stage shows it, its own edit stays, a missing source refused |
 | **4. Draco and Alembic** *(done)* | §8.2: Draco on in Adobe's pin with the patch; OpenUSD already had `--draco --alembic`. Alembic referenced by default (`suggestedMode()`) | `mesh_import_draco_and_alembic`: the Draco cube decodes (skipped with a line where the plugin can't); an animated `.abc` converts with its animation |
 | **5. FBX** *(done, static meshes)* | §8.1: `usdccFbx` with ufbx | `mesh_import_fbx`: axes, units, the node's move, UVs and normals, a subset per material, both textures written out |
-| **6. Copy into the stage** *(done)* | §3.1: `Mode::Copy` in `convert()`, `authorCopy()`, the third Mode in the picker and in Settings > Import, `mode="copy"` in Python | `mesh_import_copies_into_the_stage`: no `.usdc`, the mesh in the stage's layer, textures relative to it, the binding inside the copy, one undo step, Keep Both / Replace / Fail on `textures/`. `mesh_import_copies_into_an_unsaved_stage`: a PLY with no folder, a textured `.glb` refused without one (by the panel while the picker is open, and by `convert()`) and absolute with one. The panel and Python tests |
+| **6. Copy into the stage** *(done)* | §3.1: `Mode::Copy` in `convert()`, `authorCopy()`, the third Mode in the picker and in Settings > Import, `mode="copy"` in Python | `mesh_import_copies_into_the_stage`: no `.usdc`, the mesh in the stage's layer, textures relative to it, the binding inside the copy, one undo step, Keep Both / Replace / Fail on `textures/`. `mesh_import_copies_into_an_unsaved_stage`: a PLY with no folder, a textured `.glb` refused without one (by the panel while the picker is open, and by `convert()`) and absolute with one. `mesh_import_copy_keeps_the_speed`: the same motion as a reference to the file, at another frame rate and under a layer offset. `mesh_import_gives_the_stage_a_range`: every rule of §5's range. The panel and Python tests |
 
 The test files, all made for these tests, so no sample asset's licence needs reading:
 `textured_cube.glb` and `checker.png` (`make_textured_cube.py`), `textured_triangle.obj` with its
