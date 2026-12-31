@@ -524,6 +524,23 @@ void ShadingPreviewStage::writeScenePrim() {
         // A copy: removing one changes the list.
         const SdfPrimSpecHandleVector roots = m_over->GetRootPrims().values();
         for (const SdfPrimSpecHandle& prim : roots) m_over->RemoveRootPrim(prim);
+
+        // The mask takes a prim's ancestors with it, so a material kept inside the geometry it's
+        // bound to brings that geometry along, and one inside an instance all of the instance:
+        // hidden, up to what the scene prim shows.
+        std::set<SdfPath> materials = m_use.materials, hidden;
+        if (!m_material.IsEmpty()) materials.insert(m_material);
+        for (const SdfPath& material : materials) {
+            for (SdfPath path = material.GetParentPath(); path.IsPrimPath(); path = path.GetParentPath()) {
+                if (!m_use.shown.IsEmpty() && (path.HasPrefix(m_use.shown) || m_use.shown.HasPrefix(path))) break;
+                // Another material's ancestor too: it and what's above it are done.
+                if (!hidden.insert(path).second) break;
+                if (const SdfAttributeSpecHandle visibility = SdfCreatePrimAttributeInLayer(
+                        m_over, path.AppendProperty(UsdGeomTokens->visibility), SdfValueTypeNames->Token, SdfVariabilityVarying)) {
+                    visibility->SetDefaultValue(VtValue(UsdGeomTokens->invisible));
+                }
+            }
+        }
         if (m_scenePrim.IsEmpty()) return;
 
         for (SdfPath path = m_use.shown; path.IsPrimPath(); path = path.GetParentPath()) {
@@ -615,7 +632,10 @@ void ShadingPreviewStage::sceneChanged(const std::vector<SdfPath>& resynced, con
             return;
         }
         if (m_use.shown != before.shown || m_use.materials != before.materials) applyMask();
-        if (m_use.shown != before.shown || m_use.keepsBindings != before.keepsBindings || !m_use.keepsBindings) writeScenePrim();
+        if (m_use.shown != before.shown || m_use.materials != before.materials || m_use.keepsBindings != before.keepsBindings ||
+            !m_use.keepsBindings) {
+            writeScenePrim();
+        }
     }
     if (prim || network) updatePrimvars(prim);
 }
