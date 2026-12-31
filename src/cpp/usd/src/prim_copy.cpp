@@ -224,54 +224,6 @@ std::set<std::string> arcFiles(const SdfLayerHandle& layer, const std::vector<Sd
     return files;
 }
 
-// --- Time ------------------------------------------------------------------------------------
-
-// Every time at or under `roots` taken from the source's time codes to the layer's: scaled by
-// `rate`, the target's frame rate over the source's, then through `toLayer`, from the stage's
-// time to the layer's. Time samples and splines move with both. A reference or payload keeps
-// its scale, as USD itself evens out the frame rates of two layers, and has its offset moved.
-void retime(const SdfLayerHandle& layer, const std::vector<SdfPath>& roots, double rate, const SdfLayerOffset& toLayer) {
-    std::vector<SdfPath> specs;
-    for (const SdfPath& root : roots) {
-        if (layer->HasSpec(root)) layer->Traverse(root, [&specs](const SdfPath& path) { specs.push_back(path); });
-    }
-    const SdfLayerOffset all = toLayer * SdfLayerOffset(0.0, rate);
-    const auto scaled = [&](const SdfLayerOffset& offset) {
-        return toLayer * SdfLayerOffset(offset.GetOffset() * rate, offset.GetScale());
-    };
-    SdfChangeBlock block;
-    for (const SdfPath& path : specs) {
-        const SdfSpecType type = layer->GetSpecType(path);
-        if (type == SdfSpecTypeAttribute) {
-            SdfTimeSampleMap samples;
-            if (layer->HasField(path, SdfFieldKeys->TimeSamples, &samples) && !samples.empty()) {
-                SdfTimeSampleMap moved;
-                for (const auto& [time, value] : samples) moved[all * time] = value;
-                layer->SetField(path, SdfFieldKeys->TimeSamples, VtValue(moved));
-            }
-            const SdfAttributeSpecHandle attribute = layer->GetAttributeAtPath(path);
-            if (attribute && attribute->HasSpline()) attribute->SetSpline(attribute->GetSpline().GetTimeScaled(all.GetScale(), all.GetOffset()));
-        } else if (type == SdfSpecTypePrim || type == SdfSpecTypeVariant) {
-            const SdfPrimSpecHandle prim = layer->GetPrimAtPath(path);
-            if (!prim) continue;
-            if (prim->HasInfo(SdfFieldKeys->References)) {
-                prim->GetReferenceList().ModifyItemEdits([&scaled](const SdfReference& item) -> std::optional<SdfReference> {
-                    SdfReference changed = item;
-                    changed.SetLayerOffset(scaled(item.GetLayerOffset()));
-                    return changed;
-                });
-            }
-            if (prim->HasInfo(SdfFieldKeys->Payload)) {
-                prim->GetPayloadList().ModifyItemEdits([&scaled](const SdfPayload& item) -> std::optional<SdfPayload> {
-                    SdfPayload changed = item;
-                    changed.SetLayerOffset(scaled(item.GetLayerOffset()));
-                    return changed;
-                });
-            }
-        }
-    }
-}
-
 // --- As authored -----------------------------------------------------------------------------
 
 // One place a prim is written: a layer of one of the layer stacks that make it.
@@ -486,6 +438,48 @@ bool animatedFrom(UsdPrim prim) {
 }
 
 }  // namespace
+
+void retime(const SdfLayerHandle& layer, const std::vector<SdfPath>& roots, double rate, const SdfLayerOffset& toLayer) {
+    std::vector<SdfPath> specs;
+    for (const SdfPath& root : roots) {
+        if (layer->HasSpec(root)) layer->Traverse(root, [&specs](const SdfPath& path) { specs.push_back(path); });
+    }
+    const SdfLayerOffset all = toLayer * SdfLayerOffset(0.0, rate);
+    const auto scaled = [&](const SdfLayerOffset& offset) {
+        return toLayer * SdfLayerOffset(offset.GetOffset() * rate, offset.GetScale());
+    };
+    SdfChangeBlock block;
+    for (const SdfPath& path : specs) {
+        const SdfSpecType type = layer->GetSpecType(path);
+        if (type == SdfSpecTypeAttribute) {
+            SdfTimeSampleMap samples;
+            if (layer->HasField(path, SdfFieldKeys->TimeSamples, &samples) && !samples.empty()) {
+                SdfTimeSampleMap moved;
+                for (const auto& [time, value] : samples) moved[all * time] = value;
+                layer->SetField(path, SdfFieldKeys->TimeSamples, VtValue(moved));
+            }
+            const SdfAttributeSpecHandle attribute = layer->GetAttributeAtPath(path);
+            if (attribute && attribute->HasSpline()) attribute->SetSpline(attribute->GetSpline().GetTimeScaled(all.GetScale(), all.GetOffset()));
+        } else if (type == SdfSpecTypePrim || type == SdfSpecTypeVariant) {
+            const SdfPrimSpecHandle prim = layer->GetPrimAtPath(path);
+            if (!prim) continue;
+            if (prim->HasInfo(SdfFieldKeys->References)) {
+                prim->GetReferenceList().ModifyItemEdits([&scaled](const SdfReference& item) -> std::optional<SdfReference> {
+                    SdfReference changed = item;
+                    changed.SetLayerOffset(scaled(item.GetLayerOffset()));
+                    return changed;
+                });
+            }
+            if (prim->HasInfo(SdfFieldKeys->Payload)) {
+                prim->GetPayloadList().ModifyItemEdits([&scaled](const SdfPayload& item) -> std::optional<SdfPayload> {
+                    SdfPayload changed = item;
+                    changed.SetLayerOffset(scaled(item.GetLayerOffset()));
+                    return changed;
+                });
+            }
+        }
+    }
+}
 
 // --- The snapshot ----------------------------------------------------------------------------
 

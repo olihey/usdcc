@@ -160,39 +160,40 @@ Dropped place(StageManager& stageManager, UndoManager& undo, const StageRefPtr& 
 
     const PXR_NS::UsdStageRefPtr& usdStage = stage->usdStage();
     const UndoManager::SelectionScope selection(undo, stage);
-    undo.beginEdit(stage, stepName(plan));
-    const std::vector<mesh_import::Imported> imports =
-        readable.empty() ? std::vector<mesh_import::Imported>()
-                         : mesh_import::placeAll(undo, stage, readable, target.parent, plan.options, raw);
-    // One result for each file, the sounds and the refused ones among them.
-    std::size_t next = 0;
-    for (const File& file : plan.files) {
-        if (file.kind == File::Kind::Refused) {
-            mesh_import::Imported refused;
-            refused.error = file.why;
-            dropped.results.push_back(refused);
-        } else if (file.kind == File::Kind::Sound) {
-            dropped.results.push_back(placeSound(stage, file.path, target, target.time.value_or(stage->time())));
-        } else {
-            dropped.results.push_back(imports[next++]);
+    undo.applyAcrossLayers(stage, mesh_import::layersOfImport(stage), stepName(plan), [&]() {
+        const std::vector<mesh_import::Imported> imports =
+            readable.empty() ? std::vector<mesh_import::Imported>()
+                             : mesh_import::placeAll(undo, stage, readable, target.parent, plan.options, raw);
+        // One result for each file, the sounds and the refused ones among them.
+        std::size_t next = 0;
+        for (const File& file : plan.files) {
+            if (file.kind == File::Kind::Refused) {
+                mesh_import::Imported refused;
+                refused.error = file.why;
+                dropped.results.push_back(refused);
+            } else if (file.kind == File::Kind::Sound) {
+                dropped.results.push_back(placeSound(stage, file.path, target, target.time.value_or(stage->time())));
+            } else {
+                dropped.results.push_back(imports[next++]);
+            }
         }
-    }
-    std::vector<PXR_NS::TfToken> names;
-    PXR_NS::GfVec3d point = target.point.value_or(PXR_NS::GfVec3d(0.0));
-    for (const mesh_import::Imported& imported : dropped.results) {
-        if (!imported.ok()) continue;
-        dropped.prims.push_back(imported.prim);
-        names.push_back(imported.prim.GetNameToken());
-        if (!target.point) continue;
-        const PXR_NS::UsdPrim prim = usdStage->GetPrimAtPath(imported.prim);
-        if (!moveTo(prim, point, stage->timeCode())) {
-            USDCC_LOG_WARNING("usdcc.stage", "Couldn't place {} at the drop point", imported.prim.GetString());
-            continue;
+        std::vector<PXR_NS::TfToken> names;
+        PXR_NS::GfVec3d point = target.point.value_or(PXR_NS::GfVec3d(0.0));
+        for (const mesh_import::Imported& imported : dropped.results) {
+            if (!imported.ok()) continue;
+            dropped.prims.push_back(imported.prim);
+            names.push_back(imported.prim.GetNameToken());
+            if (!target.point) continue;
+            const PXR_NS::UsdPrim prim = usdStage->GetPrimAtPath(imported.prim);
+            if (!moveTo(prim, point, stage->timeCode())) {
+                USDCC_LOG_WARNING("usdcc.stage", "Couldn't place {} at the drop point", imported.prim.GetString());
+                continue;
+            }
+            point += target.step * extentAlong(prim, target.step, stage->timeCode());
         }
-        point += target.step * extentAlong(prim, target.step, stage->timeCode());
-    }
-    prim_actions::orderChildren(usdStage, target.parent, names, target.row);
-    undo.endEdit(stage);
+        prim_actions::orderChildren(usdStage, target.parent, names, target.row);
+        return true;
+    });
 
     if (!dropped.prims.empty()) {
         stageManager.setCurrentStage(stage);

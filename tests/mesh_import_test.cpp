@@ -18,6 +18,7 @@
 #include <pxr/usd/sdf/assetPath.h>
 #include <pxr/usd/sdf/fileFormat.h>
 #include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/layerOffset.h>
 #include <pxr/usd/usd/editContext.h>
 #include <pxr/usd/usd/modelAPI.h>
 #include <pxr/usd/usd/prim.h>
@@ -28,6 +29,7 @@
 #include <pxr/usd/usdGeom/metrics.h>
 #include <pxr/usd/usdGeom/primvarsAPI.h>
 #include <pxr/usd/usdGeom/subset.h>
+#include <pxr/usd/usdGeom/xform.h>
 #include <pxr/usd/usdGeom/xformable.h>
 #include <pxr/usd/usdShade/materialBindingAPI.h>
 #include <pxr/usd/usdShade/material.h>
@@ -565,6 +567,170 @@ USDCC_TEST(mesh_import_copies_into_an_unsaved_stage) {
     CHECK(paths.size() == 3, "three textures: %zu", paths.size());
     for (const std::string& path : paths) {
         CHECK(fs::path(path).is_absolute() && fs::is_regular_file(path), "%s is absolute, and a file", path.c_str());
+    }
+}
+
+// A glTF's times are seconds, one time code each. Copied into a stage at another frame rate, or
+// into a sublayer with an offset, the animation is where a reference to the same file has it.
+USDCC_TEST(mesh_import_copy_keeps_the_speed) {
+    const SdfLayerRefPtr file = SdfLayer::CreateAnonymous(".usda");
+    file->SetTimeCodesPerSecond(1.0);
+    file->SetDefaultPrim(TfToken("Fish"));
+    const UsdStageRefPtr source = UsdStage::Open(file);
+    const UsdGeomXformOp move = UsdGeomXform::Define(source, SdfPath("/Fish/Body")).AddTranslateOp();
+    move.Set(GfVec3d(0, 0, 0), 0.0);
+    move.Set(GfVec3d(3, 0, 0), 0.5);
+    move.Set(GfVec3d(0, 7, 0), 10.0);
+
+    const UsdStageRefPtr usd = UsdStage::CreateInMemory();
+    usd->SetTimeCodesPerSecond(24.0);
+    usd->DefinePrim(SdfPath("/World"), TfToken("Xform"));
+    const SdfLayerRefPtr sublayer = SdfLayer::CreateAnonymous(".usda");
+    sublayer->SetTimeCodesPerSecond(24.0);
+    usd->GetRootLayer()->InsertSubLayerPath(sublayer->GetIdentifier());
+    usd->GetRootLayer()->SetSubLayerOffset(SdfLayerOffset(5.0, 2.0), 0);
+
+    const SdfPath world("/World");
+    const auto body = [&](const SdfPath& prim) {
+        return UsdGeomXformable(usd->GetPrimAtPath(prim.AppendChild(TfToken("Body"))));
+    };
+    const auto matches = [&](const SdfPath& copied, const SdfPath& referenced, const char* where) {
+        CHECK(body(copied) && body(referenced), "both are there: %s", where);
+        if (!body(copied) || !body(referenced)) return;
+        for (double time : {0.0, 5.0, 6.0, 12.0, 17.0, 29.0, 120.0, 240.0, 485.0}) {
+            const GfVec3d is = body(copied).ComputeLocalToWorldTransform(time).ExtractTranslation();
+            const GfVec3d wanted = body(referenced).ComputeLocalToWorldTransform(time).ExtractTranslation();
+            CHECK(closeTo(is, wanted), "%s, frame %g: %s, not %s", where, time, TfStringify(is).c_str(),
+                  TfStringify(wanted).c_str());
+        }
+    };
+    const SdfPath copied = mesh_import::authorCopy(usd, world, TfToken("Copied"), file, {}, GfMatrix4d(1.0));
+    const SdfPath referenced =
+        mesh_import::author(usd, world, TfToken("Referenced"), file->GetIdentifier(), false, GfMatrix4d(1.0));
+    matches(copied, referenced, "in the root layer");
+    std::vector<double> times;
+    body(copied).GetTimeSamples(&times);
+    CHECK(times == std::vector<double>({0.0, 12.0, 240.0}), "ten seconds are 240 frames: %zu keys to %g", times.size(),
+          times.empty() ? 0.0 : times.back());
+
+    const UsdEditContext context(usd, usd->GetEditTargetForLocalLayer(sublayer));
+    const SdfPath copiedBelow = mesh_import::authorCopy(usd, world, TfToken("CopiedBelow"), file, {}, GfMatrix4d(1.0));
+    CHECK(sublayer->GetPrimAtPath(copiedBelow), "it is in the sublayer");
+    matches(copiedBelow, referenced, "in a sublayer with an offset");
+}
+
+// A stage with no range of its own gets the frames the file plays on, as part of the import's
+// step, wherever the prim itself goes.
+USDCC_TEST(mesh_import_gives_the_stage_a_range) {
+    const auto fileWith = [](double first, double last) {
+        const SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
+        layer->SetTimeCodesPerSecond(1.0);
+        layer->SetDefaultPrim(TfToken("Fish"));
+        const UsdStageRefPtr source = UsdStage::Open(layer);
+        const UsdGeomXformOp move = UsdGeomXform::Define(source, SdfPath("/Fish")).AddTranslateOp();
+        move.Set(GfVec3d(0, 0, 0), first);
+        move.Set(GfVec3d(1, 0, 0), last);
+        return layer;
+    };
+    const auto copyOf = [](const SdfLayerRefPtr& layer) {
+        mesh_import::Conversion conversion;
+        conversion.layer = layer;
+        conversion.upAxis = UsdGeomTokens->y;
+        conversion.frames = mesh_import::animatedRange(layer);
+        conversion.timeCodesPerSecond = layer->GetTimeCodesPerSecond();
+        return conversion;
+    };
+    const auto newStage = []() {
+        const StageRefPtr stage = std::make_shared<Stage>(UsdStage::CreateInMemory());
+        stage->usdStage()->DefinePrim(SdfPath("/World"), TfToken("Xform"));
+        return stage;
+    };
+    const auto plays = [](const StageRefPtr& stage, double start, double end) {
+        const UsdStageRefPtr& usd = stage->usdStage();
+        return usd->HasAuthoredTimeCodeRange() && usd->GetStartTimeCode() == start && usd->GetEndTimeCode() == end;
+    };
+    const SdfPath world("/World");
+    mesh_import::Options copy;
+    copy.mode = mesh_import::Mode::Copy;
+
+    // The float a glTF has for 3.0333 seconds is frame 72.8: the range ends on the frame after.
+    const mesh_import::Conversion ten = copyOf(fileWith(0.0, 10.0));
+    const mesh_import::Conversion three = copyOf(fileWith(0.0, 3.0333333015441895));
+    CHECK(ten.frames && ten.frames->end == 10.0, "ten seconds in the file");
+    {
+        const StageRefPtr stage = newStage();
+        UndoManager undo;
+        const mesh_import::Imported imported = mesh_import::place(undo, stage, "fish.glb", world, copy, &ten);
+        CHECK(imported.ok() && plays(stage, 0, 240), "ten seconds are 240 frames: %s", qPrintable(imported.error));
+        CHECK(mesh_import::summary("fish.glb", imported).contains("frames 0 to 240"), "%s",
+              qPrintable(mesh_import::summary("fish.glb", imported)));
+        QUndoStack* stack = undo.stack(stage);
+        CHECK(stack->count() == 1, "one step: %d", stack->count());
+        stack->undo();
+        CHECK(!stage->usdStage()->HasAuthoredTimeCodeRange() && !stage->usdStage()->GetPrimAtPath(imported.prim), "undone");
+        stack->redo();
+        CHECK(plays(stage, 0, 240), "and redone");
+        // The stage has a range now, and a second import leaves it.
+        mesh_import::place(undo, stage, "fish.glb", world, copy, &three);
+        CHECK(plays(stage, 0, 240), "a range that is there stays");
+    }
+    {
+        const StageRefPtr stage = newStage();
+        stage->usdStage()->GetRootLayer()->SetStartTimeCode(7);
+        UndoManager undo;
+        const mesh_import::Imported imported = mesh_import::place(undo, stage, "fish.glb", world, copy, &ten);
+        CHECK(imported.ok() && !imported.stageRange && !stage->usdStage()->GetRootLayer()->HasEndTimeCode(),
+              "a stage that says where it starts is left alone");
+    }
+    {
+        const StageRefPtr stage = newStage();
+        UndoManager undo;
+        const mesh_import::Conversion still = copyOf(fileWith(4.0, 4.0));
+        const mesh_import::Imported imported = mesh_import::place(undo, stage, "fish.glb", world, copy, &still);
+        CHECK(imported.ok() && !stage->usdStage()->HasAuthoredTimeCodeRange(), "a file that doesn't move sets none");
+    }
+    {
+        const StageRefPtr stage = newStage();
+        UndoManager undo;
+        const mesh_import::Conversion late = copyOf(fileWith(2.0, 5.0));
+        const std::vector<mesh_import::Imported> all =
+            mesh_import::placeAll(undo, stage, {"a.glb", "b.glb"}, world, copy, {&late, &three});
+        CHECK(all.size() == 2 && plays(stage, 0, 120), "several files: the range that holds them all, 0 to %g",
+              stage->usdStage()->GetEndTimeCode());
+        CHECK(all[1].stageRange && all[1].stageRange->end == 120, "and each says so");
+        CHECK(undo.stack(stage)->count() == 1, "in one step");
+    }
+    {
+        // Into a sublayer at an offset: the range goes to the root layer, and both undo as one. A
+        // reference there moves with the sublayer, and so does the range.
+        QTemporaryDir temp;
+        const std::string file = temp.filePath("fish.usda").toStdString();
+        fileWith(0.0, 10.0)->Export(file);
+        const StageRefPtr stage = newStage();
+        const UsdStageRefPtr& usd = stage->usdStage();
+        const SdfLayerRefPtr sublayer = SdfLayer::CreateAnonymous(".usda");
+        sublayer->SetTimeCodesPerSecond(24.0);
+        usd->GetRootLayer()->SetTimeCodesPerSecond(24.0);
+        usd->GetRootLayer()->InsertSubLayerPath(sublayer->GetIdentifier());
+        usd->GetRootLayer()->SetSubLayerOffset(SdfLayerOffset(5.0), 0);
+        const UsdEditContext context(usd, usd->GetEditTargetForLocalLayer(sublayer));
+        UndoManager undo;
+        const mesh_import::Imported imported = mesh_import::place(undo, stage, file, world, {}, nullptr);
+        CHECK(imported.ok() && sublayer->GetPrimAtPath(imported.prim), "in the sublayer: %s", qPrintable(imported.error));
+        CHECK(plays(stage, 5, 245) && usd->GetRootLayer()->HasEndTimeCode(), "%g to %g, in the root layer",
+              usd->GetStartTimeCode(), usd->GetEndTimeCode());
+        CHECK(undo.stack(stage)->count() == 1, "one step: %d", undo.stack(stage)->count());
+        undo.stack(stage)->undo();
+        CHECK(!usd->HasAuthoredTimeCodeRange() && !sublayer->GetPrimAtPath(imported.prim), "undone in both layers");
+    }
+    {
+        const StageRefPtr stage = newStage();
+        const UsdStageRefPtr& usd = stage->usdStage();
+        const UsdEditContext context(usd, UsdEditTarget(usd->GetSessionLayer()));
+        UndoManager undo;
+        const mesh_import::Imported imported = mesh_import::place(undo, stage, "fish.glb", world, copy, &ten);
+        CHECK(imported.ok() && plays(stage, 0, 240) && !usd->GetRootLayer()->HasEndTimeCode(),
+              "an import into the session layer leaves the root layer alone");
     }
 }
 

@@ -11,6 +11,7 @@
 #include <pxr/base/gf/matrix4d.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/layerOffset.h>
 #include <pxr/usd/sdf/path.h>
 
 #include <QString>
@@ -128,6 +129,13 @@ struct Copied {
 // differ.
 USDCC_USD_UI_API Copied copyPrims(UndoManager& undo, const StageRefPtr& stage, const Snapshot& snapshot,
                                   const PXR_NS::SdfPath& parent, const Options& options = {});
+
+// Every time at or under `roots` taken from the source's time codes to the layer's: scaled by
+// `rate`, the target's frame rate over the source's, then through `toLayer`, from the stage's
+// time to the layer's. Time samples and splines move with both. A reference or payload keeps
+// its scale, as USD itself evens out the frame rates of two layers, and has its offset moved.
+void retime(const PXR_NS::SdfLayerHandle& layer, const std::vector<PXR_NS::SdfPath>& roots, double rate,
+            const PXR_NS::SdfLayerOffset& toLayer);
 
 }  // namespace prim_copy
 }  // namespace usdcc::usd
