@@ -925,6 +925,71 @@ def Xform "World"
     CHECK(missing == Names({"dirt", "uv1", "uv2"}), "what it lacks is said: %s", joined(missing).c_str());
 }
 
+USDCC_TEST(shading_preview_hides_what_a_material_is_inside) {
+    // A material kept inside the mesh it's bound to, as some exporters write it, and one
+    // inside an instance.
+    UsdStageRefPtr source = stageFrom(std::string(R"(#usda 1.0
+def Xform "Asset"
+{
+)") + quad("Quad", {"st"}) + R"(
+    def Material "Mat" {}
+}
+def Xform "World"
+{
+    def Mesh "Liquid" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </World/Liquid/Mat>
+        def Material "Mat" {}
+    }
+    def Mesh "Glass" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </World/Liquid/Mat>
+    }
+    def Xform "A" (
+        instanceable = true
+        references = </Asset>
+    ) {}
+}
+)");
+    const std::string before = exported(source);
+    QTemporaryDir temp;
+    ShadingPreviewStage preview(source);
+    std::string why;
+    preview.setShape(shapeFile(temp.path().toStdString(), false));
+    const SdfPath liquid("/World/Liquid"), glass("/World/Glass"), mat("/World/Liquid/Mat");
+    const auto visible = [&preview](const SdfPath& path) {
+        const UsdGeomImageable prim(preview.stage()->GetPrimAtPath(path));
+        return prim && prim.ComputeVisibility() == UsdGeomTokens->inherited;
+    };
+    CHECK(preview.setMaterial(mat, &why), "a material inside a mesh: %s", why.c_str());
+    CHECK(preview.stage()->GetPrimAtPath(liquid) && !visible(liquid), "the mesh comes with it, hidden");
+    CHECK(boundMaterial(preview.stage(), assetChild("Ball")) == mat && visible(assetChild("Ball")), "and the shape shows the material");
+
+    // As the scene prim, the mesh is what shows it.
+    CHECK(preview.setScenePrim(liquid, &why) && visible(liquid), "the mesh itself is shown when picked: %s", why.c_str());
+    CHECK(preview.setScenePrim(glass, &why) && visible(glass) && !visible(liquid), "but not behind another prim: %s", why.c_str());
+    CHECK(preview.scenePrimKeepsBindings() && boundMaterial(preview.stage(), glass) == mat, "which is bound to it");
+
+    // Without a material to show, the prim keeps its own, which is still inside the mesh.
+    preview.setMaterial(SdfPath());
+    CHECK(visible(glass) && preview.stage()->GetPrimAtPath(liquid) && !visible(liquid), "the prim's own material hides the mesh too");
+    preview.setMaterial(mat);
+    preview.setScenePrim(SdfPath());
+    CHECK(!visible(liquid) && visible(assetChild("Ball")), "and with the shape back");
+    CHECK(exported(source) == before, "the scene is untouched");
+
+    // Inside an instance, all of the instance comes along.
+    const SdfPath inside("/World/A/Mat"), quadProxy("/World/A/Quad");
+    CHECK(preview.setMaterial(inside, &why), "a material inside an instance: %s", why.c_str());
+    CHECK(!visible(quadProxy), "the instance's geometry doesn't show");
+    CHECK(!preview.stage()->GetPrimAtPath(liquid), "nor what the last material was in");
+    CHECK(preview.setScenePrim(quadProxy, &why) && visible(quadProxy), "unless it's picked: %s", why.c_str());
+}
+
 USDCC_TEST(shading_preview_lists_assets) {
     QTemporaryDir one, two;
     write(one.filePath("Ball.usda").toStdString(), "#usda 1.0\n");

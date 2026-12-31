@@ -766,6 +766,9 @@ previewStage->ExpandPopulationMask(...)   // follows connections out of the mate
   Attribute Editor, Python or undo reaches the preview through USD's change notices.
 - **No path remapping:** the shape binds to the material at its own path.
 - **The scene's lights and geometry are masked out.** Changing the material only changes the mask.
+- **The material's ancestors are hidden.** A mask takes a prim's ancestors with it, so a material kept
+  inside the mesh it's bound to would show that mesh beside the shape, and one inside an instance all of
+  the instance. The scene prim overrides layer (§7.10) makes them invisible, up to what a scene prim shows.
 - **Kept in step by hand,** as they're per stage: muted layers, load rules (a material inside a payload)
   and `upAxis`/`metersPerUnit` (§7.3).
 - **The preview session layer is strongest, and only the preview sees it.** It holds the shape's binding

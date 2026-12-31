@@ -25,6 +25,8 @@ namespace usdcc::usd {
 // layer sublayers the scene's session layer, so the material composes exactly as it does in
 // the scene, and a layer with the shape and the light. Every edit to the scene's layers
 // reaches it through USD's own change notices; nothing written here reaches the scene.
+// The mask takes the material's ancestors too: they're hidden, so a material kept inside a
+// mesh doesn't show the mesh.
 //
 // Instead of a shape file, a prim of the scene can show the material: it's added to the mask,
 // and renders where it is. What the preview overrides on it is in a layer stronger than the
@@ -138,7 +140,8 @@ private:
     void applyMask();
     // What the scene prim's bindings are, from the scene. False if it can't be shown.
     bool readScenePrim();
-    // The scene prim's visibility and binding, in m_over.
+    // What's in the mask but not shown, hidden, and the scene prim's visibility and binding,
+    // in m_over.
     void writeScenePrim();
     // Gives the shape the UV sets the material reads, and finds what's missing.
     void updatePrimvars(bool force);
@@ -157,8 +160,8 @@ private:
 
     PXR_NS::UsdStageRefPtr m_source;
     PXR_NS::SdfLayerRefPtr m_session;  // the preview stage's session layer: what only it sees
-    // What's overridden on the scene prim: the strongest sublayer of m_session, above the
-    // scene's session layer.
+    // What's overridden on the scene's own prims, the scene prim and the ancestors of the
+    // materials: the strongest sublayer of m_session, above the scene's session layer.
     PXR_NS::SdfLayerRefPtr m_over;
     PXR_NS::SdfLayerRefPtr m_scene;  // the shape and the light, the weakest sublayer of m_session
     PXR_NS::UsdStageRefPtr m_stage;
