@@ -358,7 +358,10 @@ void ViewportLayers::render(Engine& engine, const ViewportLayer& layer, const Fr
         // tenth of the time so far, so that drawing doesn't take the time the renderer needs.
         using Clock = std::chrono::steady_clock;
         const Clock::time_point start = Clock::now();
-        for (Clock::duration waited{}; !hydra.isConverged() && waited < m_longestWait; waited = Clock::now() - start) {
+        const HudProgress soFar = rendererProgress(hydra);
+        const bool refines = soFar.percentDone || !soFar.text.isEmpty();
+        const Clock::duration longest = refines ? m_longestWaitRefining : m_longestWaitWhole;
+        for (Clock::duration waited{}; !hydra.isConverged() && waited < longest; waited = Clock::now() - start) {
             std::this_thread::sleep_for(std::clamp<Clock::duration>(waited / 10, std::chrono::milliseconds(1), std::chrono::milliseconds(20)));
             drawOnce();
         }

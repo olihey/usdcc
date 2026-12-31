@@ -87,8 +87,12 @@ public:
     using MakeEngine = std::function<std::unique_ptr<ViewportHydra>(const PXR_NS::TfToken& renderer)>;
 
     // How long one layer with ViewportLayer::waitForPicture can hold up a frame: the window
-    // answers nothing meanwhile, and a path tracer may take minutes.
-    static constexpr std::chrono::milliseconds kLongestWait{500};
+    // answers nothing meanwhile. A renderer that says how far it has got (rendererProgress())
+    // refines: what it shows is of this frame from the start, and a path tracer may take minutes.
+    // Any other shows its last picture until it has the whole of the next one, so a frame shown
+    // before that has two times in it.
+    static constexpr std::chrono::milliseconds kLongestWaitRefining{500};
+    static constexpr std::chrono::milliseconds kLongestWaitWhole{5000};
 
     // Needs the viewport's GL context current in keepOnly(), draw(), releaseStage() and the
     // destructor: the engines and the framebuffers are made and freed there. Without any context
@@ -185,8 +189,11 @@ public:
     void releaseStage();
     // Settings > Renderers changed: the next frame hands the renderers their values again.
     void settingsChanged();
-    // Another limit than kLongestWait, for tests.
-    void setLongestWait(std::chrono::milliseconds wait) { m_longestWait = wait; }
+    // Other limits than kLongestWaitRefining and kLongestWaitWhole, for tests.
+    void setLongestWaits(std::chrono::milliseconds refining, std::chrono::milliseconds whole) {
+        m_longestWaitRefining = refining;
+        m_longestWaitWhole = whole;
+    }
 
 private:
     struct Engine;
@@ -203,7 +210,8 @@ private:
     std::unique_ptr<Blender> m_blender;
     std::optional<PXR_NS::UsdImagingGLRenderParams> m_lastParams;  // the last draw()'s
     std::vector<Failure> m_failuresAhead;                          // drawMirrorLines()'s, for draw() to name
-    std::chrono::milliseconds m_longestWait = kLongestWait;
+    std::chrono::milliseconds m_longestWaitRefining = kLongestWaitRefining;
+    std::chrono::milliseconds m_longestWaitWhole = kLongestWaitWhole;
     bool m_running = true;
     bool m_alone = false;  // the last draw()'s Frame::alone
 };

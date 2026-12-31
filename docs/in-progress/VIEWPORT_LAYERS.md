@@ -198,9 +198,14 @@ Built. Layers are not drawn over an AOV other than color, which shows the base's
   is waited for is asked again and again until it says it has converged, and the frame is shown after that, so the
   viewport is as slow as that renderer.
   - **For any renderer:** it only has to say when it has converged, which §6 asks for anyway.
-  - **Half a second a frame at most** (`kLongestWait`), as the window answers nothing meanwhile. What takes longer,
-    as a path tracer does, is shown as far as it is and refines from there. A picture that only refines isn't waited
-    for again, nor is a halted renderer.
+  - **Not for ever,** as the window answers nothing meanwhile. How long depends on what there is to show before the
+    renderer is done:
+    - **Half a second a frame** (`kLongestWaitRefining`) for one that says how far it has got (`percentDone` or
+      `progressText` in its render stats), as path tracers do. It has a picture of this frame from the start, which is
+      shown as far as it is and refines from there.
+    - **5 seconds** (`kLongestWaitWhole`) for any other. usdcc NPR shows its last picture until the next is whole, so
+      a frame shown before that has the lines of one time over the picture of another (§9.8).
+  - **Once for each change.** A picture that only refines isn't waited for again, nor is a halted renderer.
   - **Not the base.** One that refines is still behind a layer that is done (§10 item 5).
 - **Hiding the base** (`setBaseShown()`). The layers then lie over the background, and the base's renderer neither
   draws nor works between frames.
@@ -543,6 +548,11 @@ compares each picture with the finished one of the same time.
 
 A step has the time in it that writing the picture to a file takes, so only the difference says what waiting costs.
 Embree's is mostly the wait itself, just under the limit.
+
+**On a large stage,** on 2026-12-31: a concert with a dancer, usdcc NPR over usdcc Render, 1854 × 1386, with other work
+on the machine. The lines took 0.7 to 0.9 s a frame, and 1.4 s for the first. With the half second that was the limit for every
+renderer then, none of 15 played frames had its own lines. With 6 s all of them did, also the first ones after playback was
+stopped and started again. usdcc Render's picture was of the right time in both.
 
 **Not run:** Windows and Linux, and Cycles, Arnold, RenderMan, MoonRay and usdcc Render as a layer that is waited for.
 

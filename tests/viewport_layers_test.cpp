@@ -349,7 +349,9 @@ USDCC_TEST(viewport_layers_that_are_waited_for) {
     const auto stage = PXR_NS::UsdStage::CreateInMemory();
     Records records;
     ViewportLayers renderers(standIns(records));
-    renderers.setLongestWait(std::chrono::seconds(60));  // more than the slowest machine needs
+    const std::chrono::seconds ample(60);  // more than the slowest machine needs
+    const std::chrono::milliseconds brief(20);
+    renderers.setLongestWaits(ample, ample);
     ViewportLayers::Frame frame = frameOf(stage);
     std::vector<ViewportLayer> layers{layerOf("1", kEmbree)};
     Record& embree = records[kEmbree];
@@ -384,12 +386,28 @@ USDCC_TEST(viewport_layers_that_are_waited_for) {
     renderers.setRunning(true);
 
     // One that takes longer is shown as far as it is, and refines from there.
-    renderers.setLongestWait(std::chrono::milliseconds(20));
+    renderers.setLongestWaits(brief, brief);
     embree.converged = false;
     ++frame.stageSerial;
     CHECK(asked(0) > 1 && !renderers.isConverged(), "asked until the time is up");
     CHECK(asked(0) == 1, "once a frame after that");
+
+    // One that says how far it has got shows this frame while it refines, so it gets the shorter
+    // wait. Another one has nothing of this frame to show before it's done, and gets the longer.
+    renderers.setLongestWaits(brief, ample);
+    for (const auto& [key, value] : {std::pair("percentDone", PXR_NS::VtValue(12.0)),
+                                     std::pair("progressText", PXR_NS::VtValue(std::string("3/25")))}) {
+        embree.stats = {{key, value}};
+        ++frame.stageSerial;
+        CHECK(asked(0) > 1 && !renderers.isConverged(), "%s: until the shorter time is up", key);
+    }
     embree.converged = true;
+    renderers.setLongestWaits(std::chrono::milliseconds(0), ample);
+    ++frame.stageSerial;
+    CHECK(asked(3) == 1 && !renderers.isConverged(), "no time for one that refines");
+    embree.stats = {{"mirrors", PXR_NS::VtValue(2)}};
+    ++frame.stageSerial;
+    CHECK(asked(3) == 3 && renderers.isConverged(), "but for one that says nothing of its progress");
     embree.throwsLeft = 1;
     ++frame.stageSerial;
     CHECK(renderers.draw(layers, frame).empty(), "one that fails is started afresh as ever");
