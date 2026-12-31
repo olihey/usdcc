@@ -356,7 +356,8 @@ usdcc as it is, and again with three of its tools (text, image, error) added by 
 
 - **A locked screen.** A viewport whose window isn't exposed doesn't draw: its picture is its last
   frame, and `finished` in `screenshot`'s answer says whether the renderer was done. In a picture of
-  the window such a viewport is left black (`captureWindowPreview()`).
+  the window such a viewport is left black, and the Material Editor's preview empty
+  (`captureWindowPreview()`).
 - **The MCP Inspector.**
 - **Windows and Linux,** and any client but Claude Code.
 - **A build with `USDCC_BUILD_MCP=OFF`** was only compiled, the app's own sources, not linked or
