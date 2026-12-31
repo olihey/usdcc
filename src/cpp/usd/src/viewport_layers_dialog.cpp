@@ -115,7 +115,8 @@ public:
         m_wait->setObjectName(QStringLiteral("layerWait"));
         m_wait->setToolTip(
             tr("Shows a frame only once this renderer has drawn it too, so that it isn't behind the others while something "
-               "moves.\nThe viewport is then as slow as this renderer. It waits for half a second a frame at most."));
+               "moves.\nThe viewport is then as slow as this renderer. It waits for 5 seconds a frame at most, or for half a second "
+               "if the renderer shows its picture while it refines."));
         m_settings = new QPushButton(tr("Settings in Viewport Renderer"), this);
         m_settings->setObjectName(QStringLiteral("layerSettings"));
         m_settings->setAutoDefault(false);

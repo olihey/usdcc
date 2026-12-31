@@ -507,7 +507,8 @@ class ViewportLayer:
     def wait_for_picture(self) -> bool:
         """Whether the viewport shows a frame only once this renderer has drawn it too, so that
         it isn't behind the others while something moves. The viewport is then as slow as this
-        renderer, and waits for half a second a frame at most."""
+        renderer, and waits for 5 seconds a frame at most, or for half a second if the renderer
+        shows its picture while it refines."""
         return self._get("wait_for_picture")
 
     @wait_for_picture.setter
