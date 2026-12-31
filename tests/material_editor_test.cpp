@@ -20,6 +20,7 @@
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
 #include "usdcc/usd/usd_shade_graph_model.h"
+#include "usdcc/usd/window_preview.h"
 
 #include <QtNodes/BasicGraphicsScene>
 #include <QtNodes/GraphicsView>
@@ -1167,6 +1168,24 @@ USDCC_TEST(material_editor_preview_shows_the_material) {
     CHECK(restored.preview()->shapeName() == "Cube" && restored.preview()->hdriName() == "venice_sunrise_1k", "the same shape and light");
     CHECK(restored.preview()->hdriRotation() == 45, "turned the same");
     CHECK(!restored.areParametersShown() && restored.isPreviewShown(), "the same parts shown");
+}
+
+// The preview in a picture of the window (docs/done/SESSIONS.md §6.2). Its viewport has no frame
+// on the offscreen platform, so its place holds what the widgets draw there.
+USDCC_TEST(material_editor_preview_without_a_frame_is_as_drawn_in_a_picture) {
+    Fixture f;
+    f.stages.setSelectedPaths(f.stage, {kSurface});
+    settle();
+    const usdcc::usd::ShadingPreviewWidget* preview = f.panel->preview();
+    // On a screen the frame is drawn there: tests/material_preview_picture_check.py looks at it.
+    if (!preview->viewport()->grabFrame().isNull()) return;
+    const QImage drawn = f.window.grab().toImage();
+    const QImage picture = usdcc::usd::captureWindowPreview(&f.window);
+    CHECK(!picture.isNull() && picture.size() == drawn.size(), "a picture of the whole window");
+    const double ratio = drawn.devicePixelRatio();
+    const QRect place(preview->mapTo(&f.window, QPoint(0, 0)) * ratio, preview->size() * ratio);
+    CHECK(place.width() > 0 && drawn.rect().contains(place), "with the preview in it");
+    CHECK(picture.copy(place) == drawn.copy(place), "as its widgets draw it");
 }
 
 USDCC_TEST(material_editor_preview_uses_the_selected_prim) {

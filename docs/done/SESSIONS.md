@@ -438,10 +438,12 @@ Like the other dialogs (`PrimTreeDialog`), its size is remembered.
   its size), as PNG. PNG keeps the UI's text sharp. Stored base64 in the JSON (§3.1).
 - **How** (`captureWindowPreview()`): `QWidget::grab()` of the window, with each viewport's last frame
   (`HydraViewportWindow::grabFrame()`, its framebuffer object) drawn over its place: `grab()` alone leaves
-  the viewports black, as they're native windows of their own. This was the fallback in the plan; it's the
-  only way now. Capturing the screen (`QScreen::grabWindow()`) was tried and dropped: by the window's
-  handle it leaves out the viewport, the screen's area takes whatever covers the window, and a locked
-  screen gives a black picture.
+  the viewports black, as they're native windows of their own. The Material Editor's preview is such a
+  viewport too ([MATERIAL_EDITOR.md](MATERIAL_EDITOR.md) §7.5), and gets its frame the same way. A
+  floating panel is a window of its own and isn't in the picture, nor is its viewport. This was the
+  fallback in the plan; it's the only way now. Capturing the screen (`QScreen::grabWindow()`) was
+  tried and dropped: by the window's handle it leaves out the viewport, the screen's area takes whatever
+  covers the window, and a locked screen gives a black picture.
 - **When**: before the Sessions dialog opens. Saving from the dialog uses that picture.
 - **Last session**: the preview is taken as the window closes (`MainWindow::closing()`).
 

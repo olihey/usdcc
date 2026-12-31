@@ -886,6 +886,10 @@ as the native window gets no context menu event its container would see). The ch
   - It also draws nothing and pauses the renderer, without the button changing, while the preview
     is hidden, the panel's tab isn't showing or the main window is minimized
     (`HydraViewportWindow::isOnScreen()`), as every viewport does. Back on screen, it renders at once.
+- **In a picture of the window** (a session's preview, `usdcc.app.window_picture()` and
+  `panel_picture()`), the preview's last frame is drawn in its place, as a viewport's is
+  (`captureWindowPreview()`, [SESSIONS.md](SESSIONS.md) §6.2): the widgets alone leave the native
+  window's place empty. A preview that isn't exposed stays empty there, as it draws nothing then.
 - **Without OpenGL** (Qt's offscreen platform, which the tests run on), the preview isn't embedded and
   says so. A native child window there gains nothing, and Qt's offscreen backing store crashes when one
   is moved into a floating dock.

@@ -836,8 +836,9 @@ def active_viewport() -> Viewport | None:
 
 
 def window_picture(max_side: int = 0) -> bytes | None:
-    """The main window with its viewports, as the bytes of a PNG, scaled down to ``max_side``
-    pixels on its longer side (0: as it is). It draws itself: other windows may be in front."""
+    """The main window with its viewports and the Material Editor's preview, as the bytes of a
+    PNG, scaled down to ``max_side`` pixels on its longer side (0: as it is). It draws itself:
+    other windows may be in front, and floating panels aren't in it."""
     return _app().window_picture(int(max_side))
 
 
