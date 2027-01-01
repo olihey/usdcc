@@ -15,7 +15,7 @@ Status: **phases 1 to 4 done** (§10.1 says what was built and where it differs 
 
 | What | Where | Note |
 |---|---|---|
-| View panel types, by id (`viewport`, `outliner`, `attributes`, `layers`, `usda`, `materialEditor`, `dependencies`, `viewportRenderer`, plus plugins' and Python's) | `ViewPanelRegistry` (`view_panel_registry.h`), filled in `main.cpp` | `create` makes a panel without docking it; `open()` makes and docks one |
+| View panel types, by id (`viewport`, `outliner`, `attributes`, `layers`, `usda`, `materialEditor`, `dependencies`, `viewportRenderer`, `variantEditor`, plus plugins' and Python's) | `ViewPanelRegistry` (`view_panel_registry.h`), filled in `main.cpp` | `create` makes a panel without docking it; `open()` makes and docks one |
 | The startup layout: Viewport, Outliner and Attributes as three tabs in one area | `main.cpp` | Their names are fixed (`SessionController::Context::fixedPanels`) |
 | A new stage gets a viewport: an empty one, else a new one tabbed beside a viewport | `main.cpp`, `viewportOnStageOpened` | Switched off while a session loads (`sessionLoading`) |
 | The layout across restarts, and in sessions | `MainWindow::saveLayout()`, `layoutState()`/`restoreLayoutState()` | ADS XML in pixels, by objectName |
@@ -164,7 +164,7 @@ one of the same direction is lost when the two are merged (§3.4).
 
 | Key | Type | Meaning |
 |---|---|---|
-| `panel` | string | A `ViewPanelRegistry` id: `viewport`, `outliner`, `attributes`, `layers`, `usda`, `materialEditor`, `dependencies`, `viewportRenderer`, or a plugin's or Python's |
+| `panel` | string | A `ViewPanelRegistry` id: `viewport`, `outliner`, `attributes`, `layers`, `usda`, `materialEditor`, `dependencies`, `viewportRenderer`, `variantEditor`, or a plugin's or Python's |
 | `title` | string | The tab's title instead of the usual one |
 | `optionsPinned` | bool | Pin the panel's options (`ViewPanel::setOptionsPinned()`) |
 | `state` | object | Given to the panel's `restoreSessionState()` when the workspace makes it ([SESSIONS.md](SESSIONS.md) §2.4): a viewport's renderer, an Outliner's type filter, a Python panel's own state. A panel reused from before keeps its own state |

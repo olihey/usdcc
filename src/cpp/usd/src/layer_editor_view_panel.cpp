@@ -24,7 +24,7 @@
 #include "usdcc/usd/undo_manager.h"
 #include "usdcc/usd/prim_tree_dialog.h"
 #include "usdcc/usd/usda_preview_dialog.h"
-#include "usdcc/usd/variant_editor_dialog.h"
+#include "usdcc/usd/variant_editor_view_panel.h"
 #include "usdcc/usd/viewport_view_panel.h"
 
 #include <pxr/usd/sdf/fileFormat.h>

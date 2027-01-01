@@ -7,7 +7,7 @@
 #include "usdcc/usd/property_sheet.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
-#include "usdcc/usd/variant_editor_dialog.h"
+#include "usdcc/usd/variant_editor_view_panel.h"
 
 #include <pxr/usd/usd/prim.h>
 

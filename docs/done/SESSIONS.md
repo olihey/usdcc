@@ -96,6 +96,7 @@ What each panel would store:
 | USDA | What it shows (a layer, flattened, or a file) and the scroll position. **Done.** |
 | Python panels | Whatever `save_state()` returns (anything that converts to JSON); `restore_state(state)` gets it back. **Done.** |
 | Viewport Renderer | The viewport picked, by its panel's name, and the layer ([VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §7). **Done.** |
+| Variant Editor | The prim and the variant set it shows, and whether it's pinned to them ([VARIANT_EDITOR.md](VARIANT_EDITOR.md) §4). **Done.** |
 | Attributes, Material Editor | Nothing of their own: they show the selection, which the stage brings back. |
 | Layer Editor, Dependencies | Nothing yet: they come back as they start. |
 

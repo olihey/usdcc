@@ -10,7 +10,7 @@
 #include "usdcc/usd/asset_source_refresh.h"
 #include "usdcc/usd/current_stage_ui.h"
 #include "usdcc/usd/stage_names.h"
-#include "usdcc/usd/variant_editor_dialog.h"
+#include "usdcc/usd/variant_editor_view_panel.h"
 
 #include <pxr/usd/sdf/layer.h>
 
