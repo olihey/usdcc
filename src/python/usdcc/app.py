@@ -376,7 +376,7 @@ def primvar_colorizers() -> dict[str, str]:
 class ViewportLayer:
     """A renderer drawn over a viewport's own (docs/in-progress/VIEWPORT_LAYERS.md):
     ``Viewport.layers()``, ``Viewport.add_layer()``. It shows the viewport's stage, time and
-    camera. Its properties can be set, as Renderer > Layers > Edit Layers... does. Once it's
+    camera. Its properties can be set, as the Viewport Layers panel does. Once it's
     removed, every call but ``exists()`` raises ValueError.
     """
 

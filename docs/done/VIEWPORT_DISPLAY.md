@@ -293,7 +293,7 @@ Display options' model: app-wide defaults with a viewport's own overrides.
     way to its viewport's own renderer, a closed viewport to the one used last until it's open again, and a
     deleted one for good. With no open viewport on its stage it says so.
   - **Settings in Viewport Renderer** in the Renderer menu (the options menu's and the HUD's), in a layer's
-    submenu and in Edit Layers brings forward a panel that shows those settings already; else it sets one that
+    submenu and in the Viewport Layers panel brings forward a panel that shows those settings already; else it sets one that
     is on Last Used Viewport; else it opens one (`ViewportRendererViewPanel::showFor()`). A viewport can use it
     without a stage.
   - **Sessions** keep the viewport picked, by its panel's name, and the layer. A plain restart brings the

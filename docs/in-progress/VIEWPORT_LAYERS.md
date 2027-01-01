@@ -5,8 +5,8 @@ Cycles, say, or a delegate of a studio's own that draws lines, annotations or si
 whatever renderer the artist works with. The viewport's own renderer is the **base**, and this plan adds
 a list of **layers** on top, each with a delegate, settings and a way to blend of its own.
 
-**Status:** all phases are built (§9): layers are added and edited in the Renderer menu, its Edit
-Layers dialog and Python, each with a pass, a blend, a render scale and settings of its own, drawn over the
+**Status:** all phases are built (§9): layers are added and edited in the Renderer menu, the
+Viewport Layers panel and Python, each with a pass, a blend, a render scale and settings of its own, drawn over the
 viewport's renderer, picked, named in the HUD and kept by sessions. A renderer whose picture is finished draws
 again only when something in it changes. They ran on macOS only (§9.3, §9.5, §9.6, §9.8, §9.9). Windows and Linux are
 still to run, with the shared arena of §10 item 1. "Checked" means read in this repository, in HVT's
@@ -231,14 +231,19 @@ Built. Layers are not drawn over an AOV other than color, which shows the base's
 - **Renderer menu > Layers:** the layers top to bottom, each a submenu with **Show**, **Shading**
   (Storm only), **Opacity** (100, 75, 50 or 25 %), **Wait for Its Picture** (§5),
   **Settings in Viewport Renderer**, its renderer's commands and **Remove**, then **Add Layer** with the renderers and
-  **Edit Layers...**. A Storm layer starts in Hidden Line, as its surfaces would cover the base; another one in Smooth Shaded.
+  **Edit Layers**. A Storm layer starts in Hidden Line, as its surfaces would cover the base; another one in Smooth Shaded.
   Under the layers is the base, with **Show** (§5) and its **Settings in Viewport Renderer**.
-- **Edit Layers...** is a small dialog that stays open beside the viewport: the list, which is put in order by
+- **The Viewport Layers panel** (`viewport_layers_view_panel.h`, type `viewportLayers`) has the list, which is put in order by
   dragging or with buttons, and the picked layer's name, renderer, shading mode, pass, blend, opacity, render scale and
   whether it is waited for. Its **Settings in Viewport Renderer**, as the one in the submenu, shows the layer's
   own values in that panel ([VIEWPORT_DISPLAY.md](../done/VIEWPORT_DISPLAY.md) §7), which goes back to the
   viewport's when the layer is removed. The base has the last row, with a tick to show or hide it. Edits apply
   at once.
+  - **It follows the current stage** and shows the layers of the viewport used last on it, unless it's made for
+    another stage than the current one. Its **Showing** list picks a viewport to stay on. Both are as in the Viewport
+    Renderer panel, which has the same base class (`ViewportTargetViewPanel`).
+  - **Edit Layers** brings forward a panel that shows this viewport already; else it sets one that is on Last Used
+    Viewport; else it opens one (`ViewportLayersViewPanel::showFor()`). View Panels opens one too.
 - **The HUD** names the layers that are on beside the renderer (`+ Lines, Embree`), so a strange picture isn't
   a mystery. A click on them opens the Layers menu. Each that hasn't converged has a line of its own at the
   bottom right (`Embree: converging 12%`).
@@ -294,7 +299,7 @@ Built. Layers are not drawn over an AOV other than color, which shows the base's
 |---|---|---|
 | **0. Spike** | **Run on macOS (2026-12-26, §9.1).** In `tools/hvt_spike`, section `layers`: a second engine that isn't Storm on top, each of the packs in turn. A framebuffer each, and the blend pass | Known for each renderer: is its background transparent, is its depth right. The picture under a transparent layer is unchanged, byte for byte. Two engines in one GL context survive switches, resizes and being freed in any order, on all three platforms |
 | **1. One layer** | **Built, run on macOS (2026-12-26, §9.3).** `ViewportLayers` with Over, opacity and the state of §5's table; the menu's Add Layer and check marks; sessions | Storm's Hidden Line over Cycles, and Embree over Storm, stay right through a camera move, an edit, a resize, a stage change, a pause and a renderer switch, also on Windows and Linux with a shared arena. How long `render()` blocks and how playback runs are measured in the app and written here. A viewport without layers is byte-identical to before (`tools/hvt_frames`) |
-| **2. Several, and editing them** | **Built, run on macOS (2026-12-26, §9.5).** The Edit Layers dialog, order, Depth Tested, a pass per layer, picking through layers, the HUD, Python | Three layers with a pass each; a prim only a layer shows can be picked; the Python tests pass |
+| **2. Several, and editing them** | **Built, run on macOS (2026-12-26, §9.5).** The Edit Layers dialog (a panel since 2027-01-01, §6), order, Depth Tested, a pass per layer, picking through layers, the HUD, Python | Three layers with a pass each; a prim only a layer shows can be picked; the Python tests pass |
 | **3. Only what changed** | **Built, run on macOS (2026-12-26, §9.6).** Pictures kept between frames, sharing an index on Storm, a render scale per layer | A converged Storm layer isn't drawn while the base refines. The frame times with and without layers are written here |
 
 **Tests:** the window's tests run offscreen, without GL, so they cover the list, sessions, Python and what

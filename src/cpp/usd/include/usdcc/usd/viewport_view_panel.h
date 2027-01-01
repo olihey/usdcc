@@ -37,6 +37,7 @@ namespace usdcc::usd {
 struct RendererCommand;
 class StageManager;
 class HydraViewportWindow;
+class ViewportLayersViewPanel;
 class ViewportRendererViewPanel;
 class ViewportViewPanel;
 
@@ -265,8 +266,9 @@ public:
     ViewportRendererViewPanel* showRendererSettings(const std::string& layer = {});
 
     // The layers over the renderer (docs/in-progress/VIEWPORT_LAYERS.md §6) are
-    // hydraWindow()'s. This opens Edit Layers...
-    QDialog* showLayersDialog();
+    // hydraWindow()'s. This shows them in a Viewport Layers panel
+    // (ViewportLayersViewPanel::showFor()): what Edit Layers does. Makes this the active viewport.
+    ViewportLayersViewPanel* showLayersPanel();
     // Overrides one of a layer's settings, or drops the override.
     void setLayerSetting(const std::string& id, const PXR_NS::TfToken& key, const std::optional<PXR_NS::VtValue>& value);
 
@@ -493,7 +495,6 @@ private:
     ViewportDisplayOverrides m_displayOverrides;
     QPointer<QDialog> m_displayDialog;
     RendererOverrides m_rendererOverrides;
-    QPointer<QDialog> m_layersDialog;
     // The setup of the stage that this viewport was last saved to or loaded from.
     struct StageSetupLink {
         PXR_NS::SdfPath path;
