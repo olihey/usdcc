@@ -20,18 +20,33 @@
 #include "usdcc/usd/usda_view_panel.h"
 #include "usdcc/usd/stage_diff_view_panel.h"
 #include "usdcc/usd/validation_view_panel.h"
+#include "usdcc/usd/viewport_layers_view_panel.h"
 #include "usdcc/usd/viewport_renderer_view_panel.h"
 #include "usdcc/usd/viewport_view_panel.h"
 
 #include <QObject>
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <set>
 #include <utility>
 #include <vector>
 
 namespace usdcc::app {
+
+namespace {
+// Opens a `Panel`, one of those a viewport's menu asks for. Also without a stage: a viewport has
+// a renderer and layers then too.
+template <class Panel>
+std::function<Panel*(const usd::StageRefPtr&)> viewportPanelOpener(ui::MainWindow& window, const ui::ViewPanelRegistry& panelTypes) {
+    return [&window, &panelTypes](const usd::StageRefPtr& stage) -> Panel* {
+        ui::ViewPanel* panel = panelTypes.create(QString::fromLatin1(Panel::kPanelType), stage, window.dockManager(), &window);
+        if (panel) ui::ViewPanelRegistry::dock(panel, window.dockManager());
+        return qobject_cast<Panel*>(panel);
+    };
+}
+}  // namespace
 
 void registerPanelTypes(AppContext& ctx) {
     usd::StageManager& stageManager = *ctx.stageManager;
@@ -89,13 +104,14 @@ void registerPanelTypes(AppContext& ctx) {
                        return new usd::ViewportRendererViewPanel(&stageManager, stage, title, parent);
                    });
     ctx.hooks.install(&usd::ViewportRendererViewPanel::setOpenHook,
-                      [&window, &panelTypes](const usd::StageRefPtr& stage) -> usd::ViewportRendererViewPanel* {
-                          ui::ViewPanel* panel = panelTypes.create(QString::fromLatin1(usd::ViewportRendererViewPanel::kPanelType),
-                                                                   stage, window.dockManager(), &window);
-                          // Also without a stage: a viewport has a renderer then too.
-                          if (panel) ui::ViewPanelRegistry::dock(panel, window.dockManager());
-                          return qobject_cast<usd::ViewportRendererViewPanel*>(panel);
-                      });
+                      viewportPanelOpener<usd::ViewportRendererViewPanel>(window, panelTypes));
+    // The layers over a viewport's renderer (docs/in-progress/VIEWPORT_LAYERS.md §6).
+    panelTypes.add(QString::fromLatin1(usd::ViewportLayersViewPanel::kPanelType), QObject::tr("Viewport Layers"),
+                   [&stageManager](const usd::StageRefPtr& stage, const QString& title, QWidget* parent) -> ui::ViewPanel* {
+                       return new usd::ViewportLayersViewPanel(&stageManager, stage, title, parent);
+                   });
+    ctx.hooks.install(&usd::ViewportLayersViewPanel::setOpenHook,
+                      viewportPanelOpener<usd::ViewportLayersViewPanel>(window, panelTypes));
     panelTypes.add(QStringLiteral("dependencies"), QObject::tr("Dependencies"),
                    [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,
                                                 QWidget* parent) -> ui::ViewPanel* {

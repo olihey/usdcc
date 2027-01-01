@@ -24,10 +24,10 @@
 #include "usdcc/usd/prim_context_menu.h"
 #include "usdcc/usd/renderer_hints.h"
 #include "usdcc/usd/renderer_settings.h"
+#include "usdcc/usd/viewport_layers_view_panel.h"
 #include "usdcc/usd/viewport_renderer_view_panel.h"
 #include "render/setting_sections.h"
 #include "renderer_command_dialog.h"
-#include "viewport_layers_dialog.h"
 #include "usdcc/usd/scene_bounds.h"
 #include "usdcc/usd/stage_camera.h"
 #include "usdcc/usd/stage_manager.h"
@@ -1507,12 +1507,9 @@ ViewportRendererViewPanel* ViewportViewPanel::showRendererSettings(const std::st
     return ViewportRendererViewPanel::showFor(this, layer);
 }
 
-QDialog* ViewportViewPanel::showLayersDialog() {
-    if (!m_layersDialog) m_layersDialog = makeViewportLayersDialog(this);
-    m_layersDialog->show();
-    m_layersDialog->raise();
-    m_layersDialog->activateWindow();
-    return m_layersDialog;
+ViewportLayersViewPanel* ViewportViewPanel::showLayersPanel() {
+    makeActive();
+    return ViewportLayersViewPanel::showFor(this);
 }
 
 void ViewportViewPanel::setLayerSetting(const std::string& id, const PXR_NS::TfToken& key,
@@ -2347,7 +2344,7 @@ void ViewportViewPanel::addLayerEntries(QMenu* menu) {
         action->setObjectName(QStringLiteral("addLayer_%1").arg(QString::fromStdString(renderer.GetString())));
         connect(action, &QAction::triggered, this, [this, renderer]() { m_viewport->addLayer(renderer); });
     }
-    QAction* edit = menu->addAction(tr("Edit Layers..."), this, [this]() { showLayersDialog(); });
+    QAction* edit = menu->addAction(tr("Edit Layers"), this, [this]() { showLayersPanel(); });
     edit->setObjectName(QStringLiteral("editLayers"));
 }
 

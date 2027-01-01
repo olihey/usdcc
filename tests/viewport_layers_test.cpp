@@ -10,6 +10,7 @@
 #include "usdcc/tools/tool_set.h"
 #include "usdcc/usd/hydra_viewport_window.h"
 #include "usdcc/usd/stage_manager.h"
+#include "usdcc/usd/viewport_layers_view_panel.h"
 #include "usdcc/usd/viewport_renderer_view_panel.h"
 #include "usdcc/usd/viewport_view_panel.h"
 
@@ -24,14 +25,12 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
-#include <QDialog>
 #include <QDoubleSpinBox>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
-#include <QPointer>
 #include <QPushButton>
 #include <QSpinBox>
 
@@ -49,6 +48,7 @@ using usdcc::usd::ShadingMode;
 using usdcc::usd::ViewportHydra;
 using usdcc::usd::ViewportLayer;
 using usdcc::usd::ViewportLayers;
+using usdcc::usd::ViewportLayersViewPanel;
 using usdcc::usd::ViewportRendererViewPanel;
 using usdcc::usd::ViewportViewPanel;
 
@@ -774,27 +774,26 @@ USDCC_TEST(viewport_layers_without_the_base) {
     CHECK(window->isBaseShown(), "and back with the last one gone");
 }
 
-USDCC_TEST(viewport_layers_dialog) {
+USDCC_TEST(viewport_layers_panel) {
     TestSettings testSettings;
     usdcc::usd::StageManager stages;
     auto panel = std::make_unique<ViewportViewPanel>(&stages, nullptr, std::make_shared<usdcc::tools::ToolSet>(), nullptr);
     usdcc::usd::HydraViewportWindow* window = panel->hydraWindow();
-    const QPointer<QDialog> dialog = panel->showLayersDialog();
-    CHECK(dialog && panel->showLayersDialog() == dialog, "one at a time");
-    if (!dialog) return;
-    auto* list = dialog->findChild<QListWidget*>("layersList");
-    auto* name = dialog->findChild<QLineEdit*>("layerName");
-    auto* shading = dialog->findChild<QComboBox*>("layerShading");
-    auto* blend = dialog->findChild<QComboBox*>("layerBlend");
-    auto* renderer = dialog->findChild<QComboBox*>("layerRenderer");
-    auto* pass = dialog->findChild<QComboBox*>("layerPass");
-    auto* opacity = dialog->findChild<QDoubleSpinBox*>("layerOpacity");
-    auto* scale = dialog->findChild<QComboBox*>("layerScale");
-    auto* wait = dialog->findChild<QCheckBox*>("layerWait");
-    auto* up = dialog->findChild<QPushButton*>("layersUp");
-    auto* down = dialog->findChild<QPushButton*>("layersDown");
-    auto* remove = dialog->findChild<QPushButton*>("layersRemove");
-    auto* settings = dialog->findChild<QPushButton*>("layerSettings");
+    ViewportLayersViewPanel layersPanel(&stages, nullptr);
+    layersPanel.show();  // it follows what changes only while it can be seen
+    auto* list = layersPanel.findChild<QListWidget*>("layersList");
+    auto* name = layersPanel.findChild<QLineEdit*>("layerName");
+    auto* shading = layersPanel.findChild<QComboBox*>("layerShading");
+    auto* blend = layersPanel.findChild<QComboBox*>("layerBlend");
+    auto* renderer = layersPanel.findChild<QComboBox*>("layerRenderer");
+    auto* pass = layersPanel.findChild<QComboBox*>("layerPass");
+    auto* opacity = layersPanel.findChild<QDoubleSpinBox*>("layerOpacity");
+    auto* scale = layersPanel.findChild<QComboBox*>("layerScale");
+    auto* wait = layersPanel.findChild<QCheckBox*>("layerWait");
+    auto* up = layersPanel.findChild<QPushButton*>("layersUp");
+    auto* down = layersPanel.findChild<QPushButton*>("layersDown");
+    auto* remove = layersPanel.findChild<QPushButton*>("layersRemove");
+    auto* settings = layersPanel.findChild<QPushButton*>("layerSettings");
     CHECK(list && name && shading && blend && renderer && pass && opacity && scale && wait && up && down && remove && settings, "its fields");
     if (!(list && name && shading && blend && renderer && pass && opacity && scale && wait && up && down && remove && settings)) return;
     CHECK(list->count() == 1 && list->item(0)->text() == "Base" && !(list->item(0)->flags() & Qt::ItemIsUserCheckable) &&
@@ -906,7 +905,7 @@ USDCC_TEST(viewport_layers_menu) {
         QMenu menu;
         Opener::populate(panel.get(), &menu);
         auto* layers = menu.findChild<QMenu*>("viewportLayersMenu");
-        CHECK(layers && layers->actions().size() == 6, "two layers, the base, a separator, Add Layer and Edit Layers...");
+        CHECK(layers && layers->actions().size() == 6, "two layers, the base, a separator, Add Layer and Edit Layers");
         if (layers && layers->actions().size() == 6) {
             CHECK(layers->actions()[0]->menu()->objectName() == "viewportLayer_2" &&
                       layers->actions()[1]->menu()->objectName() == "viewportLayer_1" &&
