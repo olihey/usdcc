@@ -20,6 +20,7 @@
 #include "usdcc/usd/usda_view_panel.h"
 #include "usdcc/usd/stage_diff_view_panel.h"
 #include "usdcc/usd/validation_view_panel.h"
+#include "usdcc/usd/variant_editor_view_panel.h"
 #include "usdcc/usd/viewport_layers_view_panel.h"
 #include "usdcc/usd/viewport_renderer_view_panel.h"
 #include "usdcc/usd/viewport_view_panel.h"
@@ -231,6 +232,18 @@ void registerPanelTypes(AppContext& ctx) {
                               if (panel) bringForward(panel);
                           });
     }
+    // A prim's variant sets, and what their variants change (docs/done/VARIANT_EDITOR.md §4).
+    panelTypes.add(QString::fromLatin1(usd::VariantEditorViewPanel::kPanelType), QObject::tr("Variant Editor"),
+                   [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,
+                                                QWidget* parent) -> ui::ViewPanel* {
+                       return new usd::VariantEditorViewPanel(&stageManager, stage, undoManager, title, parent);
+                   });
+    ctx.hooks.install(&usd::VariantEditorViewPanel::setOpenHook,
+                      [&window, &panelTypes](const usd::StageRefPtr& stage) -> usd::VariantEditorViewPanel* {
+                          return qobject_cast<usd::VariantEditorViewPanel*>(
+                              panelTypes.open(QString::fromLatin1(usd::VariantEditorViewPanel::kPanelType), stage,
+                                              window.dockManager(), &window));
+                      });
     // The schemas USD has registered (docs/done/SCHEMAS.md §4).
     panelTypes.add(QStringLiteral("schemas"), QObject::tr("Schemas"),
                    [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,

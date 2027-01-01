@@ -1,14 +1,14 @@
 # Variant Editor
 
 Author variants without leaving the app's normal tools. The Attribute Editor manages a prim's variant sets, and
-each set has an edit button that opens a dialog for its variants. To change what a variant does, the dialog enters
-a **variant edit mode**: the stage's edit target becomes that variant, so the Attribute Editor, gizmos and Outliner
+each set has an edit button that shows its variants in the Variant Editor, a view panel. To change what a variant
+does, the panel enters a **variant edit mode**: the stage's edit target becomes that variant, so the Attribute Editor, gizmos and Outliner
 author into it, with no second attribute editor to build.
 
 ## 1. Where it lives
 
 - `variant_actions.h`: sets and variants, each one undo step, and what a variant holds.
-- `variant_editor_dialog.h`: the dialog, the banner and the set actions that ask for a name.
+- `variant_editor_view_panel.h`: the panel, the banner and the set actions that ask for a name.
 - `Stage`: the mode (`enterVariantEdit()`, `exitVariantEdit()`, `variantEdit()`, `variantEditChanged`).
 - `editTargetReaches()` in `stage.h` and `prim_actions::isEditable()`, `canRename()`: what can be edited during it.
 
@@ -64,35 +64,56 @@ Variant: look   [ red         v ]  [pencil]  [...]
 ```
 
 - **The combo** works as before. When the selection names a variant that doesn't exist, a warning line under it says so.
-- **The pencil** opens the dialog (§4) on that set.
+- **The pencil** shows that set in the Variant Editor (§4).
 - **The ⋮ menu:** Clear Selection, Rename Set, Remove Set. Rename and Remove are disabled, with the reason in the
   tooltip, when the set's definition isn't in the current layer.
 - **The section's + menu** gains Variant Set, asking for the set's name and first variant, and selecting that variant.
 - **The prim context menu's** Variants submenu gains Edit Variants for each set.
 - **Instance proxies** stay read-only, as everywhere else.
 
-## 4. The dialog
+## 4. The panel
 
-Non-modal, so the Attribute Editor, Outliner and viewport stay usable, which also rules out a modal dialog for the mode in
-§5. A dialog rather than a ViewPanel because it's about one set of one prim, and it's opened to do a job and closed.
-It uses the existing preview-window pattern, with one window per stage, prim and set.
+`VariantEditorViewPanel`, a view panel type (`variantEditor`): in View > View Panels and Stages > (a stage) > Views, docked,
+floated and duplicated as any other, and kept by layouts, workspaces and sessions.
 
 ```
-Variants of look on /Chair
-+-----------------------+------------------------------------+
-| red  (selected)       | What it changes    Value           |
-| blue                  |   note             "in red"     [x]|
-| green  from base.usda |   v Seat           over         [x]|
-|                       |       size         3            [x]|
-|                       |   OnlyInRed        def Sphere   [x]|
-|                       | 4 opinions                         |
-| Add Rename Dup Remove |                                    |
-+-----------------------+------------------------------------+
-| [ Edit Variant ]                                   [ Close ]|
-+------------------------------------------------------------+
+[=] [ chair.usda            v ] [Pin]
+/Chair
+Set: [ look                       v ]
++-----------------------------------+
+| red  (selected)                   |
+| blue                              |
+| green  from base.usda             |
+|                                   |
+| Add   Rename   Duplicate   Remove |
+| [          Edit Variant          ]|
++-----------------------------------+
+| What it changes    Value          |
+|   note             "in red"    [x]|
+|   v Seat           over        [x]|
+|       size         3           [x]|
+|   OnlyInRed        def Sphere  [x]|
+| 4 opinions                        |
++-----------------------------------+
 ```
 
-**Left, the variants**
+**Which set it shows**
+- **It follows the selection:** the selected prim's variant sets, or those of the nearest prim above it that has any. Going
+  from one prim to the next, it stays on the set of the same name if there is one. A prim with no set at or above it
+  changes nothing.
+- **The Set list** picks another set of the prim.
+- **Pin** keeps it on its set. It also stays while a variant of that set is being edited (§5).
+- **The pencil and Edit Variants** (§3) use a panel that shows that set, else one that's neither pinned nor editing, else
+  open a new one (`showFor()`).
+- **When its set goes** (removed, renamed or undone), it shows another set of the prim, else what the selection leads to, else
+  says there's nothing. A pinned one waits for its set to come back.
+- **A renamed or moved prim** is followed.
+- **A session** keeps the set and the pin.
+
+**Its layout** is for a tall column, where it mostly sits: the variants, and below them, with two thirds of the height, what
+the selected one changes. In a panel wider than it is high the two are side by side, and the set is beside the prim.
+
+**The variants**
 - **Add, Rename, Duplicate, Remove,** each one undo step in the current layer. Names are validated before USD sees them.
 - **Which layer defines it:** a variant from another layer says so. It can be edited, which writes an override in the
   current layer, but Rename and Remove are disabled.
@@ -101,14 +122,14 @@ Variants of look on /Chair
 - **Remove asks first** only when the variant holds opinions, saying how many. Undo also covers it.
 - Clicking a variant only shows its contents. It doesn't change the selection or the scene.
 
-**Right, what the variant changes**
+**What the variant changes**
 - A tree of its opinions: prims, attributes with values, relationships, arcs. It's read from the spec, so it works for
   unselected variants.
 - **× removes an opinion.** Removing the last one under a prim also cleans up its empty `over`.
 - A click on a prim selects it in the stage when it exists under the current selection.
 - Opinions of the variant in other layers are listed under "In base.usda", without an ×.
 
-**Edit Variant** enters the mode for the variant on the left.
+**Edit Variant** enters the mode for the selected variant.
 
 ## 5. Variant edit mode
 
@@ -121,9 +142,9 @@ within a variant", and also prims, transforms, arcs, schemas and relationships.
 3. Set the stage's edit target to the variant, in the layer that was current.
 
 **While in it**
-- **It's obvious:** an amber banner in the dialog and the Attribute Editor, "Editing look=red on /Chair", with an Exit button.
+- **It's obvious:** an amber banner in the Variant Editor and the Attribute Editor, "Editing look=red on /Chair", with an Exit button.
   The status bar's editing label (`main.cpp:539`) and the Layer Editor's current row say the same.
-- **Other variants:** clicking one on the left and Edit Variant switches straight to it. Edits so far stay in the old one.
+- **Other variants:** clicking one in the list and Edit Variant switches straight to it. Edits so far stay in the old one.
 - **Another set** can't be entered while in the mode: exit first. So there's one level of nesting for now (§6).
 - **Prims outside `/Chair` and its children are read-only** (trap 1): the Attribute Editor, Outliner and prim actions
   all ask `isEditable()`, the gizmos draw nothing for them, and the Attribute Editor says why. Selecting them to look at
@@ -137,7 +158,9 @@ within a variant", and also prims, transforms, arcs, schemas and relationships.
   as it was: `SdfLayer` has no public way to clear a dirty mark. Save skips it, as an anonymous layer.
 
 **Leaving**
-- The Exit button, the dialog closing, or anything else changing the edit target, such as picking a layer in the Layer Editor.
+- The Exit button, or anything else changing the edit target, such as picking a layer in the Layer Editor.
+- The last Variant Editor on the stage going: closed, or switched to another stage. So there's always one to leave from,
+  unless a script entered the mode or a session restored it.
 - Also when the variant stops existing, for example undoing its creation. A stage change checks for this.
 - It sets the edit target back to the plain layer, and restores the session-layer selection remembered on entry.
 - A selected prim that existed only in the variant disappears, and the selection has to cope with that.
@@ -146,15 +169,17 @@ within a variant", and also prims, transforms, arcs, schemas and relationships.
 - `Stage::setEditTargetLayer()` compares the whole target, so setting the same layer leaves the variant.
 - `compositionArcs()`: an arc in the variant being edited is editable; the plain prim's aren't, meanwhile.
 - `XformStack` removes an op's attribute only when the variant holds its one opinion, not just the same layer.
-- A variant that stops existing (an undo of its creation) ends the mode: the dialog checks, as it's always open during it.
+- A variant that stops existing (an undo of its creation) ends the mode: every open Variant Editor checks it for its stage,
+  whichever set it shows.
 
 ## 6. Decisions
 
-- **A dialog, not a ViewPanel:** it's about one set of one prim, opened for a job and closed.
-- **Edit through the app's tools,** not an attribute table in the dialog: everything already works there, and there's
+- **A view panel, like the other editors:** it was a dialog for one set of one prim until 2027-01-01. As a panel it docks
+  beside the tools the mode is used with, and follows the selection from prim to prim.
+- **Edit through the app's tools,** not an attribute table in the panel: everything already works there, and there's
   one way to edit.
 - **The selection is in the session layer during the mode,** so that opening a variant to look at it never changes the file.
 - **Prims outside the variant are read-only,** staying in the mode, rather than warning, or leaving when one is selected.
 
-**Later:** entering a set nested in a variant (they can be created, and the dialog lists them), Python bindings for the
+**Later:** entering a set nested in a variant (they can be created, and the panel lists them), Python bindings for the
 mode, and capturing changes made outside the mode into a variant.

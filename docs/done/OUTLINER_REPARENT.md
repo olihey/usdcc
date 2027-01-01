@@ -118,7 +118,7 @@ After a move the old path means nothing. These have to follow it, on undo and re
 - **The selection,** which the Attribute Editor and viewport follow. `onPrimRenamed` does this for rename, and only forwards.
 - **The Outliner's expanded rows,** saved by path, so a moved subtree would collapse.
 - **The transform tool's target op** (`Stage::m_targetPrim`), which is otherwise cleared.
-- **An open Variant Editor,** which closes when its prim goes. That's acceptable.
+- **An open Variant Editor,** which stays on its prim.
 
 **So:** `Stage::primsMoved` carries the old and new paths, fired from the undo step itself so that undo and redo announce the move too.
 Rename uses it, which also fixed its selection after undo.

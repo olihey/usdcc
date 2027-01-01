@@ -36,7 +36,7 @@
 #include "usdcc/usd/promote_schema_dialog.h"
 #include "usdcc/usd/usda_preview_dialog.h"
 #include "usdcc/usd/variant_actions.h"
-#include "usdcc/usd/variant_editor_dialog.h"
+#include "usdcc/usd/variant_editor_view_panel.h"
 #include "usdcc/usd/properties/attribute_binding.h"
 #include "usdcc/usd/properties/category_section.h"
 #include "usdcc/usd/properties/number_field.h"
@@ -1420,7 +1420,7 @@ void PropertySheet::addVariantSetRowActions(PropertyRow* row, const std::string&
     QToolButton* edit = properties::iconButton(QStringLiteral(":/usdcc/theme/pencil.png"),
                                                tr("Edit the variants of %1").arg(qs(set)), row);
     connect(edit, &QToolButton::clicked, this, [this, path, set]() {
-        showVariantEditor(m_stageManager, m_stage, m_undoManager.get(), path, set, this);
+        VariantEditorViewPanel::showFor(m_stage, path, set);
     });
     row->addTrailingWidget(edit);
 

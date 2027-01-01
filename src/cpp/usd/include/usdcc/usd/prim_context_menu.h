@@ -23,7 +23,7 @@ class UndoManager;
 // What the Outliner's prim menu acts on (docs/done/OUTLINER_CONTEXT_MENU.md).
 struct PrimMenuContext {
     UndoManager* undo = nullptr;
-    StageManager* stageManager = nullptr;  // for the Variant Editor and Create to select prims; may be null
+    StageManager* stageManager = nullptr;  // for Create, the clipboard and Delete; may be null
     StageRefPtr stage;
     // The selection, which Active, Visibility, Load and Copy Path act on.
     std::vector<PXR_NS::SdfPath> paths;

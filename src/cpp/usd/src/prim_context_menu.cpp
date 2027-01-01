@@ -15,7 +15,7 @@
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
 #include "usdcc/usd/usda_preview_dialog.h"
-#include "usdcc/usd/variant_editor_dialog.h"
+#include "usdcc/usd/variant_editor_view_panel.h"
 #include "usdcc/usd/viewport_view_panel.h"
 
 #include <pxr/usd/usd/stage.h>
@@ -274,9 +274,7 @@ void populatePrimMenu(QMenu* menu, const PrimMenuContext& context) {
                 prim_actions::clearVariant(undo, stage, path, setName);
             });
             readOnlyIf(clear, !prim_actions::isEditable(clicked));
-            QAction* edit = set->addAction(tr("Edit Variants..."), menu, [stageManager = context.stageManager, &undo, stage, path, setName, parent = context.dialogParent]() {
-                showVariantEditor(stageManager, stage, &undo, path, setName, parent);
-            });
+            QAction* edit = set->addAction(tr("Edit Variants"), menu, [stage, path, setName]() { VariantEditorViewPanel::showFor(stage, path, setName); });
             readOnlyIf(edit, !prim_actions::isEditable(clicked));
             // The set baked at its selection (docs/in-progress/COPY_AND_FLATTEN.md §6.4).
             flatten_actions::addFlattenVariantSetEntry(set, menu, &undo, stage, path, setName);
