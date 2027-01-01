@@ -24,7 +24,6 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QResizeEvent>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -437,9 +436,10 @@ VariantEditorViewPanel* VariantEditorViewPanel::showFor(const StageRefPtr& stage
 }
 
 bool VariantEditorViewPanel::eventFilter(QObject* watched, QEvent* event) {
-    if (watched == m_body && event->type() == QEvent::Resize) {
-        const QSize size = static_cast<QResizeEvent*>(event)->size();
-        const bool beside = size.width() > size.height() && size.width() >= usdcc::ui::scaled::pixels(kBesideWidth);
+    // A layout request: a larger font or scale can need more width than there is.
+    if (watched == m_body && (event->type() == QEvent::Resize || event->type() == QEvent::LayoutRequest)) {
+        const QSize size = m_body->size();
+        const bool beside = size.width() > size.height() && size.width() >= besideWidth();
         const Qt::Orientation wanted = beside ? Qt::Horizontal : Qt::Vertical;
         if (m_splitter->orientation() != wanted) arrange(wanted);
     }
@@ -449,8 +449,19 @@ bool VariantEditorViewPanel::eventFilter(QObject* watched, QEvent* event) {
     return ViewPanel::eventFilter(watched, event);
 }
 
+int VariantEditorViewPanel::besideWidth() const {
+    // The same whichever way they are arranged, or the two would alternate.
+    const QMargins margins = m_body->layout()->contentsMargins();
+    const int both = m_splitter->widget(0)->minimumSizeHint().width() + m_tree->minimumSizeHint().width();
+    const int around = margins.left() + margins.right() + m_splitter->handleWidth() + usdcc::ui::scaled::pixels(6);
+    return std::max(usdcc::ui::scaled::pixels(kBesideWidth), both + around);
+}
+
 void VariantEditorViewPanel::arrange(Qt::Orientation orientation) {
     const bool beside = orientation == Qt::Horizontal;
+    // Side by side needs more width than a column. Held to that, the body could never become
+    // narrow enough to be one again.
+    m_body->setMinimumWidth(beside ? 1 : 0);
     m_header->setDirection(beside ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
     m_splitter->setOrientation(orientation);
     usdcc::ui::scaled::margins(m_splitter->widget(1)->layout(), beside ? 6 : 0, beside ? 0 : 6, 0, 0);

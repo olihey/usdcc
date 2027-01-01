@@ -595,6 +595,26 @@ USDCC_TEST(variant_panel_is_laid_out_for_its_shape) {
     panel->resize(360, 300);
     settle();
     CHECK(orientation() == Qt::Vertical, "too narrow for that");
+
+    QFont large = panel->font();
+    large.setPixelSize(20);
+    panel->resize(1200, 400);
+    settle();
+    CHECK(orientation() == Qt::Horizontal, "side by side again");
+    panel->setFont(large);
+    settle();
+    CHECK(orientation() == Qt::Horizontal, "there is room for a large font too");
+    panel->resize(360, 300);
+    settle();
+    CHECK(orientation() == Qt::Vertical, "a large font doesn't keep it side by side");
+    // How much room they need depends on the style.
+    bool fits = true;
+    for (int width = 400; width <= 800; width += 20) {
+        panel->resize(width, 300);
+        settle();
+        fits = fits && (orientation() == Qt::Vertical || splitter->width() >= splitter->minimumSizeHint().width());
+    }
+    CHECK(fits && orientation() == Qt::Horizontal, "side by side only once both fit");
 }
 
 USDCC_TEST(variant_outliner_during_edit_mode) {

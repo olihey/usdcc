@@ -133,6 +133,8 @@ private:
     // Lays the panel out in portrait (Qt::Vertical: what the selected variant changes below the
     // list) or, in a panel wider than it is high, with the two side by side.
     void arrange(Qt::Orientation orientation);
+    // The least width of the body at which the two are put side by side.
+    int besideWidth() const;
     // Gives the list and what a variant changes their shares of the room.
     void shareOut();
     // The shown prim, while it has the shown set.
