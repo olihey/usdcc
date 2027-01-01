@@ -388,7 +388,9 @@ add_library(usdcc_usd_ui SHARED
     include/usdcc/usd/usda_view.h
     include/usdcc/usd/usda_view_panel.h
     include/usdcc/usd/viewport_tool_bars.h
+    include/usdcc/usd/viewport_layers_view_panel.h
     include/usdcc/usd/viewport_renderer_view_panel.h
+    include/usdcc/usd/viewport_target_view_panel.h
     include/usdcc/usd/viewport_view_panel.h
     include/usdcc/usd/viewport_display.h
     include/usdcc/usd/viewport_hud.h
@@ -461,8 +463,6 @@ add_library(usdcc_usd_ui SHARED
     src/viewport_layers.h
     src/renderer_command_dialog.cpp
     src/renderer_command_dialog.h
-    src/viewport_layers_dialog.cpp
-    src/viewport_layers_dialog.h
     src/viewport_display.cpp
     src/viewport_hud.cpp
     src/viewport_render_params.cpp
@@ -534,7 +534,9 @@ add_library(usdcc_usd_ui SHARED
     src/usda_view.cpp
     src/usda_view_panel.cpp
     src/viewport_tool_bars.cpp
+    src/viewport_layers_view_panel.cpp
     src/viewport_renderer_view_panel.cpp
+    src/viewport_target_view_panel.cpp
     src/viewport_stage_setup.cpp
     src/viewport_view_panel.cpp
     src/undo_manager.cpp
