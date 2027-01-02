@@ -95,8 +95,6 @@ ViewportSetup fullSetup() {
     setup.camera = SdfPath("/World/Cam");
     setup.resolution = "1280x720";
     setup.aov = "depth";
-    setup.ambientOcclusion = true;
-    setup.fxaa = false;
 
     ViewportSetupRenderer base;
     base.id = "Base";
@@ -159,8 +157,6 @@ std::vector<Change> changes() {
         {"resolution to fill", [](ViewportSetup& s) { s.resolution = "fill"; }},
         {"resolution to the render settings'", [](ViewportSetup& s) { s.resolution = "renderSettings"; }},
         {"aov", [](ViewportSetup& s) { s.aov.reset(); }},
-        {"ambient occlusion", [](ViewportSetup& s) { s.ambientOcclusion.reset(); }},
-        {"fxaa", [](ViewportSetup& s) { s.fxaa.reset(); }},
         {"base name", [](ViewportSetup& s) { s.renderers[0].name.clear(); }},
         {"base enabled", [](ViewportSetup& s) { s.renderers[0].enabled = true; }},
         {"a setting less", [](ViewportSetup& s) { s.renderers[0].settings.erase(TfToken("samples")); }},

@@ -156,7 +156,6 @@ void setUp(ViewportViewPanel& viewport) {
     display.cameraLight = false;
     display.resolution = "1280x720";
     display.renderScale = 50;
-    display.fxaa = true;
     display.aov = "depth";
     display.showGrid = false;
     viewport.setDisplayOverrides(display);

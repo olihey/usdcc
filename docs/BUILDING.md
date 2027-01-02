@@ -15,8 +15,7 @@ of its own for what is particular to it:
 - C++20, CMake
 - Qt6 (UI), Qt Advanced Docking System
 - QWindowKit (custom frameless title bar; git submodule at `external/qwindowkit`)
-- OpenUSD / Hydra, and the Hydra Viewport Toolbox (git submodule at
-  `external/hydra-viewport-toolbox`)
+- OpenUSD / Hydra
 - Python scripting and plugin support
   - Shiboken6 for Qt/UI bindings
   - `pxr_boost::python` for OpenUSD bindings
@@ -25,9 +24,7 @@ of its own for what is particular to it:
 
 ## 2. The steps
 
-The submodules (vcpkg, QWindowKit, the Hydra Viewport Toolbox) need to be cloned, and vcpkg
-bootstrapped, once. Not recursively: the toolbox's own submodule is a second vcpkg that usdcc
-doesn't use.
+The submodules (vcpkg, QWindowKit) need to be cloned, and vcpkg bootstrapped, once.
 
 ```
 git submodule update --init
@@ -294,7 +291,7 @@ cmake/                       CMake modules, triplets, precompiled headers
 deps/                        pins: OpenUSD, the USD plugin packs, Blender
 docs/                        plans and guides (README.md there is the index)
 editors/                     the VS Code extension
-external/                    submodules: vcpkg, QWindowKit, the Hydra Viewport Toolbox
+external/                    submodules: vcpkg, QWindowKit
 resources/                   the built-in workspaces, the material preview scene
 src/
   cpp/                       app, core, ui, usd, tools, scripting, assets, peers, node,

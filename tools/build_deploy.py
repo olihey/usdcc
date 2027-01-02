@@ -166,7 +166,7 @@ def update(branches):
         else:
             git(repo, "checkout", "--quiet", main_branch)
             git(repo, "merge", "--quiet", "--ff-only", f"origin/{main_branch}")
-    # Not --recursive: the Hydra Viewport Toolbox's own submodule is a second vcpkg nothing uses.
+    # Not --recursive: none of them needs its own submodules.
     git("usdcc", "submodule", "update", "--init")
 
 

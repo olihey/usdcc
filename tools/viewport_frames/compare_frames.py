@@ -1,4 +1,4 @@
-# Compares the frames of two frame_check.py runs (engine, HVT) by name, pixel by pixel.
+# Compares the frames of two frame_check.py runs by name, pixel by pixel.
 # Usage: python compare_frames.py <dirA> <dirB> [<diffDir>]
 # Needs Pillow and NumPy. With <diffDir>, saves A | B | the difference (x8) for each frame
 # that differs.

@@ -114,7 +114,7 @@ The orbit camera is target, distance, yaw and pitch. A stage camera is a matrix 
 - **Motion blur**: matrices carry no shutter either. The stage camera's, and where the camera goes while
   it is open (its parents' movement included), take the same way (`stageCameraShutter()`,
   `ViewportHydra::setCameraShutter()`). The movement is given relative to the frame's own place, which
-  stays the matrices'. The overlay is inserted before HVT's camera, as the earlier scene index wins where
+  stays the matrices'. The overlay is inserted before the frame pass's camera, as the earlier scene index wins where
   both say where the camera is. Renderers with motion blur show it; Storm has none, and the orbit camera
   has no shutter. Across a cut between two frames, USD interpolates the camera: a shutter open there blurs
   from one shot into the next, unless it is keyed closed for those frames.
@@ -411,7 +411,7 @@ the 2880 × 2160 pixels it covered.
 |---|---|
 | The size | `resolutionBufferSize()` in `camera_framing.h`: the gate at exactly the resolution, or with Render Outside the Gate the window at the gate's density, no side past 16384. The render scale is a share of that |
 | The cap | `DisplayOptions::capResolution`, off by default: **Cap at Screen Size** in the Resolution submenu, Settings > Viewport > Camera, `ViewportDisplayOverrides`. The HUD says `3840 × 2160 (capped)` while it makes a difference |
-| Scaling | `HydraViewportWindow::blitColor()`: linear, and from a mipmap to less than half the size. Depth as before, the nearest. The grid, the outline of `SelectionOverlay` and the gizmos are drawn at the screen's resolution, as with a render scale; an outline drawn by HVT is in the picture, so scaled with it |
+| Scaling | `HydraViewportWindow::blitColor()`: linear, and from a mipmap to less than half the size. Depth as before, the nearest. The grid, the outline of `SelectionOverlay` and the gizmos are drawn at the screen's resolution, as with a render scale |
 | Layers | At the resolution too; a layer's own render scale is a share of it (`ViewportLayers::Frame::fullSize`) |
 | Playblast | Pictures of exactly the resolution, whatever the panel's size, the cap and Render Outside the Gate: `setRendersPicture()` draws each frame, overlays included, as if the window were that large, and shows it scaled in the gate. With Fill Viewport it is as large as the viewport. The playblast's dialog says the size. A video is still at most 4096 × 2304 |
 | Custom... | A dialog with a width and a height, Tab between them |

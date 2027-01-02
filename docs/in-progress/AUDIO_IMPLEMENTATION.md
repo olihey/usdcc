@@ -93,7 +93,7 @@ taken as written.
 
 ### 2.4 One static library, linked by one other
 
-`usdcc_audio` is static and private to `usdcc_usd_ui`, as `hvt` is (checked). So there's no new DLL for
+`usdcc_audio` is static and private to `usdcc_usd_ui`. So there's no new DLL for
 `tools/deploy.py`, no export macro and nothing new in the plugin SDK. The tests link it as they do
 `usdcc_physics_jolt_backend`.
 

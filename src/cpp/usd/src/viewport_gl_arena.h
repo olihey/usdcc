@@ -2,7 +2,7 @@
 
 // HgiGL keeps the framebuffer objects it makes in an arena, and GL contexts don't share
 // framebuffer objects. Viewports that draw through one Hgi, each in its own context
-// (viewport_hydra.cpp, phase 5), each need an arena of their own, current while they draw: or
+// (viewport_hydra.cpp), each need an arena of their own, current while they draw: or
 // one viewport's framebuffer is used, or freed, in another's context, where its name is some
 // other object or none. What draws in one viewport's context (its renderer and the layers over
 // it, viewport_layers.h) shares one. Nothing for an Hgi other than HgiGL (Metal, Vulkan).

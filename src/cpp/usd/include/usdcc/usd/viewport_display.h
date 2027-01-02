@@ -24,16 +24,11 @@ inline constexpr const char* kViewportBackgroundKey = "Viewport/backgroundColor"
 inline constexpr const char* kViewportSelectionStyleKey = "Viewport/selectionStyle";
 inline constexpr const char* kViewportSelectionColorKey = "Viewport/selectionColor";
 inline constexpr const char* kViewportSelectionWidthKey = "Viewport/selectionWidth";
-inline constexpr const char* kViewportHvtOutlineKey = "Viewport/hvtOutline";
-inline constexpr const char* kViewportLeadColorKey = "Viewport/leadColor";
-inline constexpr const char* kViewportHoverHighlightKey = "Viewport/hoverHighlight";
 inline constexpr const char* kViewportComplexityKey = "Viewport/complexity";
 inline constexpr const char* kViewportShowGuidesKey = "Viewport/showGuides";
 inline constexpr const char* kViewportShowProxyKey = "Viewport/showProxy";
 inline constexpr const char* kViewportShowRenderKey = "Viewport/showRender";
 inline constexpr const char* kViewportCullBackfacesKey = "Viewport/cullBackfaces";
-inline constexpr const char* kViewportAmbientOcclusionKey = "Viewport/ambientOcclusion";
-inline constexpr const char* kViewportFxaaKey = "Viewport/fxaa";
 inline constexpr const char* kViewportShowCollidersKey = "Viewport/showColliders";
 inline constexpr const char* kViewportLightGizmosKey = "Viewport/lightGizmos";
 inline constexpr const char* kViewportCameraGizmosKey = "Viewport/cameraGizmos";
@@ -150,9 +145,6 @@ struct ViewportDisplayOverrides {
     std::optional<SelectionStyle> selectionStyle;
     std::optional<QColor> selectionColor;
     std::optional<int> selectionWidth;
-    std::optional<bool> hvtOutline;
-    std::optional<QColor> leadColor;
-    std::optional<bool> hoverHighlight;
     // Shading, the AOV, scene materials and dome light textures have no Settings default:
     // without an override a viewport shows the built-in one (Smooth Shaded, color, materials
     // and maps on).
@@ -165,8 +157,6 @@ struct ViewportDisplayOverrides {
     std::optional<bool> sceneMaterials;
     std::optional<bool> cullBackfaces;
     std::optional<bool> domeLightTextures;
-    std::optional<bool> ambientOcclusion;
-    std::optional<bool> fxaa;
     std::optional<std::string> colorView;  // never "": that is no override
     std::optional<bool> sceneLights;
     std::optional<bool> cameraLight;
@@ -203,10 +193,9 @@ struct ViewportDisplayOverrides {
     // For a session (docs/done/SESSIONS.md §2.4): only the values that are set, as
     // {"showGrid": bool, "gridSize": number, "gridStep": number, "background": "#rrggbb",
     //  "selectionStyle": "outline", "selectionColor": "#rrggbb", "selectionWidth": int,
-    //  "leadColor": "#rrggbb", "shading": "hiddenLine", "aov": "depth",
-    //  "complexity": "high", and the switches as bools: "hvtOutline", "hoverHighlight",
+    //  "shading": "hiddenLine", "aov": "depth", "complexity": "high", and the switches as bools:
     //  "showGuides", "showProxy", "showRender", "sceneMaterials", "cullBackfaces",
-    //  "domeLightTextures", "ambientOcclusion", "fxaa", "sceneLights", "cameraLight", "domeLight", "hud", "hudCamera",
+    //  "domeLightTextures", "sceneLights", "cameraLight", "domeLight", "hud", "hudCamera",
     //  "hudAxes", "hudStats", "hudPerformance", "hudToolReadout", "hudRollover", "showColliders",
     //  "lightGizmos", "cameraGizmos": "off", "selected" or "on",
     //  "colorView": the OCIO view's name, "resolution": "fill"/"renderSettings"/"WxH",

@@ -308,11 +308,6 @@ HydraViewportWindow::HydraViewportWindow(QWindow* parent)
     m_rolloverTimer->setSingleShot(true);
     m_rolloverTimer->setInterval(400);
     connect(m_rolloverTimer, &QTimer::timeout, this, &HydraViewportWindow::showRollover);
-    // HVT's hover outline (phase 4): sooner than the HUD's line, as it's only an outline.
-    m_hoverTimer = new QTimer(this);
-    m_hoverTimer->setSingleShot(true);
-    m_hoverTimer->setInterval(60);
-    connect(m_hoverTimer, &QTimer::timeout, this, &HydraViewportWindow::pickHover);
     // The frame time only means something while frames keep coming.
     // Overlays come and go, and say when what they draw changed.
     connect(&ViewportOverlays::instance(), &ViewportOverlays::changed, this, &HydraViewportWindow::scheduleFrame);
@@ -1339,29 +1334,6 @@ void HydraViewportWindow::showRollover() {
     scheduleFrame();
 }
 
-bool HydraViewportWindow::hoverOutlineActive() const {
-    return m_display.hoverHighlight && m_outlineInFrame && m_stage;
-}
-
-void HydraViewportWindow::pickHover() {
-    if (!hoverOutlineActive()) {
-        clearHover();
-        return;
-    }
-    const PXR_NS::SdfPath path = pickPrim(ndcFromPixel(m_cursorPos));
-    if (path == m_hoverPrim) return;
-    m_hoverPrim = path;
-    // A full frame: the pick drew with the frame's framebuffer bound.
-    scheduleFrame();
-}
-
-void HydraViewportWindow::clearHover() {
-    m_hoverTimer->stop();
-    if (m_hoverPrim.IsEmpty()) return;
-    m_hoverPrim = PXR_NS::SdfPath();
-    scheduleFrame();
-}
-
 std::vector<PXR_NS::TfToken> HydraViewportWindow::rendererPlugins() const {
     return m_engine ? viewportRendererPlugins() : std::vector<PXR_NS::TfToken>{};
 }
@@ -2165,7 +2137,7 @@ void HydraViewportWindow::finishToolEdit() {
 }
 
 void HydraViewportWindow::drawSelectionOverlay(const usdcc::tools::ToolContext& ctx, int width, int height) {
-    if (m_previewMode || m_display.selectionStyle == SelectionStyle::Solid || m_outlineInFrame) {
+    if (m_previewMode || m_display.selectionStyle == SelectionStyle::Solid) {
         m_selectionOverlay.reset();  // its engine holds a copy of the scene: not kept for later
         return;
     }
@@ -2554,7 +2526,6 @@ bool HydraViewportWindow::event(QEvent* ev) {
     if (ev->type() == QEvent::Leave) {
         if (usdcc::tools::Tool* tool = activeToolInstance(); tool && tool->mouseLeave()) scheduleFrame();
         m_rolloverTimer->stop();
-        clearHover();
         const bool shown = m_hudHover != HudItem::None || !m_rollover.isEmpty();
         m_hudHover = HudItem::None;
         m_rollover.clear();
@@ -2755,39 +2726,6 @@ void HydraViewportWindow::renderNow() {
     params.highlight = !m_previewMode && m_display.selectionStyle == SelectionStyle::Solid;
     syncEngineSelection();  // prims came or went under a selected one
 
-    // Ambient occlusion only where there are surfaces to shade: in Wireframe and Hidden Line
-    // it would darken the wires near each other. FXAA in every mode.
-    const bool shaded = shading == ShadingMode::SmoothShaded || shading == ShadingMode::FlatShaded ||
-                        shading == ShadingMode::WireframeOnShaded;
-    const ViewportHydra::Effects effects{m_display.ambientOcclusion && shaded, m_display.fxaa};
-
-    // The Outline style drawn by HVT inside the frame
-    // (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 3), where the setting asks for it and
-    // the renderer has it; else SelectionOverlay draws it after the grid, as before. The width as
-    // the overlay's, in Hydra's pixels (resolution, render scale). Over an AOV other than color
-    // it's SelectionOverlay's, and with layers, which would cover one in the frame.
-    m_outlineInFrame = !m_previewMode && m_display.hvtOutline && m_display.selectionStyle == SelectionStyle::Outline &&
-                       aov == PXR_NS::HdAovTokens->color && m_engine->drawsOutline() && withBase && !layersShown();
-    ViewportHydra::Outline outline;
-    auto opaque = [](const QColor& color) {
-        return PXR_NS::GfVec4f(static_cast<float>(color.redF()), static_cast<float>(color.greenF()),
-                               static_cast<float>(color.blueF()), 1.0f);
-    };
-    outline.color = opaque(m_display.selectionColor);
-    outline.width = usdcc::ui::UiScaleController::instance().pixels(m_display.selectionWidth) * uiPixelRatio() * hw / part.width;
-    // Phase 4: the lead, the last selected, only among two or more (one prim alone keeps the
-    // selection color); the hover, while asked for, brighter when it is selected.
-    outline.leadColor = opaque(m_display.leadColor);
-    if (m_selectedPaths.size() >= 2) outline.lead = m_selectedPaths.back();
-    if (!hoverOutlineActive()) m_hoverPrim = PXR_NS::SdfPath();
-    if (m_outlineInFrame && m_display.hoverHighlight) {
-        outline.hover = m_hoverPrim;
-        outline.hoverSelected =
-            !m_hoverPrim.IsEmpty() && std::any_of(m_selectedPaths.begin(), m_selectedPaths.end(),
-                                                  [this](const PXR_NS::SdfPath& p) { return m_hoverPrim.HasPrefix(p); });
-    }
-    outline.enabled = m_outlineInFrame && (!m_selectedPaths.empty() || !outline.hover.IsEmpty());
-
     // Those not drawn have nothing to work for, and a frame that draws them runs them again.
     m_layerRenderers->keepOnly(m_layers);
     m_layerRenderers->setRunning(keepsPicture);
@@ -2807,7 +2745,6 @@ void HydraViewportWindow::renderNow() {
         wanted.size = QSize(hw, hh);
         wanted.renderPass = shownRenderPass();
         wanted.shading = shading;
-        wanted.effects = effects;
         if (params.highlight) wanted.highlighted = m_caches->engineCover;
         wanted.background = m_display.background;
         // Before the picture they are taken out of (docs/in-progress/VIEWPORT_LAYERS.md §3.1).
@@ -2837,8 +2774,6 @@ void HydraViewportWindow::renderNow() {
                     gl->glClear(GL_COLOR_BUFFER_BIT);
                 }
             }
-            m_engine->setEffects(effects);
-            m_engine->setOutline(outline);
             m_engine->render(m_stage->GetPseudoRoot(), params);
             if (keepsPicture) m_caches->picture.drawn(std::move(wanted), *m_engine);
             m_engineFailures = 0;
@@ -2944,7 +2879,7 @@ void HydraViewportWindow::renderNow() {
     if (m_stage && !m_firstFrameRendered) {
         m_firstFrameRendered = true;
         // Mostly Hydra loading the stage, unless another viewport shares what it loaded
-        // (viewport_hydra.h, phase 5).
+        // (viewport_hydra.h).
         USDCC_LOG_INFO("usdcc.viewport", "The stage's first frame took {:.0f} ms", frameMs);
         Q_EMIT firstFrameRendered();
     }
@@ -3026,7 +2961,6 @@ void HydraViewportWindow::mousePressEvent(QMouseEvent* event) {
     if (QGuiApplication::focusWindow() != this) requestActivate();
     Q_EMIT pressed();
     m_rolloverTimer->stop();
-    clearHover();
     if (!m_rollover.isEmpty()) {
         m_rollover.clear();
         refreshHud();
@@ -3129,7 +3063,6 @@ void HydraViewportWindow::mouseMoveEvent(QMouseEvent* event) {
             m_toolSet->refreshOptions();
         }
         updateHover(event->position());
-        if (hoverOutlineActive()) m_hoverTimer->start();
         if (hudActive() && m_display.hudRollover && m_stage) {
             if (!m_rollover.isEmpty()) {
                 m_rollover.clear();

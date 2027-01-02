@@ -252,7 +252,7 @@ USDCC_TEST(python_viewport_display_overrides) {
     CHECK(run("import builtins, usdcc.app\nbuiltins.app = usdcc.app\n"), "importing");
     auto viewport = makeViewport();
     CHECK(run("v = app.viewports()[0]\nassert v.display_overrides() == {}, v.display_overrides()\n"
-              "v.set_display_overrides({'domeLightTextures': False, 'complexity': 'high', 'fxaa': 'no'})\n"
+              "v.set_display_overrides({'domeLightTextures': False, 'complexity': 'high', 'sceneLights': 'no'})\n"
               "o = v.display_overrides()\nassert o == {'domeLightTextures': False, 'complexity': 'high'}, o\n"),
           "Viewport.set_display_overrides(), what doesn't fit ignored");
     CHECK(viewport->displayOverrides().domeLightTextures == std::optional<bool>(false) &&

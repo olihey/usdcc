@@ -159,8 +159,6 @@ ViewportDisplayOverrides overridesWith(ViewportDisplayOverrides overrides, const
     overrides.resolution = setup.resolution;
     overrides.renderScale = base.renderScale;
     overrides.aov = setup.aov && *setup.aov != "color" ? setup.aov : std::nullopt;
-    overrides.ambientOcclusion = setup.ambientOcclusion;
-    overrides.fxaa = setup.fxaa;
     return overrides;
 }
 
@@ -195,8 +193,6 @@ ViewportSetup ViewportViewPanel::stageSetup() const {
     const HydraViewportWindow::DisplayOptions shown = displayOptions();
     setup.resolution = shown.resolution;
     if (shown.aov != "color") setup.aov = shown.aov;
-    setup.ambientOcclusion = shown.ambientOcclusion;
-    setup.fxaa = shown.fxaa;
 
     ViewportSetupRenderer base;
     const PXR_NS::TfToken& renderer = view.renderer;
@@ -616,7 +612,7 @@ bool ViewportViewPanel::stageSetupChanged() const {
     const HydraViewportWindow::DisplayOptions options = displayOptions();
     const HydraViewportWindow::DisplayOptions wanted = overridesWith(m_displayOverrides, *saved).applyTo(defaultViewportDisplay());
     if (!(displayOf(options) == displayOf(wanted)) || options.resolution != wanted.resolution || options.renderScale != wanted.renderScale ||
-        options.aov != wanted.aov || options.ambientOcclusion != wanted.ambientOcclusion || options.fxaa != wanted.fxaa) {
+        options.aov != wanted.aov) {
         return true;
     }
 

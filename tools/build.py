@@ -185,8 +185,7 @@ def main(argv=None, description=None):
 
     bootstrap = VCPKG_DIR / VCPKG_BOOTSTRAP
     if not bootstrap.is_file():
-        # Not --recursive: none of ours needs its own submodules, and the Hydra Viewport
-        # Toolbox's is a second vcpkg we don't use (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md).
+        # Not --recursive: none of them needs its own submodules.
         print("vcpkg submodule not initialized, running git submodule update --init...")
         run(["git", "-C", REPO, "submodule", "update", "--init"])
     if not (VCPKG_DIR / VCPKG_EXE).is_file():

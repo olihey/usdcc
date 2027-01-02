@@ -215,8 +215,8 @@ USDCC_TEST(stage_camera_lens) {
     CHECK(!stageCameraLens(camera), "an orthographic camera has none");
 }
 
-// The lens over a camera made from matrices, as HVT makes the viewport's, merged as a render
-// index merges the scene indices inserted into it.
+// The lens over a camera made from matrices, as the frame pass's task controller makes the
+// viewport's (a pinhole), merged as a render index merges the scene indices inserted into it.
 USDCC_TEST(camera_lens_lies_over_the_frames_camera) {
     const PXR_NS::SdfPath path("/frame/camera"), other("/next/camera");
     const auto made = PXR_NS::HdRetainedSceneIndex::New();
@@ -225,12 +225,14 @@ USDCC_TEST(camera_lens_lies_over_the_frames_camera) {
                          hd::FixedContainerDataSource::New(hd::FixedContainerDataSource::Children{
                              {PXR_NS::HdCameraSchemaTokens->camera,
                               hd::FixedContainerDataSource::New(hd::FixedContainerDataSource::Children{
-                                  {PXR_NS::HdCameraSchemaTokens->focalLength, hd::FixedTypedDataSource<float>::New(5.0f)}})}})}});
+                                  {PXR_NS::HdCameraSchemaTokens->focalLength, hd::FixedTypedDataSource<float>::New(5.0f)},
+                                  {PXR_NS::HdCameraSchemaTokens->fStop, hd::FixedTypedDataSource<float>::New(0.0f)},
+                                  {PXR_NS::HdCameraSchemaTokens->focusDistance, hd::FixedTypedDataSource<float>::New(0.0f)}})}})}});
     }
     CameraLensOverlay overlay;
     const auto merged = PXR_NS::HdMergingSceneIndex::New();
-    merged->AddInputScene(made, PXR_NS::SdfPath::AbsoluteRootPath());
     merged->AddInputScene(overlay.sceneIndex(), PXR_NS::SdfPath::AbsoluteRootPath());
+    merged->AddInputScene(made, PXR_NS::SdfPath::AbsoluteRootPath());
     struct Seen {
         float focalLength, fStop, focusDistance;
     };
@@ -241,7 +243,7 @@ USDCC_TEST(camera_lens_lies_over_the_frames_camera) {
     };
 
     overlay.set(path, 5.0, std::nullopt, GfMatrix4d(1.0), std::nullopt);
-    CHECK(at(path).fStop == -1.0f && overlay.sceneIndex()->GetChildPrimPaths(PXR_NS::SdfPath::AbsoluteRootPath()).empty(),
+    CHECK(at(path).fStop == 0.0f && overlay.sceneIndex()->GetChildPrimPaths(PXR_NS::SdfPath::AbsoluteRootPath()).empty(),
           "no lens adds nothing");
     overlay.set(path, 5.0, CameraLens{0.5, 8.0}, GfMatrix4d(1.0), std::nullopt);
     Seen seen = at(path);
@@ -255,7 +257,7 @@ USDCC_TEST(camera_lens_lies_over_the_frames_camera) {
     CHECK(at(path).fStop == 0.0f && at(path).focalLength == 5.0f, "back to a pinhole");
     overlay.set(path, 5.0, CameraLens{0.5, 8.0}, GfMatrix4d(1.0), std::nullopt);
     overlay.set(other, 5.0, CameraLens{0.25, 3.0}, GfMatrix4d(1.0), std::nullopt);
-    CHECK(at(path).fStop == -1.0f && at(other).fStop == 10.0f, "another frame's camera: only that one has it");
+    CHECK(at(path).fStop == 0.0f && at(other).fStop == 10.0f, "another frame's camera: only that one has it");
 }
 
 // Motion blur: the camera's shutter and where the camera goes while it is open.

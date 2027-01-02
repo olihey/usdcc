@@ -146,8 +146,7 @@ def multi_config_generator(generator):
 def multi_config_build(build_dir):
     """Whether `build_dir` was configured with a multi-config generator, so its programs are
     under a folder named after the configuration. From the generator, not from
-    CMAKE_CONFIGURATION_TYPES: a subproject may put that in the cache of a single-config build
-    (HVT does)."""
+    CMAKE_CONFIGURATION_TYPES: a subproject may put that in the cache of a single-config build."""
     return multi_config_generator(cache_value(build_dir, "CMAKE_GENERATOR"))
 
 

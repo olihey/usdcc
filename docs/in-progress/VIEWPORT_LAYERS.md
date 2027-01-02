@@ -10,8 +10,8 @@ Viewport Layers panel and Python, each with a pass, a blend, a render scale and 
 viewport's renderer, picked, named in the HUD and kept by sessions. A renderer whose picture is finished draws
 again only when something in it changes. They ran on macOS only (§9.3, §9.5, §9.6, §9.8, §9.9). Windows and Linux are
 still to run, with the shared arena of §10 item 1. "Checked" means read in this repository, in HVT's
-source or in OpenUSD's (26.11) on 2026-12-26; "spike" means `tools/hvt_spike` ran it
-([HYDRA_VIEWPORT_TOOLBOX.md](HYDRA_VIEWPORT_TOOLBOX.md) §6). Everything else is an assumption
+source or in OpenUSD's (26.11) on 2026-12-26; "spike" means `tools/hvt_spike`, a program since removed
+with HVT, ran it ([HYDRA_VIEWPORT_TOOLBOX.md](../done/HYDRA_VIEWPORT_TOOLBOX.md) §6). Everything else is an assumption
 until it has been tried.
 
 ## 1. Decisions
@@ -39,7 +39,7 @@ until it has been tried.
 | **How a frame reaches our framebuffer** | Checked: OpenUSD's present (`hgiInterop`) blends color by premultiplied alpha and tests depth with less-or-equal, on OpenGL and on Metal |
 | **Render indices side by side** | Built: several viewports, each with a delegate, on one Hgi. Storm ones showing the same scene share an index (`SharedScene`) |
 
-So a second `ViewportHydra` in one viewport needs no change to HVT or OpenUSD. What is new is the
+So a second `ViewportHydra` in one viewport needs no change to OpenUSD. What is new is the
 blending, and everything around it that assumes one renderer.
 
 ## 3. Putting the pictures together
@@ -167,7 +167,7 @@ keeps the viewport's choice.
 - **Not done: taking the background out by depth or prim id.** It would work for all of them, but it cuts
   antialiased edges, hair and glass hard, and hides what the renderer meant to draw.
 
-**Not for layers:** Color By, ambient occlusion, FXAA, the AOV picker and HVT's outline stay the base's.
+**Not for layers:** Color By and the AOV picker stay the base's.
 
 ## 5. What changes in the viewport
 
@@ -182,7 +182,7 @@ Built. Layers are not drawn over an AOV other than color, which shows the base's
 | Pausing, and stopping while off screen (`updateRendererActivity()`) | Every engine, each paused or stopped as it can |
 | A stage change (`releaseStage()`), a new stage | Every engine lets go of the old stage |
 | An exception from Hydra (`recoverFromEngineError()`) | A layer's switches that layer off, with a toast naming it; the base goes on |
-| Solid selection, and HVT's outline, in the base's pass | A layer can cover them. With layers on, Outline is `SelectionOverlay`'s, drawn after them. Solid stays as it is |
+| Solid selection, in the base's pass | A layer can cover it. Outline and Wireframe are `SelectionOverlay`'s, drawn after the layers |
 | The HUD's progress | The base's, then each layer that hasn't converged, by name |
 
 - **Drawing only what changed.** While one renderer refines, the others needn't draw again. A layer's framebuffer
@@ -298,13 +298,13 @@ Built. Layers are not drawn over an AOV other than color, which shows the base's
 | Phase | What | Done when |
 |---|---|---|
 | **0. Spike** | **Run on macOS (2026-12-26, §9.1).** In `tools/hvt_spike`, section `layers`: a second engine that isn't Storm on top, each of the packs in turn. A framebuffer each, and the blend pass | Known for each renderer: is its background transparent, is its depth right. The picture under a transparent layer is unchanged, byte for byte. Two engines in one GL context survive switches, resizes and being freed in any order, on all three platforms |
-| **1. One layer** | **Built, run on macOS (2026-12-26, §9.3).** `ViewportLayers` with Over, opacity and the state of §5's table; the menu's Add Layer and check marks; sessions | Storm's Hidden Line over Cycles, and Embree over Storm, stay right through a camera move, an edit, a resize, a stage change, a pause and a renderer switch, also on Windows and Linux with a shared arena. How long `render()` blocks and how playback runs are measured in the app and written here. A viewport without layers is byte-identical to before (`tools/hvt_frames`) |
+| **1. One layer** | **Built, run on macOS (2026-12-26, §9.3).** `ViewportLayers` with Over, opacity and the state of §5's table; the menu's Add Layer and check marks; sessions | Storm's Hidden Line over Cycles, and Embree over Storm, stay right through a camera move, an edit, a resize, a stage change, a pause and a renderer switch, also on Windows and Linux with a shared arena. How long `render()` blocks and how playback runs are measured in the app and written here. A viewport without layers is byte-identical to before (`tools/viewport_frames`) |
 | **2. Several, and editing them** | **Built, run on macOS (2026-12-26, §9.5).** The Edit Layers dialog (a panel since 2027-01-01, §6), order, Depth Tested, a pass per layer, picking through layers, the HUD, Python | Three layers with a pass each; a prim only a layer shows can be picked; the Python tests pass |
 | **3. Only what changed** | **Built, run on macOS (2026-12-26, §9.6).** Pictures kept between frames, sharing an index on Storm, a render scale per layer | A converged Storm layer isn't drawn while the base refines. The frame times with and without layers are written here |
 
 **Tests:** the window's tests run offscreen, without GL, so they cover the list, sessions, Python and what
-is asked of an engine, with a stand-in `ViewportHydra`. Pictures are compared on screen, with a script beside
-`tools/hvt_frames/outline_check.py`.
+is asked of an engine, with a stand-in `ViewportHydra`. Pictures are compared on screen, with
+`tests/viewport_layers_check.py`.
 
 ### 9.1 Phase 0's results
 
@@ -354,7 +354,7 @@ background is transparent.
 - **Each layer survived** a resize, its base being freed and made anew, and being freed itself, without
   a Hydra error.
 - **Cycles needs our fix to HVT.** The spike linked HVT as Autodesk has it and crashed when it freed Cycles
-  (`cmake/hvt`, "A crash when a render index of Cycles is freed"). It now builds HVT as usdcc does.
+  ("A renderer without a resource registry" in [HYDRA_VIEWPORT_TOOLBOX.md](../done/HYDRA_VIEWPORT_TOOLBOX.md) §6).
 - **Soft edges are too light.** The view transform is applied to colors already multiplied by alpha, so a
   half covered pixel comes out brighter than both the object and what is behind it (§10 item 7).
 
@@ -384,7 +384,7 @@ Run on 2026-12-26 on macOS (Apple M5 Pro, OpenUSD 26.11, the packs of 26.12.10) 
 move, an edit, a resize, the window hidden and shown, the stage closed and another opened, 50 % opacity,
 and the base's renderer switched and back. Storm's lines lie on the edges Cycles draws.
 
-**A viewport without layers** draws as before: 52 pictures of Storm (`tools/hvt_frames`, its shading modes,
+**A viewport without layers** draws as before: 52 pictures of Storm (`tools/viewport_frames`, its shading modes,
 display options, selection, outline) are the same byte for byte in a build without layers. Embree can't be
 compared like that, as two of its pictures from one build differ too.
 
@@ -534,7 +534,7 @@ Run on 2026-12-27 on the same machine, in the app, with builds of usdcc Render a
 - **While playing, a layer's lines can be a frame or two old:** usdcc NPR works in the background and shows its last
   picture until the next one is whole. It does over Storm too, and with no lines in mirrors, unless the layer is
   waited for (§9.8).
-- **Without layers** the Storm frames of `tools/hvt_frames` are the same as before, byte for byte, but for single pixels
+- **Without layers** the Storm frames of `tools/viewport_frames` are the same as before, byte for byte, but for single pixels
   after the shading was switched back and forth, which the build before has too. Embree's differ from run to run.
 
 **Not run:** Windows and Linux, and usdcc Render on OptiX.

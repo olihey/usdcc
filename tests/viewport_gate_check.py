@@ -146,7 +146,6 @@ try:
         ("grid", {"showGrid": True}, None),
         ("outline", {}, lambda: usdcc.usd.select(["/World/Long"])),
         ("wireframe-selection", {"selectionStyle": "wireframe"}, None),
-        ("outline-in-frame", {"hvtOutline": True}, None),
         ("hidden-line", {"shading": "hiddenLine"}, lambda: usdcc.usd.select([])),
         ("render-scale", {"renderScale": 50}, None),
         ("layer", {}, lambda: layers.append(layer("over"))),

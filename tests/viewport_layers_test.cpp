@@ -140,11 +140,8 @@ public:
     void setCameraShutter(const std::optional<usdcc::usd::CameraShutter>&) override {}
     void setLightingState(const PXR_NS::GlfSimpleLightVector&, const PXR_NS::GlfSimpleMaterial&,
                           const PXR_NS::GfVec4f&) override {}
-    void setEffects(const Effects&) override {}
     void releaseStage() override { ++m_record.stagesReleased; }
     void leaveSharedScene() override { ++m_record.scenesLeft; }
-    bool drawsOutline() const override { return false; }
-    void setOutline(const Outline&) override {}
     void render(const PXR_NS::UsdPrim&, const PXR_NS::UsdImagingGLRenderParams& params) override {
         if (m_record.throwsLeft > 0) {
             --m_record.throwsLeft;

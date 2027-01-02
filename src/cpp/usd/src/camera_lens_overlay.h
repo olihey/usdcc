@@ -9,7 +9,7 @@
 
 namespace usdcc::usd {
 
-// A lens and a shutter for a camera another scene index makes from matrices alone, as HVT's frame
+// A lens and a shutter for a camera another scene index makes from matrices alone, as the frame
 // pass makes the viewport's: laid over that camera's prim by Hydra's merging of the scene indices
 // inserted into a render index (docs/done/VIEWPORT_CAMERA.md §3).
 class CameraLensOverlay {
