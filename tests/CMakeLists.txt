@@ -248,6 +248,7 @@ add_executable(usdcc_ui_tests
     exclusive_renderers_test.cpp
     viewport_hud_test.cpp
     viewport_layers_test.cpp
+    viewport_reset_test.cpp
     viewport_stage_setup_test.cpp
     renderer_command_dialog_test.cpp
     viewport_frames_test.cpp

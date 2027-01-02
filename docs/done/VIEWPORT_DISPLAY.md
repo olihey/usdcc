@@ -368,3 +368,20 @@ opens the same menu.
 - **Tests:** `aov_picture_test` (the pictures), `viewport_aov_option` (the menu, the fallback, the HUD,
   sessions), and `tests/aov_viewport_check.py`, run by hand on a screen, for the frames and for
   clicks in them.
+
+## 9. Without a stage
+
+A viewport switched to no stage goes back to how a new one is (`ViewportViewPanel::resetToDefaults()`),
+so the next stage opened in it has nothing of the last one's.
+
+- **What goes:** the orbit camera's place and field of view, the display and renderer settings it
+  overrides, the renderer (Settings > Viewport's again), the layers, the hidden overlays, the render
+  pass, Color By and Visualize.
+- **What stays:** the camera its workspace gave it ([WORKSPACES.md](WORKSPACES.md) §3.5), put back where
+  it starts, and whether it follows the current stage.
+- **Closing the stage** does it too, whatever closes it. File > Close Stage does it also for the
+  viewports it switches to another stage, and a following viewport has it happen on the way to the
+  stage that's current next.
+- **What doesn't:** switching from one open stage to another, and Save Stage As, keep everything but the
+  stage's own cameras and passes. What is set while the viewport has no stage is for the next one.
+- **Tests:** `viewport_reset_test`.

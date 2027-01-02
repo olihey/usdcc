@@ -348,7 +348,8 @@ protected:
     // Grid, Selection, Display… and Use Settings Defaults.
     void populateOptionsMenu(QMenu* menu) override;
 
-    // Points the viewport at the new stage and restores its selection.
+    // Points the viewport at the new stage and restores its selection. Without a stage, the
+    // viewport goes back to how a new one is (resetToDefaults()).
     void onStageChanged(const StageRefPtr& stage) override;
     // An opened stage goes to one viewport only, which main.cpp picks.
     bool adoptsOpenedStage() const override { return false; }
@@ -365,6 +366,10 @@ private Q_SLOTS:
     void onStageSelectionChanged(StageRefPtr stage, std::vector<PXR_NS::SdfPath> paths);
 
 private:
+    // As a new viewport: the camera, the renderer, the layers, and what it overrides or colors
+    // by, so that the next stage opened in it has nothing of the last one's. The workspace's
+    // camera stays, as does whether it follows the current stage.
+    void resetToDefaults();
     // Passes the stage's tool target (for the selected prim) to the viewport.
     void syncTarget();
     // Fits now: "selection" (else the stage) or "stage". `quiet`: no toast when there's

@@ -1021,6 +1021,7 @@ void ViewportViewPanel::onStageChanged(const StageRefPtr& stage) {
         m_targetConnection = {};
         m_editTargetConnection = {};
         m_viewport->setTargetXformOp(PXR_NS::TfToken());
+        resetToDefaults();
         m_viewport->scheduleFrame();
         return;
     }
@@ -1076,6 +1077,35 @@ void ViewportViewPanel::onStageChanged(const StageRefPtr& stage) {
         if (fit != QLatin1String("none")) fitView(fit);
     }
     setUpAsStageOpens();
+}
+
+void ViewportViewPanel::resetToDefaults() {
+    // A view or a fit that waits for the first frame was for the last stage too.
+    m_startView.reset();
+    m_startCameraReplaced = false;
+    m_pendingFit.clear();
+    m_missingRenderer.reset();
+
+    setDisplayOverrides({});
+    setRendererOverrides({});
+    m_viewport->setLayers({});
+    m_viewport->setHiddenOverlays({});
+    setRenderPass({});
+    setPrimvarColoring({});
+    setPrimvarVisualizations({});
+
+    PXR_NS::TfToken renderer = defaultViewportRenderer();
+    m_viewport->setDefaultRendererPlugin(renderer);
+    const std::vector<PXR_NS::TfToken> plugins = m_viewport->rendererPlugins();
+    // One that isn't among them can't run here: Storm, as for a new viewport.
+    if (!plugins.empty() && std::find(plugins.begin(), plugins.end(), renderer) == plugins.end()) renderer = PXR_NS::TfToken("HdStormRendererPlugin");
+    // None yet: it starts with the default.
+    if (const PXR_NS::TfToken shown = m_viewport->currentRendererPlugin(); !shown.IsEmpty() && shown != renderer) setRenderer(renderer);
+
+    m_viewport->setCameraState({});
+    m_viewport->setFieldOfView(HydraViewportWindow::verticalFieldOfView());
+    // A workspace's Top view is that for every stage.
+    if (!m_cameraSpec.isEmpty()) applyWorkspaceCamera(m_cameraSpec);
 }
 
 void ViewportViewPanel::resetCamera() {
