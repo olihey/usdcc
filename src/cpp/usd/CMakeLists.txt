@@ -455,6 +455,8 @@ add_library(usdcc_usd_ui SHARED
     src/selection_scene_filter.h
     src/primvar_color_filter.cpp
     src/primvar_color_filter.h
+    src/material_primvars_filter.cpp
+    src/material_primvars_filter.h
     src/viewport_overlay_renderer.cpp
     src/viewport_overlay_renderer.h
     src/viewport_gl_arena.cpp
