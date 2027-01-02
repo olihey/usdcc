@@ -179,22 +179,19 @@ void showStagesAsTheyOpen(AppContext& ctx) {
             }
 
             // A new viewport, as a tab of the workspace's viewport area (§7.3); without
-            // one, beside any viewport.
+            // one, beside any viewport. The edge Settings names for new ones goes before both.
             ads::CDockManager* docks = window.dockManager();
-            ui::ViewPanel* made = nullptr;
-            if (ads::CDockAreaWidget* area = ui::workspace::viewportArea(docks)) {
+            const QString type = QStringLiteral("viewport");
+            ads::CDockAreaWidget* area = ui::ViewPanelRegistry::dockingArea(type) == Qt::NoDockWidgetArea
+                                             ? ui::workspace::viewportArea(docks)
+                                             : nullptr;
+            ui::ViewPanel* made = panelTypes.create(type, stage, docks, &window);
+            if (made && area) {
                 ads::CDockWidget* front = area->currentDockWidget();
-                made = panelTypes.create(QStringLiteral("viewport"), stage, docks, &window);
-                if (made) {
-                    docks->addDockWidgetTabToArea(made, area);
-                    if (behind && front) {
-                        front->setAsCurrentTab();
-                    } else {
-                        made->setAsCurrentTab();
-                    }
-                }
-            } else {
-                made = panelTypes.open(QStringLiteral("viewport"), stage, docks, &window);
+                docks->addDockWidgetTabToArea(made, area);
+                (behind && front ? front : made)->setAsCurrentTab();
+            } else if (made) {
+                ui::ViewPanelRegistry::dock(made, docks, /*toFront=*/!behind);
             }
             focus(made);
         });

@@ -1,5 +1,7 @@
 #include "usdcc/ui/side_panel.h"
 
+#include "dock_edges.h"
+
 #include "usdcc/ui/main_window.h"
 
 #include <DockAreaWidget.h>
@@ -13,42 +15,16 @@
 
 namespace usdcc::ui {
 
+using dock_edges::adsArea;
+using dock_edges::isVerticalEdge;
+using dock_edges::showsPanels;
+
 namespace {
-
-// Of the window, until the user says otherwise.
-constexpr double kDefaultShare = 0.25;
-
-bool isVerticalEdge(Qt::DockWidgetArea area) { return area == Qt::LeftDockWidgetArea || area == Qt::RightDockWidgetArea; }
-
-ads::DockWidgetArea adsArea(Qt::DockWidgetArea area) {
-    switch (area) {
-        case Qt::LeftDockWidgetArea:
-            return ads::LeftDockWidgetArea;
-        case Qt::RightDockWidgetArea:
-            return ads::RightDockWidgetArea;
-        case Qt::TopDockWidgetArea:
-            return ads::TopDockWidgetArea;
-        default:
-            return ads::BottomDockWidgetArea;
-    }
-}
 
 constexpr std::pair<Qt::DockWidgetArea, const char*> kAreaNames[] = {{Qt::LeftDockWidgetArea, "left"},
                                                                      {Qt::RightDockWidgetArea, "right"},
                                                                      {Qt::TopDockWidgetArea, "top"},
                                                                      {Qt::BottomDockWidgetArea, "bottom"}};
-
-// Whether ADS shows anything in it: also right before the window is shown, when nothing in it
-// counts as visible yet.
-bool showsPanels(const QWidget* widget) {
-    if (auto* area = qobject_cast<const ads::CDockAreaWidget*>(widget)) return area->openDockWidgetsCount() > 0;
-    auto* splitter = qobject_cast<const QSplitter*>(widget);
-    if (!splitter) return false;
-    for (int i = 0; i < splitter->count(); ++i) {
-        if (showsPanels(splitter->widget(i))) return true;
-    }
-    return false;
-}
 
 }  // namespace
 
@@ -191,40 +167,19 @@ void SidePanel::dockAt(Qt::DockWidgetArea area) {
     }
     leavingTabBar(true);
     if (isClosed()) toggleView(true);
-    if (!with) resizeToShare(kDefaultShare);
+    if (!with) resizeToShare(dock_edges::kDefaultShare);
 }
 
 void SidePanel::resizeToShare(double share) {
     const Edge at = dockedEdge();
     QSplitter* splitter = at.child ? qobject_cast<QSplitter*>(at.child->parentWidget()) : nullptr;
     if (!splitter || share <= 0.0 || share >= 1.0) return;
-    const QSize window = dockManager()->window()->size();
-    const QList<int> current = splitter->sizes();
-    int total = 0;
-    int others = 0;
-    for (int i = 0; i < splitter->count(); ++i) {
-        if (!showsPanels(splitter->widget(i))) continue;
-        total += current[i];
-        if (splitter->widget(i) != at.child) others += current[i];
-    }
-    const bool laidOut = total >= 100;
-    const int want = laidOut ? std::min(total - 1, int(share * (isVerticalEdge(at.area) ? window.width() : window.height())))
-                             : int(share * 10000);
-    if (!laidOut) total = 10000;
-    QList<int> sizes;
+    // Only the view panels grow and shrink with the window.
     for (int i = 0; i < splitter->count(); ++i) {
         QWidget* child = splitter->widget(i);
-        // Only the view panels grow and shrink with the window.
         splitter->setStretchFactor(i, !showsPanels(child) || holdsOnlySidePanels(child) ? 0 : 1);
-        if (!showsPanels(child)) {
-            sizes << 0;
-        } else if (child == at.child) {
-            sizes << want;
-        } else {
-            sizes << std::max(1, others > 0 ? int(double(total - want) * current[i] / others) : total - want);
-        }
     }
-    splitter->setSizes(sizes);
+    dock_edges::giveShare(at.child, at.area, dockManager()->window()->size(), share);
 }
 
 QVariantMap SidePanel::place() const {

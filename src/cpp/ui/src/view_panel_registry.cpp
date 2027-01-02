@@ -1,5 +1,7 @@
 #include "usdcc/ui/view_panel_registry.h"
 
+#include "dock_edges.h"
+
 #include "usdcc/core/settings.h"
 #include "usdcc/ui/settings.h"
 #include "usdcc/ui/view_panel.h"
@@ -7,6 +9,7 @@
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/stage.h>
 
+#include <DockAreaWidget.h>
 #include <DockManager.h>
 
 #include <QSettings>
@@ -19,6 +22,18 @@ namespace usdcc::ui {
 
 namespace {
 constexpr auto kOpenedPanelsKey = "ViewPanels/opened";
+
+constexpr std::pair<const char*, Qt::DockWidgetArea> kDockingAreas[] = {{"Automatic", Qt::NoDockWidgetArea},
+                                                                        {"Left", Qt::LeftDockWidgetArea},
+                                                                        {"Right", Qt::RightDockWidgetArea},
+                                                                        {"Top", Qt::TopDockWidgetArea},
+                                                                        {"Bottom", Qt::BottomDockWidgetArea}};
+
+std::vector<std::string> dockingAreaNames() {
+    std::vector<std::string> names;
+    for (const auto& [name, area] : kDockingAreas) names.emplace_back(name);
+    return names;
+}
 }  // namespace
 
 std::string ViewPanelRegistry::followSettingKey(const QString& id) {
@@ -29,14 +44,33 @@ bool ViewPanelRegistry::followsCurrentStageByDefault(const QString& id) {
     return core::Settings::instance().get<bool>(followSettingKey(id), false);
 }
 
+std::string ViewPanelRegistry::dockingAreaSettingKey(const QString& id) {
+    return "Appearance/dockingArea." + id.toStdString();
+}
+
+Qt::DockWidgetArea ViewPanelRegistry::dockingArea(const QString& id) {
+    const std::string value = core::Settings::instance().get<std::string>(dockingAreaSettingKey(id));
+    for (const auto& [name, area] : kDockingAreas) {
+        if (value == name) return area;
+    }
+    return Qt::NoDockWidgetArea;
+}
+
 void ViewPanelRegistry::add(const QString& id, const QString& displayName, Factory create, bool listedInMenu) {
-    // Defining it again (the type registered again) keeps its value.
+    // Defining them again (the type registered again) keeps their values.
     core::Settings::instance().define({.key = followSettingKey(id),
                                        .category = "Appearance",
                                        .group = "Follow Current Stage",
                                        .label = displayName.toStdString(),
                                        .type = core::SettingType::Bool,
                                        .defaultValue = false});
+    core::Settings::instance().define({.key = dockingAreaSettingKey(id),
+                                       .category = "Appearance",
+                                       .group = "New Panels Open At",
+                                       .label = displayName.toStdString(),
+                                       .type = core::SettingType::Choice,
+                                       .defaultValue = kDockingAreas[0].first,
+                                       .choices = dockingAreaNames()});
     Entry entry{id, displayName, std::move(create), listedInMenu};
     auto it = std::find_if(m_entries.begin(), m_entries.end(), [&id](const Entry& e) { return e.id == id; });
     if (it != m_entries.end()) {
@@ -91,7 +125,12 @@ ViewPanel* ViewPanelRegistry::open(const QString& id, const usdcc::usd::StageRef
     return panel;
 }
 
-void ViewPanelRegistry::dock(ViewPanel* panel, ads::CDockManager* dockManager) {
+void ViewPanelRegistry::dock(ViewPanel* panel, ads::CDockManager* dockManager, bool toFront) {
+    const Qt::DockWidgetArea edge = dockingArea(panel->property(kTypeProperty).toString());
+    if (edge != Qt::NoDockWidgetArea) {
+        dock_edges::dockAt(panel, dockManager, edge, toFront);
+        return;
+    }
     ads::CDockAreaWidget* nextTo = nullptr;
     for (ads::CDockWidget* existing : dockManager->dockWidgetsMap()) {
         if (existing->metaObject() == panel->metaObject() && !existing->isClosed() && existing->dockAreaWidget() &&
@@ -100,12 +139,13 @@ void ViewPanelRegistry::dock(ViewPanel* panel, ads::CDockManager* dockManager) {
             break;
         }
     }
+    ads::CDockWidget* front = nextTo ? nextTo->currentDockWidget() : nullptr;
     if (nextTo) {
         dockManager->addDockWidgetTabToArea(panel, nextTo);
     } else {
         dockManager->addDockWidget(ads::CenterDockWidgetArea, panel);
     }
-    panel->setAsCurrentTab();
+    (toFront || !front ? panel : front)->setAsCurrentTab();
 }
 
 void ViewPanelRegistry::savePanels(ads::CDockManager* dockManager) const {
