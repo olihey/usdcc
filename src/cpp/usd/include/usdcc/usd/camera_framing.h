@@ -12,6 +12,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace usdcc::usd {
 
@@ -37,6 +38,22 @@ struct CameraLens {
 // The camera's lens, or nothing for a pinhole: without an f-stop or a focus distance, or
 // orthographic.
 std::optional<CameraLens> stageCameraLens(const PXR_NS::GfCamera& camera);
+
+// What blurs what moves in a camera's view: when its shutter opens and closes, in frames from
+// the one shown, and where the camera goes meanwhile. stageCameraShutter() reads it.
+struct CameraShutter {
+    double open = 0.0;
+    double close = 0.0;
+    // The camera's place at a time, as what takes its place at the frame there, in order of time
+    // and straight from one to the next. Empty for a camera that stands still.
+    struct Key {
+        double time = 0.0;
+        PXR_NS::GfMatrix4d moved{1.0};
+        bool operator==(const Key&) const = default;
+    };
+    std::vector<Key> motion;
+    bool operator==(const CameraShutter&) const = default;
+};
 
 // What a viewport `aspect` wide (width over height) sees through `camera`: its frustum,
 // with the aperture fitted inside the window (CameraUtilFit) so the whole frame shows,

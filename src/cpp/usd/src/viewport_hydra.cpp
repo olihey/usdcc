@@ -583,6 +583,7 @@ public:
         m_projection = projection;
     }
     void setCameraLens(const std::optional<CameraLens>& lens) override { m_lens = lens; }
+    void setCameraShutter(const std::optional<CameraShutter>& shutter) override { m_shutter = shutter; }
     void setLightingState(const PXR_NS::GlfSimpleLightVector& lights, const PXR_NS::GlfSimpleMaterial& material,
                           const PXR_NS::GfVec4f& sceneAmbient) override {
         m_lights = lights;
@@ -915,6 +916,7 @@ private:
         frame.view = m_view;
         frame.projection = m_projection;
         frame.lens = m_lens;
+        frame.shutter = m_shutter;
         frame.lights = m_lights;
         frame.material = m_material;
         frame.ambient = m_ambient;
@@ -960,6 +962,7 @@ private:
     PXR_NS::GfMatrix4d m_view{1.0};
     PXR_NS::GfMatrix4d m_projection{1.0};
     std::optional<CameraLens> m_lens;
+    std::optional<CameraShutter> m_shutter;
     PXR_NS::GlfSimpleLightVector m_lights;
     PXR_NS::GlfSimpleMaterial m_material;
     PXR_NS::GfVec4f m_ambient{0.0f, 0.0f, 0.0f, 1.0f};

@@ -45,7 +45,8 @@ public:
         PXR_NS::GfRect2i viewport;  // the part of `size` the camera's picture is in
         PXR_NS::GfMatrix4d view{1.0};
         PXR_NS::GfMatrix4d projection{1.0};
-        std::optional<CameraLens> lens;  // a pinhole without one
+        std::optional<CameraLens> lens;        // a pinhole without one
+        std::optional<CameraShutter> shutter;  // no motion blur without one
 
         PXR_NS::GlfSimpleLightVector lights;
         PXR_NS::GlfSimpleMaterial material;
@@ -100,7 +101,7 @@ private:
     template <typename Task, typename TaskParams>
     PXR_NS::SdfPath ownTask(const PXR_NS::TfToken& name, const TaskParams& params);
     void setOutputs(const Frame& frame);
-    void setLens(const std::optional<CameraLens>& lens);
+    void setLens(const Frame& frame);
     void setLights(const Frame& frame);
     PXR_NS::SdfPathVector renderTasks() const;
 

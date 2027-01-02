@@ -74,8 +74,8 @@ PXR_NAMESPACE_USING_DIRECTIVE  // TF_VERIFY
              /*gpuEnabled=*/true});
         m_controller->SetCameraPath(m_controller->GetFreeCameraPath());
         m_controller->SetOverrideWindowPolicy(PXR_NS::CameraUtilFit);
-    // The lens first: the scene index inserted before another is the stronger one, and the
-    // controller's camera has an f-stop of its own, 0.
+    // The lens and the shutter first: the scene index inserted before another is the stronger one,
+    // and the controller's camera has an f-stop of its own, 0, and a place.
         index->InsertSceneIndex(m_lens.sceneIndex(), path, /*needsPrefixing=*/false);
     // Their prims have `path` in front already.
         index->InsertSceneIndex(m_controller, path, /*needsPrefixing=*/false);
@@ -119,7 +119,7 @@ PXR_NAMESPACE_USING_DIRECTIVE  // TF_VERIFY
         setOutputs(frame);
         m_controller->SetFraming(PXR_NS::CameraUtilFraming(frame.viewport));
         m_controller->SetFreeCameraMatrices(frame.view, frame.projection);
-        setLens(frame.lens);
+        setLens(frame);
         setLights(frame);
 
         m_controller->SetRenderParams(frame.params);
@@ -140,10 +140,11 @@ PXR_NAMESPACE_USING_DIRECTIVE  // TF_VERIFY
         if (frame.picture) m_pictureTask = ownTask<AovPictureTask>(kAovPictureTask, *frame.picture);
     }
 
-    void ViewportFramePass::setLens(const std::optional<CameraLens>& lens) {
+    void ViewportFramePass::setLens(const Frame& frame) {
         const auto camera = PXR_NS::HdCameraSchema::GetFromParent(m_controller->GetPrim(cameraPath()).dataSource);
         const PXR_NS::HdFloatDataSourceHandle focalLength = camera.GetFocalLength();
-        m_lens.set(cameraPath(), focalLength ? focalLength->GetTypedValue(0.0f) : 0.0, lens);
+        m_lens.set(cameraPath(), focalLength ? focalLength->GetTypedValue(0.0f) : 0.0, frame.lens, frame.view.GetInverse(),
+                   frame.shutter);
     }
 
     void ViewportFramePass::setOutputs(const Frame& frame) {

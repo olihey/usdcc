@@ -213,9 +213,11 @@ struct HydraViewportWindow::Caches : public PXR_NS::TfWeakBase {
     std::optional<std::uint64_t> renderSettingsSerial;
     std::optional<Resolution> renderSettingsResolution;
 
-    // While a FrameScope is alive: stageCameraNow(), gate() and currentFrustum().
+    // While a FrameScope is alive: stageCameraNow(), stageCameraShutterNow(), gate() and
+    // currentFrustum().
     int frameScopes = 0;
     std::optional<std::optional<PXR_NS::GfCamera>> stageCamera;
+    std::optional<std::optional<CameraShutter>> stageShutter;
     std::optional<ViewRect> gate;
     std::optional<PXR_NS::GfFrustum> frustum;
 
@@ -268,6 +270,7 @@ public:
     ~FrameScope() {
         if (--m_caches.frameScopes > 0) return;
         m_caches.stageCamera.reset();
+        m_caches.stageShutter.reset();
         m_caches.gate.reset();
         m_caches.frustum.reset();
     }
@@ -836,6 +839,7 @@ std::vector<MirrorLinesLayer> HydraViewportWindow::prepareLayers(
     frame.projection = projection;
     const std::optional<PXR_NS::GfCamera> stageCamera = stageCameraNow();
     if (stageCamera) frame.lens = stageCameraLens(*stageCamera);
+    frame.shutter = stageCameraShutterNow();
     frame.lights = lights;
     frame.material = material;
     frame.ambient = ambient;
@@ -1458,6 +1462,19 @@ std::optional<PXR_NS::GfCamera> HydraViewportWindow::stageCameraNow() const {
     }
     if (caches.frameScopes > 0) caches.stageCamera = camera;
     return camera;
+}
+
+std::optional<CameraShutter> HydraViewportWindow::stageCameraShutterNow() const {
+    Caches& caches = *m_caches;
+    if (caches.frameScopes > 0 && caches.stageShutter) return *caches.stageShutter;
+    std::optional<CameraShutter> shutter;
+    if (!m_stageCamera.IsEmpty() && m_stage) {
+        if (const PXR_NS::UsdPrim prim = m_stage->GetPrimAtPath(m_stageCamera); prim && prim.IsActive()) {
+            shutter = stageCameraShutter(prim, m_time);
+        }
+    }
+    if (caches.frameScopes > 0) caches.stageShutter = shutter;
+    return shutter;
 }
 
 double HydraViewportWindow::detachDistance(const PXR_NS::GfFrustum& frustum, const std::optional<PXR_NS::GfCamera>& camera,
@@ -2653,6 +2670,7 @@ void HydraViewportWindow::renderNow() {
     m_engine->setCameraState(toolCtx.viewMatrix, projection);
     const std::optional<PXR_NS::GfCamera> stageCamera = stageCameraNow();
     m_engine->setCameraLens(stageCamera ? stageCameraLens(*stageCamera) : std::nullopt);
+    m_engine->setCameraShutter(stageCameraShutterNow());
 
     // The shading this renderer draws: Storm draws them all, any other Smooth Shaded only.
     const ShadingMode shading = shownShading();
@@ -2720,6 +2738,7 @@ void HydraViewportWindow::renderNow() {
         wanted.view = toolCtx.viewMatrix;
         wanted.projection = projection;
         if (stageCamera) wanted.lens = stageCameraLens(*stageCamera);
+        wanted.shutter = stageCameraShutterNow();
         wanted.lights = lights;
         wanted.material = material;
         wanted.ambient = sceneAmbient;

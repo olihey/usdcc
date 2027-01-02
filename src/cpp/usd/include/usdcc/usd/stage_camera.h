@@ -1,5 +1,7 @@
 #pragma once
 
+#include "usdcc/usd/camera_framing.h"
+
 #include <pxr/base/gf/camera.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/prim.h>
@@ -19,6 +21,11 @@ namespace usdcc::usd {
 // `prim`'s camera at `time`: its world transform and lens. Nothing for a prim that isn't
 // a UsdGeomCamera.
 std::optional<PXR_NS::GfCamera> stageCameraAt(const PXR_NS::UsdPrim& prim, PXR_NS::UsdTimeCode time);
+
+// `prim`'s shutter at `time`, and its movement in the world while it is open, its parents'
+// included. Nothing for a shutter that doesn't close after it opens, at the default time, or for
+// a prim that isn't a UsdGeomCamera.
+std::optional<CameraShutter> stageCameraShutter(const PXR_NS::UsdPrim& prim, PXR_NS::UsdTimeCode time);
 
 // The paths of `stage`'s UsdGeomCamera prims that are active and defined, in the order
 // they appear (instance proxies included).

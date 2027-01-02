@@ -48,8 +48,9 @@ Some tasks are usdcc's own, in a retained scene index beside the controller's:
 - **The delegate is told of the Hgi** when it's made (`HdRendererCreateArgsSchema`). Without it Storm
   asks the platform's default one whether it can run.
 - **Of two scene indices in a render index, the one inserted first is the stronger.** The controller's
-  camera has an f-stop of 0, so a camera's lens ([VIEWPORT_CAMERA.md](VIEWPORT_CAMERA.md) §3) goes in
-  before the controller, or there is no depth of field.
+  camera has an f-stop of 0 and a place, so a camera's lens and shutter
+  ([VIEWPORT_CAMERA.md](VIEWPORT_CAMERA.md) §3) go in before the controller, or there is no depth of
+  field and no motion blur of the camera's.
 - **A render index goes before its delegate,** and both before the Hgi.
 
 ## 4. Why HVT went
@@ -85,6 +86,8 @@ Run on 2027-01-02 on macOS (Apple silicon, Metal, OpenUSD 26.11), a build with H
   reached it: a stage with a light of its own was black where that light didn't shine.
 - **Depth of field** in Cycles and usdcc Render, the resolution gate (`tests/viewport_gate_check.py`) and
   lines in mirrors (`tests/viewport_mirror_lines_check.py`) are as before.
+- **Motion blur** of a moving stage camera shows in usdcc Render, and in Cycles with its setting
+  `cycles:integrator:motion_blur` on, which is off at first.
 - **Guard Malloc** finds nothing while stages and layers change, or a viewport switches to Cycles or usdcc
   NPR and back. With Embree the app crashes under it at the first frame, with HVT too: Embree reads past the
   end of a mesh's points, which `hdEmbree` hands it without the padding it wants.
