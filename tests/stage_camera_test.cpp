@@ -19,6 +19,7 @@
 #include <pxr/imaging/hd/mergingSceneIndex.h>
 #include <pxr/imaging/hd/retainedSceneIndex.h>
 #include <pxr/imaging/hd/tokens.h>
+#include <pxr/imaging/hd/xformSchema.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/editTarget.h>
 #include <pxr/usd/usd/stage.h>
@@ -239,22 +240,104 @@ USDCC_TEST(camera_lens_lies_over_the_frames_camera) {
         return Seen{value(schema.GetFocalLength()), value(schema.GetFStop()), value(schema.GetFocusDistance())};
     };
 
-    overlay.set(path, 5.0, std::nullopt);
+    overlay.set(path, 5.0, std::nullopt, GfMatrix4d(1.0), std::nullopt);
     CHECK(at(path).fStop == -1.0f && overlay.sceneIndex()->GetChildPrimPaths(PXR_NS::SdfPath::AbsoluteRootPath()).empty(),
           "no lens adds nothing");
-    overlay.set(path, 5.0, CameraLens{0.5, 8.0});
+    overlay.set(path, 5.0, CameraLens{0.5, 8.0}, GfMatrix4d(1.0), std::nullopt);
     Seen seen = at(path);
     CHECK(seen.fStop == 5.0f && seen.focusDistance == 8.0f, "the lens: f/%f at %f", seen.fStop, seen.focusDistance);
     CHECK(seen.focalLength == 5.0f, "the camera's own focal length stays: %f", seen.focalLength);
     CHECK(merged->GetPrim(path).primType == PXR_NS::HdPrimTypeTokens->camera, "and it's still a camera");
     // Another focal length, the same lens: its radius is what counts.
-    overlay.set(path, 10.0, CameraLens{0.5, 8.0});
+    overlay.set(path, 10.0, CameraLens{0.5, 8.0}, GfMatrix4d(1.0), std::nullopt);
     CHECK(at(path).fStop == 10.0f, "the f-stop for the prim's focal length: %f", at(path).fStop);
-    overlay.set(path, 5.0, std::nullopt);
+    overlay.set(path, 5.0, std::nullopt, GfMatrix4d(1.0), std::nullopt);
     CHECK(at(path).fStop == 0.0f && at(path).focalLength == 5.0f, "back to a pinhole");
-    overlay.set(path, 5.0, CameraLens{0.5, 8.0});
-    overlay.set(other, 5.0, CameraLens{0.25, 3.0});
+    overlay.set(path, 5.0, CameraLens{0.5, 8.0}, GfMatrix4d(1.0), std::nullopt);
+    overlay.set(other, 5.0, CameraLens{0.25, 3.0}, GfMatrix4d(1.0), std::nullopt);
     CHECK(at(path).fStop == -1.0f && at(other).fStop == 10.0f, "another frame's camera: only that one has it");
+}
+
+// Motion blur: the camera's shutter and where the camera goes while it is open.
+USDCC_TEST(stage_camera_shutter) {
+    const PXR_NS::UsdStageRefPtr stage = PXR_NS::UsdStage::CreateInMemory();
+    const auto rig = PXR_NS::UsdGeomXform::Define(stage, PXR_NS::SdfPath("/Rig"));
+    const auto camera = PXR_NS::UsdGeomCamera::Define(stage, PXR_NS::SdfPath("/Rig/Camera"));
+    const PXR_NS::UsdPrim prim = camera.GetPrim();
+    const PXR_NS::UsdTimeCode now(10.0);
+    CHECK(!stageCameraShutter(prim, now), "no shutter, no motion blur");
+    CHECK(!stageCameraShutter(rig.GetPrim(), now), "nor for what isn't a camera");
+    camera.CreateShutterOpenAttr().Set(-0.25);
+    camera.CreateShutterCloseAttr().Set(0.5);
+    std::optional<CameraShutter> shutter = stageCameraShutter(prim, now);
+    CHECK(shutter && shutter->open == -0.25 && shutter->close == 0.5 && shutter->motion.empty(), "a camera that stands still");
+    CHECK(!stageCameraShutter(prim, PXR_NS::UsdTimeCode::Default()), "nothing moves at the default time");
+
+    // Its parent moves, faster after the frame than before it.
+    const auto translate = rig.AddTranslateOp();
+    translate.Set(GfVec3d(0.0), PXR_NS::UsdTimeCode(9.0));
+    translate.Set(GfVec3d(4.0, 0.0, 0.0), now);
+    translate.Set(GfVec3d(12.0, 0.0, 0.0), PXR_NS::UsdTimeCode(11.0));
+    shutter = stageCameraShutter(prim, now);
+    CHECK(shutter && shutter->motion.size() == 3, "its ends and the sample between: %zu", shutter ? shutter->motion.size() : 0);
+    if (shutter && shutter->motion.size() == 3) {
+        const double times[] = {-0.25, 0.0, 0.5}, x[] = {-1.0, 0.0, 4.0};
+        for (size_t i = 0; i < 3; ++i) {
+            const CameraShutter::Key& key = shutter->motion[i];
+            CHECK(key.time == times[i] && closeTo(key.moved.ExtractTranslation(), GfVec3d(x[i], 0.0, 0.0), 1e-9), "key %zu: %f at %f",
+                  i, key.moved.ExtractTranslation()[0], key.time);
+        }
+    }
+
+    // An angle between two samples is a curve, which straight steps must follow.
+    translate.GetAttr().Clear();
+    const auto turn = rig.AddRotateYOp();
+    turn.Set(0.0f, PXR_NS::UsdTimeCode(0.0));
+    turn.Set(3600.0f, PXR_NS::UsdTimeCode(20.0));
+    shutter = stageCameraShutter(prim, now);
+    CHECK(shutter && shutter->motion.size() == 9, "more keys where it turns: %zu", shutter ? shutter->motion.size() : 0);
+    camera.GetShutterCloseAttr().Set(-0.25);
+    CHECK(!stageCameraShutter(prim, now), "a shutter that never opens");
+}
+
+// The shutter over a camera made from matrices, whose own place has to give way to the moving one.
+USDCC_TEST(camera_shutter_lies_over_the_frames_camera) {
+    const PXR_NS::SdfPath path("/frame/camera");
+    const GfMatrix4d place = GfMatrix4d(1.0).SetTranslate(GfVec3d(0.0, 2.0, 0.0));
+    CameraLensOverlay overlay;
+    const auto made = PXR_NS::HdRetainedSceneIndex::New();
+    const auto merged = PXR_NS::HdMergingSceneIndex::New();
+    merged->AddInputScene(overlay.sceneIndex(), PXR_NS::SdfPath::AbsoluteRootPath());
+    merged->AddInputScene(made, PXR_NS::SdfPath::AbsoluteRootPath());
+    made->AddPrims({{path, PXR_NS::HdPrimTypeTokens->camera,
+                     hd::FixedContainerDataSource::New(hd::FixedContainerDataSource::Children{
+                         {PXR_NS::HdXformSchemaTokens->xform,
+                          hd::FixedContainerDataSource::New(hd::FixedContainerDataSource::Children{
+                              {PXR_NS::HdXformSchemaTokens->matrix, hd::FixedTypedDataSource<GfMatrix4d>::New(place)}})}})}});
+    const auto matrix = [&] { return PXR_NS::HdXformSchema::GetFromParent(merged->GetPrim(path).dataSource).GetMatrix(); };
+    const auto shutterClose = [&] {
+        const auto source = PXR_NS::HdCameraSchema::GetFromParent(merged->GetPrim(path).dataSource).GetShutterClose();
+        return source ? source->GetTypedValue(0.0f) : -1.0;
+    };
+    std::vector<PXR_NS::HdSampledDataSource::Time> times;
+
+    CameraShutter shutter{-0.25, 0.25, {}};
+    overlay.set(path, 5.0, std::nullopt, place, shutter);
+    CHECK(shutterClose() == 0.25, "a shutter without a lens: %f", shutterClose());
+    CHECK(!matrix()->GetContributingSampleTimesForInterval(-0.25f, 0.25f, &times), "a still camera keeps its own place");
+
+    shutter.motion = {{-0.25, GfMatrix4d(1.0).SetTranslate(GfVec3d(-1.0, 0.0, 0.0))},
+                      {0.25, GfMatrix4d(1.0).SetTranslate(GfVec3d(1.0, 0.0, 0.0))}};
+    overlay.set(path, 5.0, std::nullopt, place, shutter);
+    CHECK(matrix()->GetContributingSampleTimesForInterval(-0.25f, 0.25f, &times) && times.size() == 2, "it moves: %zu", times.size());
+    CHECK(matrix()->GetTypedValue(0.0f) == place, "at the frame it is where the frame has it");
+    const auto at = [&](float time) { return matrix()->GetTypedValue(time).ExtractTranslation(); };
+    CHECK(closeTo(at(0.125f), GfVec3d(0.5, 2.0, 0.0), 1e-9) && closeTo(at(-0.25f), GfVec3d(-1.0, 2.0, 0.0), 1e-9), "on its way: %f",
+          at(0.125f)[0]);
+    CHECK(closeTo(at(1.0f), GfVec3d(1.0, 2.0, 0.0), 1e-9), "and no further than it was asked for");
+
+    overlay.set(path, 5.0, std::nullopt, place, std::nullopt);
+    CHECK(shutterClose() == 0.0 && !matrix()->GetContributingSampleTimesForInterval(-0.25f, 0.25f, &times), "closed again");
 }
 
 USDCC_TEST(scaled_orthographic_camera_sees_the_view) {

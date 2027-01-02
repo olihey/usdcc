@@ -137,6 +137,7 @@ public:
     void setRenderViewport(const PXR_NS::GfVec4d&) override {}
     void setCameraState(const PXR_NS::GfMatrix4d&, const PXR_NS::GfMatrix4d&) override {}
     void setCameraLens(const std::optional<usdcc::usd::CameraLens>&) override {}
+    void setCameraShutter(const std::optional<usdcc::usd::CameraShutter>&) override {}
     void setLightingState(const PXR_NS::GlfSimpleLightVector&, const PXR_NS::GlfSimpleMaterial&,
                           const PXR_NS::GfVec4f&) override {}
     void setEffects(const Effects&) override {}
@@ -305,6 +306,8 @@ USDCC_TEST(viewport_layers_keep_their_pictures) {
     CHECK(drawn() == both, "the camera");
     frame.lens = usdcc::usd::CameraLens{0.1, 5.0};
     CHECK(drawn() == both, "its lens");
+    frame.shutter = usdcc::usd::CameraShutter{-0.25, 0.25, {}};
+    CHECK(drawn() == both, "its shutter");
     frame.lights.emplace_back();
     CHECK(drawn() == both, "the lights");
     frame.ambient = PXR_NS::GfVec4f(1.0f);

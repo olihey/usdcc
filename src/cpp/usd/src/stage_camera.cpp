@@ -5,15 +5,18 @@
 #include "usdcc/usd/xform_math.h"
 #include "usdcc/usd/xform_stack.h"
 
+#include <pxr/base/gf/interval.h>
 #include <pxr/base/gf/matrix3d.h>
 #include <pxr/base/gf/vec2f.h>
 #include <pxr/usd/usd/primRange.h>
 #include <pxr/usd/usdGeom/camera.h>
 #include <pxr/usd/usdGeom/tokens.h>
 #include <pxr/usd/usdGeom/xformCache.h>
+#include <pxr/usd/usdGeom/xformable.h>
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 namespace usdcc::usd {
 
@@ -30,6 +33,11 @@ using PXR_NS::UsdPrim;
 using PXR_NS::UsdTimeCode;
 
 namespace {
+
+// stageCameraShutter(): how far a key may be off the straight way between its neighbours to be
+// left out, and how often it halves the way between two samples at most.
+constexpr double kStraightEnough = 1e-4;
+constexpr int kMostHalvings = 3;
 
 // The ops as translate, an Euler rotate and scale, each optional, in that order.
 // Empty ones made from an invalid attribute: OpenUSD's UsdGeomXformOp() leaves its op type unset,
@@ -164,6 +172,60 @@ std::optional<GfCamera> stageCameraAt(const UsdPrim& prim, UsdTimeCode time) {
     const UsdGeomCamera camera(prim);
     if (!camera) return std::nullopt;
     return camera.GetCamera(time);
+}
+
+std::optional<CameraShutter> stageCameraShutter(const UsdPrim& prim, UsdTimeCode time) {
+    const UsdGeomCamera camera(prim);
+    if (!camera || time.IsDefault()) return std::nullopt;
+    CameraShutter shutter;
+    camera.GetShutterOpenAttr().Get(&shutter.open, time);
+    camera.GetShutterCloseAttr().Get(&shutter.close, time);
+    if (!std::isfinite(shutter.open) || !std::isfinite(shutter.close) || !(shutter.close > shutter.open)) return std::nullopt;
+
+    // The times at which its transform or a parent's has a sample, and the ends.
+    const double frame = time.GetValue();
+    const PXR_NS::GfInterval open(frame + shutter.open, frame + shutter.close);
+    std::set<double> times{open.GetMin(), open.GetMax()};
+    bool moves = false;
+    for (UsdPrim at = prim; at && !at.IsPseudoRoot(); at = at.GetParent()) {
+        const PXR_NS::UsdGeomXformable xformable(at);
+        if (!xformable) continue;
+        if (xformable.TransformMightBeTimeVarying()) {
+            moves = true;
+            std::vector<double> samples;
+            xformable.GetTimeSamplesInInterval(open, &samples);
+            times.insert(samples.begin(), samples.end());
+        }
+        if (xformable.GetResetXformStack()) break;
+    }
+    if (!moves) return shutter;
+
+    const auto toWorld = [&camera](double at) { return camera.ComputeLocalToWorldTransform(UsdTimeCode(at)); };
+    const GfMatrix4d fromFrame = toWorld(frame).GetInverse();
+    const auto key = [&](double at) { return CameraShutter::Key{at - frame, fromFrame * toWorld(at)}; };
+    // Angles between two samples take a curve: more keys where straight ones would cut it.
+    const auto addUpTo = [&](const auto& self, const CameraShutter::Key& to, int halvings) -> void {
+        const CameraShutter::Key from = shutter.motion.back();
+        const CameraShutter::Key middle = key(frame + (from.time + to.time) / 2.0);
+        if (halvings > 0 && !PXR_NS::GfIsClose(middle.moved, (from.moved + to.moved) * 0.5, kStraightEnough)) {
+            self(self, middle, halvings - 1);
+            self(self, to, halvings - 1);
+        } else {
+            shutter.motion.push_back(to);
+        }
+    };
+    for (const double at : times) {
+        if (shutter.motion.empty()) {
+            shutter.motion.push_back(key(at));
+        } else {
+            addUpTo(addUpTo, key(at), kMostHalvings);
+        }
+    }
+    const bool still = std::all_of(shutter.motion.begin(), shutter.motion.end(), [&shutter](const CameraShutter::Key& at) {
+        return at.moved == shutter.motion.front().moved;
+    });
+    if (still) shutter.motion.clear();
+    return shutter;
 }
 
 std::vector<SdfPath> stageCameraPaths(const PXR_NS::UsdStagePtr& stage) {
