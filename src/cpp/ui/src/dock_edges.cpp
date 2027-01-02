@@ -145,6 +145,12 @@ ads::CDockAreaWidget* areaAt(const ViewPanel* panel, const ads::CDockManager* ma
     return best;
 }
 
+void joinArea(ViewPanel* panel, ads::CDockManager* manager, ads::CDockAreaWidget* area, bool toFront) {
+    ads::CDockWidget* front = area->currentDockWidget();
+    manager->addDockWidgetTabToArea(panel, area);
+    (toFront || !front ? panel : front)->setAsCurrentTab();
+}
+
 // The side panels docked at the edges, off them while a view panel is docked at one: ADS puts
 // that outside everything else.
 class SidePanelsAside {
@@ -238,9 +244,7 @@ void giveShare(QWidget* child, Qt::DockWidgetArea edge, const QSize& window, dou
 
 void dockAt(ViewPanel* panel, ads::CDockManager* manager, Qt::DockWidgetArea edge, bool toFront) {
     if (ads::CDockAreaWidget* area = areaAt(panel, manager, edge)) {
-        ads::CDockWidget* front = area->currentDockWidget();
-        manager->addDockWidgetTabToArea(panel, area);
-        (toFront || !front ? panel : front)->setAsCurrentTab();
+        joinArea(panel, manager, area, toFront);
         return;
     }
 
@@ -279,6 +283,25 @@ void dockAt(ViewPanel* panel, ads::CDockManager* manager, Qt::DockWidgetArea edg
     });
     if (focus) focus->setFocus();
     manager->setUpdatesEnabled(updates);
+}
+
+void dockInCentre(ViewPanel* panel, ads::CDockManager* manager, bool toFront) {
+    ads::CDockAreaWidget* centre = workspace::viewportArea(manager);
+    if (!centre) {
+        const auto rank = [](const ads::CDockAreaWidget* area) {
+            return std::pair(holdsViewport(area), area->width() * area->height());
+        };
+        const QList<ads::CDockAreaWidget*> areas = viewAreas(manager);
+        const auto largest = std::max_element(areas.begin(), areas.end(),
+                                              [&rank](const auto* a, const auto* b) { return rank(a) < rank(b); });
+        if (largest != areas.end()) centre = *largest;
+    }
+    if (centre) {
+        joinArea(panel, manager, centre, toFront);
+    } else {
+        manager->addDockWidget(ads::CenterDockWidgetArea, panel);
+        panel->setAsCurrentTab();
+    }
 }
 
 }  // namespace usdcc::ui::dock_edges

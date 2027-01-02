@@ -651,6 +651,9 @@ in Python) goes where Settings > Appearance > **New Panels Open At** says for it
 
 - **Automatic** (the default): a tab beside a panel of the same class that is on screen, else the centre.
   A stage opened gets its viewport in the viewport area (§7.3).
+- **Center**: always a tab of the viewport area (§7.3), wherever else a panel of its class is
+  (`dock_edges::dockInCentre()`). When every viewport follows the current stage, it is the largest area
+  with one; without viewports, the largest area.
 - **Left**, **Right**, **Top** or **Bottom**: always at that edge (`dock_edges::dockAt()`). If view panels
   are there already, it is a tab of their area: one with a panel of its class first, else the outermost.
   Otherwise it gets the whole edge, with a quarter of the window, a viewport half.

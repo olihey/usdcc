@@ -7,8 +7,8 @@
 
 class QWidget;
 
-// The edges of the main window's dock layout: what's docked at one, and docking a view panel
-// there (docs/done/WORKSPACES.md §7.4).
+// The edges and the centre of the main window's dock layout: what's docked at an edge, and
+// docking a view panel at one or between them (docs/done/WORKSPACES.md §7.4).
 namespace usdcc::ui {
 
 class ViewPanel;
@@ -33,6 +33,11 @@ void giveShare(QWidget* child, Qt::DockWidgetArea edge, const QSize& window, dou
 // one of its own along the whole edge. Docked side panels stay further out. With `toFront`
 // off, the tab in front of an area it joins stays there.
 void dockAt(ViewPanel* panel, ads::CDockManager* manager, Qt::DockWidgetArea edge, bool toFront);
+
+// Docks `panel`, which has no place yet, between the edges: as a tab of the viewport area
+// (workspace::viewportArea()), else of any area with a viewport, else of the largest one that
+// shows view panels. `toFront` as above.
+void dockInCentre(ViewPanel* panel, ads::CDockManager* manager, bool toFront);
 
 }  // namespace dock_edges
 
