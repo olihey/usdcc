@@ -317,6 +317,8 @@ public:
     // The stage camera's lens and world transform now; nothing while looking through the
     // orbit camera, or once the camera is gone.
     std::optional<PXR_NS::GfCamera> stageCameraNow() const;
+    // Its shutter now, and its movement while that is open (stageCameraShutter()).
+    std::optional<CameraShutter> stageCameraShutterNow() const;
     // Detach (§2.1): leaves the stage camera for the orbit camera, which starts exactly
     // where it is, seeing the same. A drag, the wheel, Fit to View and the axis triad do
     // this first. The stage camera isn't touched.

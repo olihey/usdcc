@@ -105,6 +105,8 @@ public:
     // The lens of that camera, none for a pinhole: for renderers with depth of field (Storm
     // has none). A pick goes through the pinhole.
     virtual void setCameraLens(const std::optional<CameraLens>& lens) = 0;
+    // Its shutter, none for no motion blur: for renderers that have it (Storm doesn't).
+    virtual void setCameraShutter(const std::optional<CameraShutter>& shutter) = 0;
     virtual void setLightingState(const PXR_NS::GlfSimpleLightVector& lights, const PXR_NS::GlfSimpleMaterial& material,
                                   const PXR_NS::GfVec4f& sceneAmbient) = 0;
 

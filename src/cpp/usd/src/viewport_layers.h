@@ -47,6 +47,7 @@ struct PictureOf {
     PXR_NS::UsdImagingGLRenderParams params;
     PXR_NS::GfMatrix4d view{1.0}, projection{1.0};
     std::optional<CameraLens> lens;
+    std::optional<CameraShutter> shutter;
     PXR_NS::GlfSimpleLightVector lights;
     PXR_NS::GlfSimpleMaterial material;
     PXR_NS::GfVec4f ambient{0.0f, 0.0f, 0.0f, 1.0f};
@@ -111,6 +112,7 @@ public:
         PXR_NS::UsdImagingGLRenderParams params;
         PXR_NS::GfMatrix4d view{1.0}, projection{1.0};
         std::optional<CameraLens> lens;
+        std::optional<CameraShutter> shutter;
         PXR_NS::GlfSimpleLightVector lights;
         PXR_NS::GlfSimpleMaterial material;
         PXR_NS::GfVec4f ambient{0.0f, 0.0f, 0.0f, 1.0f};

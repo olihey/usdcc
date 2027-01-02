@@ -106,11 +106,18 @@ The orbit camera is target, distance, yaw and pitch. A stage camera is a matrix 
   (aperture offsets included), conformed to the gate (§4). `buildToolContext()` passes that on, so
   the engine, grid, selection overlay, gizmos and picking agree, as they do now for the orbit
   camera. The engine gets `SetCameraState()` as now, not `SetCameraPath()`: one path for both
-  cameras, and the overlays can't drift from what Hydra draws. The camera's shutter isn't passed on.
+  cameras, and the overlays can't drift from what Hydra draws.
 - **Depth of field**: matrices carry no lens, so the stage camera's goes to the engine beside them
   (`stageCameraLens()`, `ViewportHydra::setCameraLens()`): the f-stop and focus distance are laid over
   the frame pass's own camera prim by a scene index (`camera_lens_overlay.h`). Renderers with depth of
   field show it; Storm has none, and the orbit camera has no lens. The overlays stay sharp.
+- **Motion blur**: matrices carry no shutter either. The stage camera's, and where the camera goes while
+  it is open (its parents' movement included), take the same way (`stageCameraShutter()`,
+  `ViewportHydra::setCameraShutter()`). The movement is given relative to the frame's own place, which
+  stays the matrices'. The overlay is inserted before HVT's camera, as the earlier scene index wins where
+  both say where the camera is. Renderers with motion blur show it; Storm has none, and the orbit camera
+  has no shutter. Across a cut between two frames, USD interpolates the camera: a shutter open there blurs
+  from one shot into the next, unless it is keyed closed for those frames.
 - **Fit to View** in a stage camera: detaches (or drives, in Drive) and frames, as in Persp.
 - **The camera's own geometry** isn't drawn (Hydra draws no camera prims in Storm today), so it
   doesn't get in the way of its own view.
@@ -224,8 +231,8 @@ size, pose ↔ camera from §2.3), and the panel's Resolution choice moves onto 
    settings.
 2. **Safe frame values.** Proposed: SMPTE 93 / 90 by default, legacy 90 / 80 as a preset.
 3. **Roll.** Proposed: add it to the orbit camera (§2.3) rather than levelling on detach.
-4. **`SetCameraPath()` for delegates with physical cameras.** Not needed for
-   depth of field, which has the lens passed on (§3); motion blur would need the shutter too.
+4. **`SetCameraPath()` for delegates with physical cameras.** Not needed:
+   depth of field and motion blur have the lens and the shutter passed on (§3).
 5. **Drive on animated cameras.** Proposed: refused until auto-key exists (§2.2). Auto-key
    exists since ([ANIMATION.md](ANIMATION.md) §4.5); Drive still refuses an animated camera.
 

@@ -664,6 +664,7 @@ public:
         m_projection = projection;
     }
     void setCameraLens(const std::optional<CameraLens>& lens) override { m_lens = lens; }
+    void setCameraShutter(const std::optional<CameraShutter>& shutter) override { m_shutter = shutter; }
     void setLightingState(const PXR_NS::GlfSimpleLightVector& lights, const PXR_NS::GlfSimpleMaterial& material,
                           const PXR_NS::GfVec4f& sceneAmbient) override {
         m_lights = lights;
@@ -847,19 +848,14 @@ private:
     }
 
     // Gives the frame pass's camera, which its render tasks have put in the render index, the
-    // lens setCameraLens() asks for. Nothing is added to the scene until there is one.
+    // lens setCameraLens() asks for and setCameraShutter()'s shutter.
     void applyLens() {
         PXR_NS::HdRenderIndex* const index = m_scene->renderIndex();
-        if (!m_lensOverlay) {
-            if (!m_lens) return;
-            m_lensOverlay = std::make_unique<CameraLensOverlay>();
-            index->InsertSceneIndex(m_lensOverlay->sceneIndex(), PXR_NS::SdfPath::AbsoluteRootPath());
-        }
         const PXR_NS::SdfPath& camera = m_framePass->params().renderParams.camera;
         const PXR_NS::HdSceneIndexBaseRefPtr terminal = index->GetTerminalSceneIndex();
         const PXR_NS::HdFloatDataSourceHandle focalLength =
             terminal ? PXR_NS::HdCameraSchema::GetFromParent(terminal->GetPrim(camera).dataSource).GetFocalLength() : nullptr;
-        m_lensOverlay->set(camera, focalLength ? focalLength->GetTypedValue(0.0f) : 0.0, m_lens);
+        m_lensOverlay->set(camera, focalLength ? focalLength->GetTypedValue(0.0f) : 0.0, m_lens, m_view.GetInverse(), m_shutter);
     }
 
     // A render index of its own, with the same renderer, in place of a shared one (null if the
@@ -1270,7 +1266,12 @@ private:
         const SceneOptions options = sceneOptions(params);
         useScene(root.GetStage(), options);
         if (!m_scene || !m_scene->hasScene()) return false;
-        if (!m_framePass) m_framePass = createFramePass();
+        if (!m_framePass) {
+            // Before the pass puts its camera there (CameraLensOverlay::sceneIndex()).
+            m_lensOverlay = std::make_unique<CameraLensOverlay>();
+            m_scene->renderIndex()->InsertSceneIndex(m_lensOverlay->sceneIndex(), PXR_NS::SdfPath::AbsoluteRootPath());
+            m_framePass = createFramePass();
+        }
         m_scene->applyOptions(options);
         applyDomeVisibility();
         applyEffects();
@@ -1395,7 +1396,8 @@ private:
     PXR_NS::GfMatrix4d m_view{1.0};
     PXR_NS::GfMatrix4d m_projection{1.0};
     std::optional<CameraLens> m_lens;
-    std::unique_ptr<CameraLensOverlay> m_lensOverlay;  // in m_scene's render index, once there's a lens
+    std::optional<CameraShutter> m_shutter;
+    std::unique_ptr<CameraLensOverlay> m_lensOverlay;  // in m_scene's render index, as long as m_framePass
     PXR_NS::GlfSimpleLightVector m_lights;
     PXR_NS::GlfSimpleMaterial m_material;
     PXR_NS::GfVec4f m_ambient{0.0f, 0.0f, 0.0f, 1.0f};

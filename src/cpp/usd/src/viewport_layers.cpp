@@ -305,6 +305,7 @@ void ViewportLayers::render(Engine& engine, const ViewportLayer& layer, const Fr
     wanted.view = frame.view;
     wanted.projection = frame.projection;
     wanted.lens = frame.lens;
+    wanted.shutter = frame.shutter;
     wanted.lights = frame.lights;
     wanted.material = frame.material;
     wanted.ambient = frame.ambient;
@@ -326,6 +327,7 @@ void ViewportLayers::render(Engine& engine, const ViewportLayer& layer, const Fr
     hydra.setRenderViewport(PXR_NS::GfVec4d(0, 0, size.width(), size.height()));
     hydra.setCameraState(frame.view, frame.projection);
     hydra.setCameraLens(frame.lens);
+    hydra.setCameraShutter(frame.shutter);
     hydra.setLightingState(frame.lights, frame.material, frame.ambient);
     hydra.setRenderPass(wanted.renderPass);
     hydra.setMirrorLinesApart(wanted.mirrorLinesApart);
