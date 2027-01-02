@@ -3,6 +3,7 @@
 #include "usdcc/usd/stage.h"
 
 #include <QString>
+#include <Qt>
 
 #include <functional>
 #include <string>
@@ -44,12 +45,13 @@ public:
     static constexpr const char* kTypeProperty = "usdccPanelType";
 
     // Registers a type; registering an id again replaces it in place. Defines the
-    // type's Follow Current Stage setting (followSettingKey()), a check box under
-    // Appearance > Follow Current Stage in the Settings dialog, labelled `displayName`.
+    // type's settings, labelled `displayName`, on the Appearance page of the Settings
+    // dialog: a check box under Follow Current Stage (followSettingKey()) and a list under
+    // New Panels Open At (dockingAreaSettingKey()).
     // `listedInMenu`: see Entry.
     void add(const QString& id, const QString& displayName, Factory create, bool listedInMenu = true);
     // False if it isn't registered. Panels of it that are open aren't touched, and
-    // its setting stays defined (a plugin turned on again finds it as it was).
+    // its settings stay defined (a plugin turned on again finds them as they were).
     bool remove(const QString& id);
 
     // "Appearance/followCurrentStage.<id>": on, every panel of type `id` follows the
@@ -59,25 +61,30 @@ public:
     // That setting's value: false for a type never registered.
     static bool followsCurrentStageByDefault(const QString& id);
 
+    // "Appearance/dockingArea.<id>": the edge a new panel of type `id` opens at, "Left",
+    // "Right", "Top" or "Bottom", or "Automatic", beside the others of its class.
+    static std::string dockingAreaSettingKey(const QString& id);
+    // That setting's value: NoDockWidgetArea for Automatic, and for a type never registered.
+    static Qt::DockWidgetArea dockingArea(const QString& id);
+
     // In registration order.
     const std::vector<Entry>& entries() const { return m_entries; }
     const Entry* find(const QString& id) const;
 
-    // Creates a panel of type `id` for `stage` and docks it in `dockManager`:
-    // as a tab next to a panel of the same class that is on screen, otherwise
-    // in the centre area, then brings it to the front. It is titled
-    // "<display name> - <stage file name>" and gets a unique objectName (ADS's
-    // identity for a dock widget). Returns null for an unknown id.
     // Creates a panel of type `id` showing `stage` (null: none), with its type
     // property and a unique objectName, without docking it. Null for an unknown id.
     ViewPanel* create(const QString& id, const usdcc::usd::StageRefPtr& stage, ads::CDockManager* dockManager,
                       QWidget* parent) const;
 
+    // Creates a panel of type `id` for `stage`, docks it in `dockManager` (dock()) and
+    // brings it to the front. Null for an unknown id, or without a stage.
     ViewPanel* open(const QString& id, const usdcc::usd::StageRefPtr& stage, ads::CDockManager* dockManager,
                     QWidget* parent) const;
-    // Docks a panel create() made where open() does, and brings it to the front: for one
-    // that is of use without a stage.
-    static void dock(ViewPanel* panel, ads::CDockManager* dockManager);
+    // Docks a panel create() made: at the edge its type's setting names (dockingArea()), as a
+    // tab of what is there or along the whole edge. With Automatic, as a tab next to a panel
+    // of the same class that is on screen, otherwise in the centre area. With `toFront` off,
+    // the tab in front of the area it joins stays there.
+    static void dock(ViewPanel* panel, ads::CDockManager* dockManager, bool toFront = true);
 
     // Across a restart. The dock layout (MainWindow::restoreLayout()) can
     // only place panels that exist, and the app makes only its startup ones,

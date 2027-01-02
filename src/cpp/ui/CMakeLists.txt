@@ -75,6 +75,8 @@ add_library(usdcc_ui SHARED
     src/slid_out_drag.cpp
     src/slid_out_drag.h
     src/deferred_refresh.cpp
+    src/dock_edges.cpp
+    src/dock_edges.h
     src/dock_panel.cpp
     src/text_completer.cpp
     src/text_view.cpp

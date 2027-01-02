@@ -643,6 +643,26 @@ The viewport area is a rule of the workspace, not only of the switch:
   viewport" branch of `viewportOnStageOpened`.
 - **A stage closed** closes its viewport there, as now; the last one left with no stage stays, empty.
 
+### 7.4 Where a new panel opens
+
+A panel opened by itself (View Panels > Create New, a menu or button that opens one, `open_view_panel()`
+in Python) goes where Settings > Appearance > **New Panels Open At** says for its type
+(`Appearance/dockingArea.<id>`, defined by `ViewPanelRegistry::add()`):
+
+- **Automatic** (the default): a tab beside a panel of the same class that is on screen, else the centre.
+  A stage opened gets its viewport in the viewport area (§7.3).
+- **Left**, **Right**, **Top** or **Bottom**: always at that edge (`dock_edges::dockAt()`). If view panels
+  are there already, it is a tab of their area: one with a panel of its class first, else the outermost.
+  Otherwise it gets the whole edge, with a quarter of the window, a viewport half.
+
+What is at an edge is what lies on that side of the viewports, so a column left of them is still the left
+with a panel along the whole bottom. Other panels never join an area with viewports this way. A viewport
+does, when that area is on that side of another one with viewports: the first viewport opened at the right
+goes beside the others, the next one joins it. Docked side panels stay outside the new one.
+
+It is about new panels only: changing it moves none that are open. A workspace, a session and the layout
+restored at start put panels where they say, and Duplicate puts the copy beside its original.
+
 ## 8. File > Open Stage's options
 
 *Changed 2026-12-07:* these were a dialog of their own after the file dialog, behind **File > Open

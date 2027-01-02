@@ -45,6 +45,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
 #include <QTimer>
@@ -897,6 +898,125 @@ USDCC_TEST(workspace_follow_current_stage_setting) {
     ViewPanel* viewport = app.registry.create(QStringLiteral("viewport"), one, app.window.dockManager(), &app.window);
     CHECK(viewport && viewport->followsCurrentStage() && viewport->currentStage() == two, "a new viewport follows");
     delete viewport;
+}
+
+namespace {
+
+// Where `panel` is in the window, as drawn.
+QRect placeOf(const ViewPanel* panel) {
+    const QWidget* area = panel->dockAreaWidget();
+    return area ? QRect(area->mapTo(area->window(), QPoint()), area->size()) : QRect();
+}
+
+void settle() {
+    for (int i = 0; i < 5; ++i) QApplication::processEvents();
+}
+
+}  // namespace
+
+USDCC_TEST(workspace_docking_area_setting) {
+    App app;
+    auto& settings = usdcc::core::Settings::instance();
+    ads::CDockManager* docks = app.window.dockManager();
+    const StageRefPtr stage = app.stages.createStage();
+    const auto set = [&settings](const char* type, const char* area) {
+        return settings.setValue(ViewPanelRegistry::dockingAreaSettingKey(QString::fromLatin1(type)), std::string(area));
+    };
+    const auto open = [&](const char* type) {
+        ViewPanel* panel = app.registry.open(QString::fromLatin1(type), stage, docks, &app.window);
+        settle();
+        return panel;
+    };
+    for (const char* type : {"viewport", "outliner", "attributes"}) {
+        const usdcc::core::SettingDefinition* definition =
+            settings.definition(ViewPanelRegistry::dockingAreaSettingKey(QString::fromLatin1(type)));
+        CHECK(definition && definition->category == "Appearance" && definition->group == "New Panels Open At" &&
+                  definition->type == usdcc::core::SettingType::Choice && definition->choices.size() == 5 &&
+                  ViewPanelRegistry::dockingArea(QString::fromLatin1(type)) == Qt::NoDockWidgetArea,
+              "a list per registered type, Automatic: %s", type);
+    }
+    CHECK(ViewPanelRegistry::dockingArea(QStringLiteral("nope")) == Qt::NoDockWidgetArea, "no type, no edge");
+    ads::CDockAreaWidget* centre = docks->openedDockAreas().front();
+    ViewPanel* automatic = open("outliner");
+    CHECK(automatic && automatic->dockAreaWidget() == centre, "Automatic: beside the Outliner that is open");
+
+    // All panels are tabs of one area with the viewport: nothing is at the left yet.
+    CHECK(set("outliner", "Left") && set("attributes", "Left"), "both at the left");
+    ViewPanel* outliner = open("outliner");
+    CHECK(outliner && outliner->dockAreaWidget() != centre, "an area of its own, though an Outliner is open elsewhere");
+    if (!outliner) return;
+    const QRect column = placeOf(outliner);
+    const QRect middle(centre->mapTo(&app.window, QPoint()), centre->size());
+    CHECK(column.right() <= middle.left() && column.height() == middle.height(), "along the whole left edge");
+    CHECK(std::abs(column.width() - app.window.width() / 4) < 20, "a quarter of the window: %d", column.width());
+    ViewPanel* attributes = open("attributes");
+    CHECK(attributes && attributes->dockAreaWidget() == outliner->dockAreaWidget() && attributes->isCurrentTab(),
+          "the next one at the left is a tab of it, in front");
+
+    CHECK(set("attributes", "Bottom") && set("viewport", "Right"), "two other edges");
+    ViewPanel* below = open("attributes");
+    CHECK(below && placeOf(below).top() >= placeOf(outliner).bottom() && placeOf(below).width() > app.window.width() * 9 / 10,
+          "along the whole bottom");
+    ViewPanel* again = open("outliner");
+    CHECK(again && again->dockAreaWidget() == outliner->dockAreaWidget(),
+          "the left is still the left with a panel along the bottom");
+
+    ViewPanel* viewport = open("viewport");
+    CHECK(viewport && viewport->dockAreaWidget() != centre &&
+              placeOf(viewport).left() >= centre->mapTo(&app.window, QPoint(centre->width(), 0)).x(),
+          "at the right of the viewports there are");
+    CHECK(viewport && std::abs(placeOf(viewport).width() - app.window.width() / 2) < 20, "half the window");
+    ViewPanel* second = open("viewport");
+    CHECK(second && viewport && second->dockAreaWidget() == viewport->dockAreaWidget(), "the next viewport joins it");
+    CHECK(set("outliner", "Right"), "the Outliner at the right");
+    ViewPanel* beside = open("outliner");
+    CHECK(beside && viewport && beside->dockAreaWidget() != viewport->dockAreaWidget() &&
+              placeOf(beside).left() >= placeOf(viewport).right(),
+          "keeps out of the viewports' area, further out");
+
+    CHECK(set("attributes", "Top"), "the last edge");
+    ViewPanel* above = open("attributes");
+    CHECK(above && placeOf(above).bottom() <= placeOf(outliner).top(), "along the top");
+
+    ViewPanel* behind = app.registry.create(QStringLiteral("attributes"), stage, docks, &app.window);
+    ViewPanelRegistry::dock(behind, docks, /*toFront=*/false);
+    CHECK(above && behind->dockAreaWidget() == above->dockAreaWidget() && above->isCurrentTab(), "one put behind stays there");
+}
+
+USDCC_TEST(workspace_docking_area_beside_side_panels) {
+    App app;
+    auto& settings = usdcc::core::Settings::instance();
+    ads::CDockManager* docks = app.window.dockManager();
+    const StageRefPtr stage = app.stages.createStage();
+    usdcc::ui::SidePanel* log = app.window.logPanel();
+    auto* notes = new usdcc::ui::SidePanel(QStringLiteral("Notes"));
+    notes->setWidget(new QLineEdit);
+    app.window.addSidePanel(notes, Qt::RightDockWidgetArea);
+    notes->dockAt(Qt::RightDockWidgetArea);
+    log->dockAt(Qt::BottomDockWidgetArea);
+    log->resizeToShare(0.2);
+    settle();
+    const int height = log->height();
+    auto* line = notes->findChild<QLineEdit*>();
+    app.window.activateWindow();
+    line->setFocus();
+    settle();
+    const QWidget* focused = QApplication::focusWidget();
+
+    for (const auto& [area, type] : {std::pair("Left", "outliner"), std::pair("Right", "attributes"),
+                                     std::pair("Bottom", "outliner")}) {
+        settings.setValue(ViewPanelRegistry::dockingAreaSettingKey(QString::fromLatin1(type)), std::string(area));
+        ViewPanel* panel = app.registry.open(QString::fromLatin1(type), stage, docks, &app.window);
+        settle();
+        CHECK(panel && panel->isVisible(), "opened: %s", area);
+        CHECK(notes->isVisible() && !notes->isCollapsed() && notes->area() == Qt::RightDockWidgetArea,
+              "%s: Notes is at the right still", area);
+        CHECK(log->isVisible() && !log->isCollapsed() && log->area() == Qt::BottomDockWidgetArea,
+              "%s: the Log along the bottom", area);
+        CHECK(log->width() > app.window.width() * 9 / 10 && std::abs(log->height() - height) < 20,
+              "%s: outside Notes as before, with its height: %d, was %d", area, log->height(), height);
+        CHECK(QApplication::focusWidget() == focused, "%s: the focus stays where it was", area);
+    }
 }
 
 USDCC_TEST(workspace_open_stage_with_options) {
