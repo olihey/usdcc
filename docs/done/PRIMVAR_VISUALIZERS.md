@@ -33,8 +33,8 @@ Settled with the plan, on 2026-12-13:
 | Python visualizers? | Phase 4 |
 
 **No scene index.** The lines are drawn by the viewport's own GL pass after Hydra has rendered,
-as gizmos and overlays are. They never go through the HVT scene index chain
-([HYDRA_VIEWPORT_TOOLBOX.md](../in-progress/HYDRA_VIEWPORT_TOOLBOX.md)), so viewports of one stage keep
+as gizmos and overlays are. They never go through the viewport's scene index chain
+([VIEWPORT_HYDRA.md](VIEWPORT_HYDRA.md)), so viewports of one stage keep
 sharing one render index with visualizations on, unlike Color By. Hiding them behind the scene
 only needs the depth Hydra's frame already left in the viewport's framebuffer.
 

@@ -1,15 +1,15 @@
 # Run inside usdcc (--script) by run.py: a frame per shading mode and display option of the
 # viewport, set through its own options menu (modal: a timer armed before the click triggers
 # the entry by its objectName, then closes the menu), saved as PNGs with result.json.
-# Run once with the engine and once with HVT; compare_frames.py compares the two folders.
+# compare_frames.py compares the folders of two runs.
 # Needs PySide6 in usdcc's Python. See README.md.
 import json
 import os
 import time
 import traceback
 
-OUT = os.environ["HVT_FRAMES_OUT"]
-STAGE = os.environ["HVT_FRAMES_STAGE"]
+OUT = os.environ["VIEWPORT_FRAMES_OUT"]
+STAGE = os.environ["VIEWPORT_FRAMES_STAGE"]
 result = {"steps": [], "frames": []}
 
 
@@ -183,9 +183,6 @@ def steps():
     log("renderer", vp.renderer())
     yield from settle(vp, 1000)
     grab(vp, "storm_base")
-    if os.environ.get("HVT_FRAMES_ONLY") == "outline":  # run.py --only-outline
-        yield from outline(stage, vp)
-        return
     usdcc.app.main_window().grab().save(os.path.join(OUT, "window_start.png"))
 
     for mode in ("flat", "wireframeOnShaded", "wireframe", "hiddenLine"):
@@ -221,7 +218,7 @@ def steps():
     yield from settle(vp)
     grab(vp, "storm_base_again")
 
-    # Colour (step 4): each of View Transform's views; the default one is the base frame.
+    # Colour: each of View Transform's views; the default one is the base frame.
     yield ListMenu("colorView_")
     views = [n for n in state["listed"] if n != "colorView_default"]
     for view in views:
@@ -230,14 +227,14 @@ def steps():
         grab(vp, "storm_" + view)
     yield Menu("colorView_default")
 
-    # Instances (step 5): the highlight of a native instance and of a point instancer.
+    # Instances: the highlight of a native instance and of a point instancer.
     for path in ("/World/InstA", "/World/Scatter"):
         usdcc.usd.select([path], stage)
         yield from settle(vp)
         grab(vp, "storm_selected_" + path.rsplit("/", 1)[1])
     usdcc.usd.select([], stage)
 
-    # Picking (step 5): a click on each point of a grid, and what it selected.
+    # Picking: a click on each point of a grid, and what it selected.
     window = gl_window()
     result["picks"] = []
     if window:
@@ -255,7 +252,7 @@ def steps():
     else:
         log("picks: no GL window")
 
-    # Color By (step 6): a float primvar on a ramp, and the display colour.
+    # Color By: a float primvar on a ramp, and the display colour.
     for primvar in ("heat", "displayColor"):
         try:
             vp.set_primvar_coloring(primvar)
@@ -272,7 +269,7 @@ def steps():
         log("set embree", vp.set_renderer("HdEmbreeRendererPlugin"))
         yield from settle(vp, 1500)
         grab(vp, "embree_base")
-        # Renderer settings (step 6): what the viewport hands the renderer, then one changed.
+        # Renderer settings: what the viewport hands the renderer, then one changed.
         result["embree_settings"] = {k: repr(v) for k, v in vp.renderer_settings().items()}
         if "enableAmbientOcclusion" in result["embree_settings"]:
             vp.set_renderer_setting("enableAmbientOcclusion", True)
@@ -300,100 +297,6 @@ def steps():
         grab(vp, "embree_complexity_high")
         yield Menu("complexity_low")
         usdcc.app.main_window().grab().save(os.path.join(OUT, "window_end.png"))
-        log("set storm", vp.set_renderer("HdStormRendererPlugin"))
-        yield 500
-
-    yield from outline(stage, vp)
-    yield from effects(stage)
-
-
-OUTLINE_SELECTIONS = (("none", []), ("InstA", ["/World/InstA"]), ("Scatter", ["/World/Scatter"]),
-                      ("Box", ["/World/Box"]), ("BoxAndSubdiv", ["/World/Box", "/World/Subdiv"]),
-                      ("World", ["/World"]))
-
-
-def outline(stage, vp):
-    """Phase 3's outline, where the build has it: each selection in the Outline style drawn by
-    SelectionOverlay and by HVT (Viewport/hvtOutline), and in Solid, which shows where the
-    selected prims are. outline_check.py compares where they draw."""
-    import usdcc.settings
-    try:
-        usdcc.settings.get("Viewport/hvtOutline")
-    except KeyError:
-        log("outline: not in this build")
-        return
-    for mode in ("solid", "overlay", "hvt"):
-        yield Menu("selectionStyle_solid" if mode == "solid" else "selectionStyle_outline")
-        usdcc.settings.set("Viewport/hvtOutline", mode == "hvt")
-        for name, paths in OUTLINE_SELECTIONS:
-            usdcc.usd.select(paths, stage)
-            yield from settle(vp)
-            grab(vp, f"outline_{mode}_{name}")
-    # InstA alone, InstB (in front of it, another instance of the same prototype) switched off:
-    # the outline InstA should have with InstB there too (VIEWPORT_SELECTION.md §7).
-    usdcc.usd.select([], stage)
-    stage.GetPrimAtPath("/World/InstB").SetActive(False)
-    for mode in ("solid", "hvt"):
-        yield Menu("selectionStyle_solid" if mode == "solid" else "selectionStyle_outline")
-        usdcc.settings.set("Viewport/hvtOutline", mode == "hvt")
-        for name, paths in (("none", []), ("InstA", ["/World/InstA"])):
-            usdcc.usd.select(paths, stage)
-            yield from settle(vp)
-            grab(vp, f"outline_{mode}_{name}_alone")
-    usdcc.usd.select([], stage)
-    stage.GetPrimAtPath("/World/InstB").ClearActive()
-    usdcc.settings.reset("Viewport/hvtOutline")
-    yield from settle(vp)
-
-
-def effects(stage):
-    """Phase 2's effects, where the build has them, on a stage of their own: things standing on
-    a ground, so ambient occlusion has contacts and creases to find. A frame without, with
-    ambient occlusion, FXAA and both; AO in Wireframe, where it is off; and on Embree.
-    effects_check.py checks each against the frame without."""
-    yield ListMenu("ambientOcclusionAction")
-    if not state["listed"]:
-        log("effects: not in this build")
-        return
-    path = os.path.join(os.path.dirname(STAGE), "effects_stage.usda")
-    effects_stage = usdcc.usd.open_stage(path)
-    usdcc.usd.set_current_stage(effects_stage)
-    usdcc.usd.close_stage(stage)
-    yield from wait_for_viewport(effects_stage)
-    vp = state["vp"]
-    if not vp:
-        log("effects: no viewport")
-        return
-    state["button"] = None  # the panel may be another one now
-    yield from settle(vp, 1000)
-    grab(vp, "effects_storm_base")
-    for name, entries in (("ao", ["ambientOcclusionAction"]), ("fxaa", ["fxaaAction"]),
-                          ("both", ["ambientOcclusionAction", "fxaaAction"])):
-        for entry in entries:
-            yield Menu(entry)
-        yield from settle(vp)
-        grab(vp, "effects_storm_" + name)
-        for entry in entries:
-            yield Menu(entry)
-    yield Menu("shading_wireframe")
-    yield from settle(vp)
-    grab(vp, "effects_storm_wireframe")
-    yield Menu("ambientOcclusionAction")
-    yield from settle(vp)
-    grab(vp, "effects_storm_wireframe_ao")
-    yield Menu("ambientOcclusionAction")
-    yield Menu("shading_smooth")
-    yield from settle(vp)
-    grab(vp, "effects_storm_base_again")
-    if "HdEmbreeRendererPlugin" in vp.renderers():
-        log("set embree", vp.set_renderer("HdEmbreeRendererPlugin"))
-        yield from settle(vp, 1500)
-        grab(vp, "effects_embree_base")
-        for name, entry in (("ao", "ambientOcclusionAction"), ("fxaa", "fxaaAction")):
-            yield Menu(entry)
-            yield from settle(vp, 1500)
-            grab(vp, "effects_embree_" + name)
-            yield Menu(entry)
         log("set storm", vp.set_renderer("HdStormRendererPlugin"))
         yield 500
 

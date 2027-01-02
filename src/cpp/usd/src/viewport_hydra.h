@@ -1,18 +1,16 @@
 #pragma once
 
-// What a viewport asks of Hydra (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6, route B): the calls
-// HydraViewportWindow made on UsdImagingGLEngine, now answered by Autodesk's Hydra Viewport
-// Toolbox (HVT), a frame pass over a render index of our own. An interface, so the window's
-// header and everything that includes it stay free of HVT, which usdcc_usd_ui links
-// privately.
+// What a viewport asks of Hydra (docs/done/VIEWPORT_HYDRA.md): a frame pass over a render index
+// of our own, where UsdImagingGLEngine has both for one viewport alone. An interface, so the
+// window's header and everything that includes it stay free of Hydra's tasks and scene indices.
 //
 // Made, used and freed with the viewport's GL context current. One per viewport, and one for
-// each layer over it (viewport_layers.h); a new stage
-// keeps it (the scene is made anew for the stage at the next frame) and its render delegate.
+// each layer over it (viewport_layers.h); a new stage keeps it (the scene is made anew for the
+// stage at the next frame) and its render delegate.
 //
-// Phase 5: viewports on Storm that draw the same stage with the same scene options
-// (complexity, culling, scene lights and materials, no Color By) draw from one render index,
-// each through a frame pass of its own, so the stage is loaded once. Any other viewport has a
+// Viewports on Storm that draw the same stage with the same scene options (complexity, culling,
+// scene lights and materials, no Color By) draw from one render index, each through a frame pass
+// of its own, so the stage is loaded once. Any other viewport has a
 // render index of its own. The delegate, its settings and the selection are then the shared
 // index's.
 
@@ -81,7 +79,7 @@ public:
 
     // The AOVs the renderer has (delegateAovs()), and the one the next frames show: color at
     // first. The caller asks only for one it has. Another than color is shown as data: as
-    // aovPicture() makes it, without the view transform, the effects or the outline.
+    // aovPicture() makes it, without the view transform.
     virtual std::vector<PXR_NS::TfToken> aovs() const = 0;
     virtual void setAov(const PXR_NS::TfToken& aov) = 0;
 
@@ -108,15 +106,6 @@ public:
     virtual void setLightingState(const PXR_NS::GlfSimpleLightVector& lights, const PXR_NS::GlfSimpleMaterial& material,
                                   const PXR_NS::GfVec4f& sceneAmbient) = 0;
 
-    // Effects on the next frames (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 2): ambient
-    // occlusion, before the view transform, and FXAA, after it. Both off at first.
-    struct Effects {
-        bool ambientOcclusion = false;
-        bool fxaa = false;
-        bool operator==(const Effects&) const = default;
-    };
-    virtual void setEffects(const Effects& effects) = 0;
-
     // Lets go of the scene made for the last stage drawn, which holds that stage: the window
     // calls it when its stage changes, or a stage closed would stay in memory until the next
     // frame with a stage. The next render() makes the scene again. The renderer stays.
@@ -125,26 +114,6 @@ public:
     // Leaves a scene that others draw from too, so that they can change it in place. The next
     // render() joins it again if it still suits, or makes one.
     virtual void leaveSharedScene() = 0;
-
-    // The selection's outline drawn in the frame by HVT's OutlineManager (phase 3): after the
-    // view transform, in `color` as it is shown, about `width` device pixels wide. Off at
-    // first. Storm only: drawsOutline() says whether the renderer has it.
-    // Phase 4: `lead`, a selected path (or none), recoloured in `leadColor`; `hover`, the path a
-    // click would select under the resting cursor (or none), outlined faintly, or brighter when
-    // `hoverSelected` (it is, or is under, a selected path). Both are stage paths, as the
-    // selection's are.
-    struct Outline {
-        bool enabled = false;
-        PXR_NS::GfVec4f color{1.0f, 0.65f, 0.0f, 1.0f};
-        double width = 2.0;
-        PXR_NS::GfVec4f leadColor{1.0f, 0.83f, 0.5f, 1.0f};
-        PXR_NS::SdfPath lead;
-        PXR_NS::SdfPath hover;
-        bool hoverSelected = false;
-        bool operator==(const Outline&) const = default;
-    };
-    virtual bool drawsOutline() const = 0;
-    virtual void setOutline(const Outline& outline) = 0;
 
     // Draws `root`'s stage below `root`, composited into the framebuffer bound now (color and
     // depth, over what it holds). May throw, as Hydra may.
@@ -195,8 +164,8 @@ bool resumeRenderer(ViewportHydra& hydra, RendererHalt halt);
 // Hidden Line's first pass (usdview's Hidden Surface Wireframe): the surfaces of what
 // `params` draws, for their depth only, into the framebuffer bound now. The caller then binds
 // it again, clears its color, and renders the edges, which Hydra's composite depth-tests against
-// that depth: those behind a surface are left out. Without effects or an outline, which the
-// caller sets for the edges; the camera is `view` and `projection` afterwards.
+// that depth: those behind a surface are left out. The camera is `view` and `projection`
+// afterwards.
 void renderHiddenLineSurfaces(ViewportHydra& hydra, const PXR_NS::UsdPrim& root,
                               const PXR_NS::UsdImagingGLRenderParams& params, const PXR_NS::GfMatrix4d& view,
                               const PXR_NS::GfMatrix4d& projection);

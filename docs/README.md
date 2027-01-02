@@ -81,7 +81,8 @@ Step by step, in [guides](guides/README.md):
 | [VIEWPORT_GRID.md](done/VIEWPORT_GRID.md) | The ground grid and the background |
 | [VIEWPORT_HUD.md](done/VIEWPORT_HUD.md) | The text and controls in the viewport's corners |
 | [COLOR_MANAGEMENT.md](done/COLOR_MANAGEMENT.md) | OpenColorIO in the viewport, the render views and the color pickers |
-| [HYDRA_VIEWPORT_TOOLBOX.md](in-progress/HYDRA_VIEWPORT_TOOLBOX.md) | Moving the viewport onto Autodesk's Hydra Viewport Toolbox |
+| [VIEWPORT_HYDRA.md](done/VIEWPORT_HYDRA.md) | How the viewport draws with Hydra, and how viewports share a loaded stage |
+| [HYDRA_VIEWPORT_TOOLBOX.md](done/HYDRA_VIEWPORT_TOOLBOX.md) | The record of Autodesk's Hydra Viewport Toolbox in the viewport, which has been removed |
 | [VIEWPORT_LAYERS.md](in-progress/VIEWPORT_LAYERS.md) | Several render delegates in one viewport, drawn over each other |
 | [VIEWPORT_IN_STAGE.md](done/VIEWPORT_IN_STAGE.md) | A viewport's camera, renderer, settings and layers saved in the stage, as prims the root layer names |
 
@@ -232,7 +233,6 @@ What isn't built yet of the pages in [in-progress](in-progress):
 | [BUILD_OPTIONS.md](in-progress/BUILD_OPTIONS.md) | Leaving Peers out of a build (phase 4) |
 | [COPY_AND_FLATTEN.md](in-progress/COPY_AND_FLATTEN.md) | Extract to File (phase 5), and what §9.4 lists |
 | [CROSS_STAGE.md](in-progress/CROSS_STAGE.md) | Scripting, and the workflows of §7 (phases 6 to 8) |
-| [HYDRA_VIEWPORT_TOOLBOX.md](in-progress/HYDRA_VIEWPORT_TOOLBOX.md) | HVT's outline in place of usdcc's own: it is behind a setting until it matches (phase 3) |
 | [MCP.md](in-progress/MCP.md) | Claude Desktop, through a bridge that starts usdcc (phase 4) |
 | [PRISMRT.md](in-progress/PRISMRT.md) | PrismRT's cache folder in usdcc (phase 4) |
 | [REMOTE_ASSETS.md](in-progress/REMOTE_ASSETS.md) | The parts of phase 4 marked *not built* in §10 |

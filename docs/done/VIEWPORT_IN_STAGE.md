@@ -151,7 +151,7 @@ def Scope "Render"
 | `usdcc:viewport:waitForPicture` | bool | Off. Not on the base |
 | `usdcc:viewport:renderScale` | int: 100, 75, 50, 25 | The base: Settings'. A layer: the viewport's |
 | `usdcc:viewport:resolution` | token: `fill`, `renderSettings`, `own` | `fill`. `own` is `resolution` on this prim. Base only |
-| `usdcc:viewport:aov`, `ambientOcclusion`, `fxaa` | token, bool, bool | The viewport's defaults. Base only |
+| `usdcc:viewport:aov` | token | The viewport's default. Base only |
 
 **On the setup, the free camera,** as a session has it: `usdcc:viewport:orbit:target` (double3),
 `distance`, `yaw`, `pitch`, `roll`, `fov`, `view` (token) and `orthographic` with `size`. It is there as

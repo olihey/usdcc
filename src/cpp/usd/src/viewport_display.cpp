@@ -41,16 +41,12 @@ struct Switch {
     const char* key;  // nullptr: no Settings default
 };
 constexpr Switch kSwitches[] = {
-    {"hvtOutline", &Overrides::hvtOutline, &Options::hvtOutline, kViewportHvtOutlineKey},
-    {"hoverHighlight", &Overrides::hoverHighlight, &Options::hoverHighlight, kViewportHoverHighlightKey},
     {"showGuides", &Overrides::showGuides, &Options::showGuides, kViewportShowGuidesKey},
     {"showProxy", &Overrides::showProxy, &Options::showProxy, kViewportShowProxyKey},
     {"showRender", &Overrides::showRender, &Options::showRender, kViewportShowRenderKey},
     {"sceneMaterials", &Overrides::sceneMaterials, &Options::sceneMaterials, nullptr},
     {"cullBackfaces", &Overrides::cullBackfaces, &Options::cullBackfaces, kViewportCullBackfacesKey},
     {"domeLightTextures", &Overrides::domeLightTextures, &Options::domeLightTextures, nullptr},
-    {"ambientOcclusion", &Overrides::ambientOcclusion, &Options::ambientOcclusion, kViewportAmbientOcclusionKey},
-    {"fxaa", &Overrides::fxaa, &Options::fxaa, kViewportFxaaKey},
     {"sceneLights", &Overrides::sceneLights, &Options::sceneLights, kViewportSceneLightsKey},
     {"cameraLight", &Overrides::cameraLight, &Options::cameraLight, kViewportCameraLightKey},
     {"domeLight", &Overrides::domeLight, &Options::domeLight, kViewportDomeLightKey},
@@ -118,7 +114,7 @@ QString cameraNavigationLabel(const std::string& name) {
 
 bool isViewportDisplayKey(const std::string& key) {
     for (const char* known : {kViewportShowGridKey, kViewportGridSizeKey, kViewportGridStepKey, kViewportBackgroundKey,
-                              kViewportSelectionStyleKey, kViewportSelectionColorKey, kViewportSelectionWidthKey, kViewportLeadColorKey,
+                              kViewportSelectionStyleKey, kViewportSelectionColorKey, kViewportSelectionWidthKey,
                               kViewportComplexityKey, kViewportResolutionKey, kViewportRenderScaleKey,
                               kViewportCameraNavigationKey, kViewportLightGizmosKey, kViewportCameraGizmosKey}) {
         if (key == known) return true;
@@ -386,38 +382,6 @@ void defineViewportDisplaySettings() {
         .minimum = kMinSelectionWidth,
         .maximum = kMaxSelectionWidth,
     });
-    settings.define({
-        .key = kViewportHvtOutlineKey,
-        .category = "Viewport",
-        .group = "Selection",
-        .label = "Outline drawn by HVT (preview)",
-        .description = "Draw the Outline style with the Hydra Viewport Toolbox's outline, inside Hydra's frame, "
-                       "instead of usdcc's own. Storm only; Wireframe and other renderers keep usdcc's. It "
-                       "outlines each selected prim and instance on its own, at full strength where hidden, "
-                       "and is at most about 2 pixels wide.",
-        .type = SettingType::Bool,
-        .defaultValue = builtIn.hvtOutline,
-    });
-    settings.define({
-        .key = kViewportLeadColorKey,
-        .category = "Viewport",
-        .group = "Selection",
-        .label = "Lead selection color",
-        .description = "With the outline drawn by HVT: the color of the last prim selected, when two or more are, "
-                       "so it stands out from the rest.",
-        .type = SettingType::Color,
-        .defaultValue = builtIn.leadColor.name().toStdString(),
-    });
-    settings.define({
-        .key = kViewportHoverHighlightKey,
-        .category = "Viewport",
-        .group = "Selection",
-        .label = "Outline the prim under the cursor",
-        .description = "With the outline drawn by HVT: outline the prim a click would select when the cursor rests "
-                       "on it, faintly, or brighter if it's selected.",
-        .type = SettingType::Bool,
-        .defaultValue = builtIn.hoverHighlight,
-    });
 
     settings.define({
         .key = kViewportStageSetupKey,
@@ -493,26 +457,6 @@ void defineViewportDisplaySettings() {
         .description = "Leave out the back of faces, except on double-sided geometry. Shows flipped normals.",
         .type = SettingType::Bool,
         .defaultValue = builtIn.cullBackfaces,
-    });
-    settings.define({
-        .key = kViewportAmbientOcclusionKey,
-        .category = "Viewport",
-        .group = "Display",
-        .label = "Ambient occlusion",
-        .description = "Darken the stage where surfaces meet and in creases, as little light reaches there. "
-                       "Computed from the frame's depth, in the shaded modes. Costs a little speed.",
-        .type = SettingType::Bool,
-        .defaultValue = builtIn.ambientOcclusion,
-    });
-    settings.define({
-        .key = kViewportFxaaKey,
-        .category = "Viewport",
-        .group = "Display",
-        .label = "Anti-aliasing (FXAA)",
-        .description = "Smooth the stage's jagged edges after it's drawn. Fast, and softens fine detail a little. "
-                       "The grid, gizmos and selection outline are drawn after it and keep their own edges.",
-        .type = SettingType::Bool,
-        .defaultValue = builtIn.fxaa,
     });
     settings.define({
         .key = kViewportShowCollidersKey,
@@ -786,8 +730,6 @@ HydraViewportWindow::DisplayOptions defaultViewportDisplay() {
     }
     const QColor selection = usdcc::ui::settingColor(kViewportSelectionColorKey);
     if (selection.isValid()) options.selectionColor = selection;
-    const QColor lead = usdcc::ui::settingColor(kViewportLeadColorKey);
-    if (lead.isValid()) options.leadColor = lead;
     options.selectionWidth = std::clamp(settings.get<int>(kViewportSelectionWidthKey), kMinSelectionWidth, kMaxSelectionWidth);
     if (const auto complexity = complexityFromName(QString::fromStdString(settings.get<std::string>(kViewportComplexityKey)))) {
         options.complexity = *complexity;
@@ -825,7 +767,6 @@ HydraViewportWindow::DisplayOptions ViewportDisplayOverrides::applyTo(HydraViewp
     if (selectionStyle) defaults.selectionStyle = *selectionStyle;
     if (selectionColor) defaults.selectionColor = *selectionColor;
     if (selectionWidth) defaults.selectionWidth = *selectionWidth;
-    if (leadColor) defaults.leadColor = *leadColor;
     if (shading) defaults.shading = *shading;
     if (aov) defaults.aov = *aov;
     if (complexity) defaults.complexity = *complexity;
@@ -853,7 +794,6 @@ QJsonObject ViewportDisplayOverrides::toJson() const {
     if (selectionStyle) json.insert(QStringLiteral("selectionStyle"), QLatin1String(selectionStyleName(*selectionStyle)));
     if (selectionColor) json.insert(QStringLiteral("selectionColor"), selectionColor->name());
     if (selectionWidth) json.insert(QStringLiteral("selectionWidth"), *selectionWidth);
-    if (leadColor) json.insert(QStringLiteral("leadColor"), leadColor->name());
     if (shading) json.insert(QStringLiteral("shading"), QLatin1String(shadingModeName(*shading)));
     if (aov) json.insert(QStringLiteral("aov"), QString::fromStdString(*aov));
     if (complexity) json.insert(QStringLiteral("complexity"), QLatin1String(complexityName(*complexity)));
@@ -891,10 +831,6 @@ ViewportDisplayOverrides ViewportDisplayOverrides::fromJson(const QJsonObject& j
     if (const QJsonValue v = json.value(QStringLiteral("selectionColor")); v.isString()) {
         const QColor color = QColor::fromString(v.toString());
         if (color.isValid()) overrides.selectionColor = color;
-    }
-    if (const QJsonValue v = json.value(QStringLiteral("leadColor")); v.isString()) {
-        const QColor color = QColor::fromString(v.toString());
-        if (color.isValid()) overrides.leadColor = color;
     }
     if (const QJsonValue v = json.value(QStringLiteral("selectionWidth")); v.isDouble()) {
         const double width = v.toDouble();

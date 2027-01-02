@@ -1,59 +1,38 @@
 #include "viewport_hydra.h"
 
-#include "aov_picture_task.h"
-#include "camera_lens_overlay.h"
 #include "fixed_data_sources.h"
 #include "material_primvars_filter.h"
-#include "mirror_lines_task.h"
 
 #include "usdcc/core/log.h"
 #include "usdcc/usd/exclusive_renderers.h"
-#include "usdcc/usd/hvt_resources.h"
 #include "usdcc/usd/prim_selection.h"
 #include "usdcc/usd/renderer_settings.h"
+#include "viewport_frame_pass.h"
 #include "viewport_gl_arena.h"
 
-#include <hvt/engine/framePass.h>
-#include <hvt/engine/lightingSettingsProvider.h>
-#include <hvt/engine/renderBufferManager.h>
-#include <hvt/engine/renderIndexProxy.h>
-#include <hvt/engine/taskCreationHelpers.h>
-#include <hvt/engine/taskManager.h>
-#include <hvt/engine/taskUtils.h>
-#include <hvt/engine/viewportEngine.h>
-#include <hvt/tasks/aovInputTask.h>
-#include <hvt/tasks/fxaaTask.h>
-#include <hvt/tasks/outline/outlineManager.h>
-#include <hvt/tasks/outline/outlineTarget.h>
-#include <hvt/tasks/ssaoTask.h>
-
-#include <pxr/base/gf/frustum.h>
 #include <pxr/base/tf/diagnosticMgr.h>
 #include <pxr/base/tf/errorMark.h>
-#include <pxr/imaging/hd/cameraSchema.h>
 #include <pxr/imaging/hd/driver.h>
+#include <pxr/imaging/hd/pluginRenderDelegateUniqueHandle.h>
 #include <pxr/imaging/hd/renderBuffer.h>
 #include <pxr/imaging/hd/renderDelegate.h>
 #include <pxr/imaging/hd/renderIndex.h>
+#include <pxr/imaging/hd/rendererCreateArgsSchema.h>
 #include <pxr/imaging/hd/rendererPluginRegistry.h>
-#include <pxr/imaging/hd/instanceIndicesSchema.h>
 #include <pxr/imaging/hd/selection.h>
-#include <pxr/imaging/hd/selectionSchema.h>
-#include <pxr/imaging/hd/selectionsSchema.h>
 #include <pxr/imaging/hd/tokens.h>
-#include <pxr/imaging/hdx/selectionSceneIndexObserver.h>
 #include <pxr/imaging/hdx/selectionTracker.h>
 #include <pxr/imaging/hdsi/domeLightCameraVisibilitySceneIndex.h>
 #include <pxr/imaging/hdsi/legacyDisplayStyleOverrideSceneIndex.h>
 #include <pxr/imaging/hdsi/primTypeAndPathPruningSceneIndex.h>
 #include <pxr/imaging/hdsi/sceneGlobalsSceneIndex.h>
 #include <pxr/imaging/hdsi/sceneMaterialPruningSceneIndex.h>
+#include <pxr/imaging/hdSt/renderDelegate.h>
 #include <pxr/imaging/hdSt/resourceRegistry.h>
 #include <pxr/imaging/hdSt/subtextureIdentifier.h>
 #include <pxr/imaging/hdSt/textureIdentifier.h>
 #include <pxr/imaging/hdx/colorCorrectionTask.h>
 #include <pxr/imaging/hdx/pickTask.h>
-#include <pxr/imaging/hdx/task.h>
 #include <pxr/imaging/hdx/tokens.h>
 #include <pxr/imaging/hgi/hgi.h>
 #include <pxr/imaging/hgi/tokens.h>
@@ -84,8 +63,8 @@ constexpr double kHiddenLineDepthBias = 0.0005;
 
 // UsdImagingGLEngine's own translation of its render params into Hydra's: the repr, the
 // render tags and the render task's params; and its default renderer. Static and protected,
-// so reached through a class derived from it, never made. HVT's frame pass takes the same
-// Hydra params, so the two draw a frame from the same params alike.
+// so reached through a class derived from it, never made. The frame pass takes the same Hydra
+// params, so the two draw a frame from the same params alike.
 class EngineParams : public PXR_NS::UsdImagingGLEngine {
 public:
     using PXR_NS::UsdImagingGLEngine::_ComputeRenderTags;
@@ -93,11 +72,6 @@ public:
     using PXR_NS::UsdImagingGLEngine::_MakeHydraUsdImagingGLRenderParams;
     using PXR_NS::UsdImagingGLEngine::_UpdateHydraCollection;
 };
-
-const PXR_NS::TfToken kColorCorrectionTask("colorCorrectionTask");
-const PXR_NS::TfToken kAovInputTask("aovInputTask");
-const PXR_NS::TfToken kAovPictureTask("usdccAovPictureTask");
-const PXR_NS::TfToken kMirrorLinesTask("usdccMirrorLinesTask");
 
 // The colors a renderer of lines has beside `color` if it tells lines in mirrors from the others,
 // as usdcc NPR does: those alone, and all others.
@@ -119,36 +93,6 @@ const std::vector<ReflectedLight>& reflectedLights() {
          PXR_NS::TfToken("ucr:interactiveLightPaths")},
     };
     return lights;
-}
-
-// Ambient occlusion's look: how dark, how far it looks for occluders (a share of the frame's
-// width) and with how many samples (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 2).
-constexpr float kAoAmount = 1.0f;
-constexpr float kAoScreenRadius = 0.05f;
-constexpr int kAoSamples = 16;
-
-// The outline's line width, in device pixels, to HVT's: its mask finds an edge within one
-// pixel (3x3) or two (5x5) of a pixel, on both sides of it, and the blur softens and widens
-// it a little more. Nothing wider: HVT has no larger kernel (its docs/outline.md,
-// "Limitations").
-// Phase 4's colors: the lead in its own; a hovered prim that is selected (or the lead) in its
-// color halfway to white, one that isn't in the selection color at half strength.
-PXR_NS::GfVec4f halfwayToWhite(const PXR_NS::GfVec4f& color) {
-    return PXR_NS::GfVec4f(0.5f * (1.0f + color[0]), 0.5f * (1.0f + color[1]), 0.5f * (1.0f + color[2]), color[3]);
-}
-
-hvt::Outline::OutlineStyle outlineStyle(const ViewportHydra::Outline& outline) {
-    hvt::Outline::OutlineStyle style;
-    style.selectedColor = outline.color;
-    style.selectionLeadColor = outline.leadColor;
-    style.selectedHoverColor = halfwayToWhite(outline.color);
-    style.selectionLeadHoverColor = halfwayToWhite(outline.leadColor);
-    style.unselectedHoverColor = PXR_NS::GfVec4f(outline.color[0], outline.color[1], outline.color[2], 0.5f);
-    style.enableDefaultOutlines = false;
-    style.maskVisualizationMode = outline.width > 2.5 ? hvt::Outline::VisualizationMode::VISUALIZE_MASK_5x5
-                                                      : hvt::Outline::VisualizationMode::VISUALIZE_MASK_3x3;
-    style.blurMode = outline.width > 1.5 ? hvt::Outline::BlurMode::Blur3x3 : hvt::Outline::BlurMode::None;
-    return style;
 }
 
 // The engine's complexity to refine level (UsdImagingGLEngine's _GetRefineLevel, private):
@@ -176,17 +120,7 @@ PXR_NS::TfToken cullStyleToken(PXR_NS::UsdImagingGLCullStyle style) {
     }
 }
 
-// HVT's shaders found before its first task asks: the tasks keep the paths they first get.
-void useHvtResourcesOnce() {
-    static const bool found = [] {
-        const bool ok = useHvtResources();
-        if (!ok) USDCC_LOG_WARNING("usdcc.viewport", "HVT's shaders weren't found: its tasks may fail");
-        return ok;
-    }();
-    (void)found;
-}
-
-// The GPU the viewports draw with (phase 5): one Hgi, as a render index's delegate and every
+// The GPU the viewports draw with: one Hgi, as a render index's delegate and every
 // frame pass on it must draw with the same one. Made with the first viewport and freed with the
 // last, each time with that viewport's context current; its contexts share with the others'
 // (hydra_viewport_window.cpp), and each viewport has an arena of its own on GL (GlArena).
@@ -258,13 +192,26 @@ struct SceneOptions {
     }
 };
 
+// A delegate of `pluginId`'s, told of the Hgi it draws with: without it, Storm asks the
+// platform's default one whether it can run here. Null if it can't be made.
+PXR_NS::HdPluginRenderDelegateUniqueHandle createDelegate(const PXR_NS::TfToken& pluginId, PXR_NS::Hgi* hgi) {
+    PXR_NS::HdRenderSettingsMap settings;
+    settings[PXR_NS::HdRendererCreateArgsSchemaTokens->rendererCreateArgs] = PXR_NS::VtValue(PXR_NS::HdContainerDataSourceHandle(
+        PXR_NS::HdRendererCreateArgsSchema::Builder()
+            .SetGpuEnabled(hd::FixedTypedDataSource<bool>::New(true))
+            .SetDrivers(hd::FixedContainerDataSource::New(hd::FixedContainerDataSource::Children{
+                {PXR_NS::HdRendererCreateArgsSchemaTokens->hgi, hd::FixedTypedDataSource<PXR_NS::Hgi*>::New(hgi)}}))
+            .Build()));
+    return PXR_NS::HdRendererPluginRegistry::GetInstance().CreateRenderDelegate(pluginId, settings);
+}
+
 const PXR_NS::TfToken kNextPass("next");
 const PXR_NS::TfToken kPass("view");
 
 // A render index with its delegate and, from a viewport's first frame of a stage, that stage's
 // scene, with the selection (the stage's, so the same in every viewport). Held by the viewports
-// that draw from it (phase 5), each through a frame pass of its own; freed with the last, with
-// its context current. Main thread only.
+// that draw from it, each through a frame pass of its own; freed with the last, with its context
+// current. Main thread only.
 class SharedScene {
 public:
     // A new one with `pluginId`'s delegate and no scene yet; null if the delegate can't be made.
@@ -280,9 +227,6 @@ public:
         }
         auto scene = std::shared_ptr<SharedScene>(new SharedScene(gpu));
         scene->m_claim = std::move(claim);
-        hvt::RendererDescriptor descriptor;
-        descriptor.hgiDriver = gpu->driver.get();
-        descriptor.rendererName = pluginId.GetString();
         {
             // Once any UsdImagingGLEngine exists in the process (the selection overlay's, the
             // final renderer's), the scene index plugin it registers runs for every new render
@@ -290,7 +234,10 @@ public:
             // ("Did not find appSceneIndices instance"). It adds nothing here: that one is
             // dropped, any other error is reported as usual when the mark goes.
             PXR_NS::TfErrorMark mark;
-            hvt::ViewportEngine::CreateRenderer(scene->m_renderIndex, descriptor);
+            scene->m_delegate = createDelegate(pluginId, gpu->hgi.get());
+            if (scene->m_delegate) {
+                scene->m_renderIndex.reset(PXR_NS::HdRenderIndex::New(scene->m_delegate.Get(), {gpu->driver.get()}));
+            }
             PXR_NS::TfDiagnosticMgr& diagnostics = PXR_NS::TfDiagnosticMgr::GetInstance();
             for (auto error = mark.GetBegin(); error != diagnostics.GetErrorEnd();) {
                 error = error->GetCommentary().find("appSceneIndices") != std::string::npos
@@ -300,7 +247,7 @@ public:
         }
         if (!scene->renderIndex()) return nullptr;
         scene->m_rendererId = pluginId;
-        scene->m_isStorm = hvt::IsStormRenderDelegate(scene->renderIndex());
+        scene->m_isStorm = dynamic_cast<PXR_NS::HdStRenderDelegate*>(scene->delegate()) != nullptr;
         all().push_back(scene);
         return scene;
     }
@@ -324,17 +271,15 @@ public:
     ~SharedScene() {
         releaseScene();
         const PXR_NS::HdResourceRegistrySharedPtr resources = delegate() ? delegate()->GetResourceRegistry() : nullptr;
-        m_renderIndex.reset();  // before the Hgi it draws with
+        m_renderIndex.reset();  // before its delegate, and that before the Hgi it draws with
+        m_delegate = nullptr;
         collectStormGarbage(resources);
     }
     SharedScene(const SharedScene&) = delete;
     SharedScene& operator=(const SharedScene&) = delete;
 
-    PXR_NS::HdRenderIndex* renderIndex() const { return m_renderIndex ? m_renderIndex->RenderIndex() : nullptr; }
-    PXR_NS::HdRenderDelegate* delegate() const {
-        PXR_NS::HdRenderIndex* index = renderIndex();
-        return index ? index->GetRenderDelegate() : nullptr;
-    }
+    PXR_NS::HdRenderIndex* renderIndex() const { return m_renderIndex.get(); }
+    PXR_NS::HdRenderDelegate* delegate() const { return m_renderIndex ? m_renderIndex->GetRenderDelegate() : nullptr; }
     const PXR_NS::TfToken& rendererId() const { return m_rendererId; }
     bool isStorm() const { return m_isStorm; }
     bool hasScene() const { return static_cast<bool>(m_sceneIndex); }
@@ -348,9 +293,8 @@ public:
     // The frame passes drawing from it now.
     int viewers() const { return static_cast<int>(m_passes.size()); }
 
-    // The stage's scene indices as UsdImagingGLEngine chains them (26.08, engine.cpp), not
-    // HVT's CreateUSDSceneIndex, which has no display style and shows unloaded prims as
-    // boxes: UsdImaging's chain with scene lights prunable after the stage, then the display
+    // The stage's scene indices as UsdImagingGLEngine chains them (26.08, engine.cpp): UsdImaging's
+    // chain with scene lights prunable after the stage, then the display
     // style (complexity, culling), then what the engine adds as app scene indices: the dome
     // light's camera visibility, the scene materials' pruning and the scene globals, which name
     // the render pass (a delegate's own scene indices apply it, Storm's say), and on Storm, after
@@ -466,7 +410,9 @@ public:
     }
 
     void setTime(PXR_NS::UsdTimeCode time) {
-        if (m_stageSceneIndex) hvt::ViewportEngine::UpdateUSDSceneIndex(m_stageSceneIndex, time);
+        if (!m_stageSceneIndex) return;
+        m_stageSceneIndex->ApplyPendingUpdates();
+        m_stageSceneIndex->SetTime(time);
     }
 
     // Through UsdImaging's selection scene index, as the engine does with scene indices.
@@ -474,35 +420,29 @@ public:
         m_selected = paths;
         restoreSelection();
     }
-    // Only `path` for a moment (to see what selecting it marks), until restoreSelection().
-    void selectOnly(const PXR_NS::SdfPath& path) {
-        if (!m_selectionSceneIndex) return;
-        m_selectionSceneIndex->ClearSelection();
-        m_selectionSceneIndex->AddSelection(path);
-    }
     void restoreSelection() {
         if (!m_selectionSceneIndex) return;
         m_selectionSceneIndex->ClearSelection();
         for (const PXR_NS::SdfPath& path : m_selected) m_selectionSceneIndex->AddSelection(path);
     }
 
-    // A frame pass's uid in this render index, and the light paths it must leave out. HVT puts
-    // a pass's built-in lights (the viewport's) under its uid, and a light task takes every
-    // light in the render index (HdxSimpleLightTask): without these a viewport would be lit by
-    // the others' lights too. A pass's excluded paths are given once, when it's made, so the
-    // uids nest: the n-th pass is /usdccViewport{/next × n}/view, and leaves out the passes
-    // before it that still draw and {/next × n+1}, where every later one goes.
+    // A frame pass's path in this render index, and the light paths it must leave out. A pass's
+    // lights (the viewport's) are under its path, and a light task takes every light in the render
+    // index (HdxSimpleLightTask): without these a viewport would be lit by the others' lights too.
+    // A pass's excluded paths are given once, when it's made, so the paths nest: the n-th pass is
+    // /usdccViewport{/next × n}/view, and leaves out the passes before it that still draw and
+    // {/next × n+1}, where every later one goes.
     PXR_NS::SdfPath addPass(PXR_NS::SdfPathVector* excludedLights) {
         PXR_NS::SdfPath prefix("/usdccViewport");
         for (int i = 0; i < m_passesMade; ++i) prefix = prefix.AppendChild(kNextPass);
         ++m_passesMade;
-        const PXR_NS::SdfPath uid = prefix.AppendChild(kPass);
+        const PXR_NS::SdfPath path = prefix.AppendChild(kPass);
         *excludedLights = m_passes;
         excludedLights->push_back(prefix.AppendChild(kNextPass));
-        m_passes.push_back(uid);
-        return uid;
+        m_passes.push_back(path);
+        return path;
     }
-    void removePass(const PXR_NS::SdfPath& uid) { std::erase(m_passes, uid); }
+    void removePass(const PXR_NS::SdfPath& path) { std::erase(m_passes, path); }
 
 private:
     explicit SharedScene(std::shared_ptr<Gpu> gpu) : m_gpu(std::move(gpu)) {}
@@ -515,7 +455,8 @@ private:
 
     ExclusiveRendererClaim m_claim;  // outlives the render index, and with it the delegate
     std::shared_ptr<Gpu> m_gpu;      // outlives the render index
-    hvt::RenderIndexProxyPtr m_renderIndex;
+    PXR_NS::HdPluginRenderDelegateUniqueHandle m_delegate;  // outlives the render index
+    std::unique_ptr<PXR_NS::HdRenderIndex> m_renderIndex;
     PXR_NS::TfToken m_rendererId;
     bool m_isStorm = true;
 
@@ -536,25 +477,16 @@ private:
     std::map<PXR_NS::TfToken, PXR_NS::VtValue> m_appliedSettings;  // by applySettings()
 
     int m_passesMade = 0;
-    PXR_NS::SdfPathVector m_passes;  // the uids of the passes drawing from it now
+    PXR_NS::SdfPathVector m_passes;  // the paths of the passes drawing from it now
 };
 
-// HVT: a frame pass of the viewport's own over a render index with the stage's scene indices in
-// it, shared with other viewports where it can be (SharedScene, phase 5), that presents into the
-// framebuffer bound at render().
-//
-// It does what UsdImagingGLEngine did for the viewport
-// (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 1): drawing as the engine's params say,
-// with the engine's scene index chain (complexity, culling, scene lights and materials, dome light
-// visibility), camera, lights, background, color correction (sRGB and OCIO), renderer switching,
-// settings, commands, pause, stats, selection and picking, instances included. Color By's filter is
-// in its scene (SharedScene), so a viewport with Color By has a render index of its own. Before the
-// engine went, Storm's frames matched the engine's byte for byte in every shading mode,
-// display option and view transform (tools/hvt_frames).
-class HvtHydra final : public ViewportHydra {
+// A frame pass of the viewport's own over a render index with the stage's scene indices in it,
+// shared with other viewports where it can be (SharedScene), that presents into the framebuffer
+// bound at render() (docs/done/VIEWPORT_HYDRA.md). It draws what UsdImagingGLEngine draws from the
+// same params: the scene index chain is the engine's, and so are the tasks.
+class FramePassHydra final : public ViewportHydra {
 public:
-    HvtHydra(const PXR_NS::TfToken& pluginId, std::string holder) : m_holder(std::move(holder)) {
-        useHvtResourcesOnce();
+    FramePassHydra(const PXR_NS::TfToken& pluginId, std::string holder) : m_holder(std::move(holder)) {
         m_gpu = sharedGpu();
         m_arena = contextArena(m_gpu->hgi.get());
         if (!makeRenderer(pluginId)) {
@@ -563,7 +495,7 @@ public:
         }
     }
 
-    ~HvtHydra() override {
+    ~FramePassHydra() override {
         releasePass();
         m_scene.reset();  // freed here if no other viewport draws from it
         m_arena.reset();  // with the context still current
@@ -617,25 +549,12 @@ public:
         return d ? d->GetRenderStats() : PXR_NS::VtDictionary{};
     }
 
-    // FramePass::IsConverged() without the disabled tasks. A Storm pass's colorize-selection
-    // task is never enabled (HVT uses it for other delegates only), never runs, and never says
-    // it has converged: asked too, a Storm viewport would draw for ever.
-    bool isConverged() const override {
-        if (!m_framePass) return true;
-        const hvt::TaskManagerPtr& manager = m_framePass->GetTaskManager();
-        PXR_NS::SdfPathVector enabled;
-        manager->GetTaskPaths(hvt::TaskFlagsBits::kExecutableBit, true, enabled);
-        for (const PXR_NS::SdfPath& path : enabled) {
-            const auto task = std::dynamic_pointer_cast<PXR_NS::HdxTask>(manager->GetTask(path));
-            if (task && !task->IsConverged()) return false;
-        }
-        return true;
-    }
+    bool isConverged() const override { return !m_framePass || m_framePass->isConverged(); }
 
     // A frame pass renders to AOVs, the color one included, whatever the delegate.
     void requestColorAov() override {}
     PXR_NS::HdFormat colorBufferFormat() const override {
-        const PXR_NS::HdRenderBuffer* buffer = m_framePass ? m_framePass->GetRenderBuffer(PXR_NS::HdAovTokens->color) : nullptr;
+        const PXR_NS::HdRenderBuffer* buffer = m_framePass ? m_framePass->buffer(PXR_NS::HdAovTokens->color) : nullptr;
         return buffer ? buffer->GetFormat() : PXR_NS::HdFormatInvalid;
     }
 
@@ -671,8 +590,6 @@ public:
         m_ambient = sceneAmbient;
     }
 
-    void setEffects(const Effects& effects) override { m_effects = effects; }
-
     void releaseStage() override {
         releasePass();
         if (!m_scene) return;
@@ -690,9 +607,6 @@ public:
         leaveScene();
     }
 
-    bool drawsOutline() const override { return m_scene && m_scene->isStorm() && delegate(); }
-    void setOutline(const Outline& outline) override { m_outlineWanted = outline; }
-
     void setPrimvarColoring(std::shared_ptr<const PrimvarColorSceneIndex::State> state) override {
         m_colorBy = std::move(state);
     }
@@ -707,13 +621,7 @@ public:
         if (QOpenGLContext* context = QOpenGLContext::currentContext()) {
             context->functions()->glGetIntegerv(0x8CA6 /* GL_DRAW_FRAMEBUFFER_BINDING */, &framebuffer);
         }
-        m_framePass->GetRenderBufferManager()->SetPresentationOutput(PXR_NS::HgiTokens->OpenGL,
-                                                                     PXR_NS::VtValue(static_cast<uint32_t>(framebuffer)));
-        const PXR_NS::HdTaskSharedPtrVector tasks = m_framePass->GetRenderTasks();
-        if (!showsColor()) dropNeyeInput();
-        if (drawsMirrorsApart()) showDirectLines();
-        applyLens();
-        m_framePass->Render(tasks);
+        m_framePass->render(static_cast<std::uint32_t>(framebuffer));
         ++m_framesDrawn;
         if (drawsMirrorsApart()) readMirrorLines();
     }
@@ -723,10 +631,6 @@ public:
         m_selected = paths;
         if (m_scene) m_scene->setSelected(paths);
         m_subsetFacesWanted = true;
-        // The prims may have changed since the lead and hover were worked out (a selection
-        // follows namespace edits): work them out again.
-        m_leadTargets = {};
-        m_hoverTargets = {};
     }
 
     std::optional<Hit> pick(const PXR_NS::GfMatrix4d& view, const PXR_NS::GfMatrix4d& projection,
@@ -735,15 +639,15 @@ public:
         if (!preparePass(root, params)) return std::nullopt;
         // Through this pass's own pick task, with the pick region's matrices: another viewport
         // drawn last on the same render index doesn't change it.
-        PXR_NS::HdxPickTaskContextParams pickParams = m_framePass->GetDefaultPickParams();
+        PXR_NS::HdxPickTaskContextParams pickParams;
         pickParams.viewMatrix = view;
         pickParams.projectionMatrix = projection;
-        pickParams.collection = m_framePass->params().collection;
+        pickParams.collection = m_collection;
         pickParams.pickTarget = PXR_NS::HdxPickTokens->pickPrimsAndInstances;
         pickParams.resolveMode = PXR_NS::HdxPickTokens->resolveNearestToCamera;
         PXR_NS::HdxPickHitVector hits;
         pickParams.outHits = &hits;
-        m_framePass->Pick(pickParams);
+        m_framePass->pick(pickParams);
         if (hits.empty()) return std::nullopt;
         // A hit names the render index's prim, which for an instance is a prototype's copy.
         // Its prim origin leads back to the stage's path, the instance proxy's for a native
@@ -756,7 +660,7 @@ public:
     std::shared_ptr<const SelectedPixels> selectedPixels() override {
         PXR_NS::HdRenderIndex* const index = m_scene ? m_scene->renderIndex() : nullptr;
         if (!m_framePass || !index || m_scene->isStorm()) return nullptr;
-        PXR_NS::HdRenderBuffer* const prims = m_framePass->GetRenderBuffer(PXR_NS::HdAovTokens->primId);
+        PXR_NS::HdRenderBuffer* const prims = m_framePass->buffer(PXR_NS::HdAovTokens->primId);
         if (!prims || prims->GetFormat() != PXR_NS::HdFormatInt32) return nullptr;
         // The scene's selection and the subsets' faces, as Hydra lays them out for its own
         // highlight (Solid), which reads the same ids.
@@ -778,7 +682,7 @@ public:
         const GlArena::Use arena(m_arena.get());
         // One id a pixel, as the prim ids are, or left out.
         const auto sameSize = [&](const PXR_NS::TfToken& aov) -> PXR_NS::HdRenderBuffer* {
-            PXR_NS::HdRenderBuffer* const buffer = m_framePass->GetRenderBuffer(aov);
+            PXR_NS::HdRenderBuffer* const buffer = m_framePass->buffer(aov);
             const bool fits = buffer && buffer->GetFormat() == PXR_NS::HdFormatInt32 &&
                               buffer->GetWidth() == prims->GetWidth() && buffer->GetHeight() == prims->GetHeight();
             return fits ? buffer : nullptr;
@@ -821,45 +725,16 @@ private:
 
     // The frame pass and what is in it go before the render index they draw from.
     void releasePass() {
-        if (m_lensOverlay) {
-            if (m_scene && m_scene->renderIndex()) m_scene->renderIndex()->RemoveSceneIndex(m_lensOverlay->sceneIndex());
-            m_lensOverlay.reset();
-        }
-        m_outline.reset();  // before its frame pass, which it points to
-        m_outlineSelection.reset();
-        m_outlineInputs.reset();
         m_shownSelection.reset();  // it holds the scene
         m_shownFor.reset();
         m_shown.reset();
-        m_leadTargets = {};
-        m_hoverTargets = {};
         if (m_framePass) {
             const GlArena::Use arena(m_arena.get());
             m_framePass.reset();
             if (delegate()) collectStormGarbage(delegate()->GetResourceRegistry());
         }
-        m_aoTask = PXR_NS::SdfPath();
-        m_fxaaTask = PXR_NS::SdfPath();
-        m_aovTask = PXR_NS::SdfPath();
-        m_mirrorTask = PXR_NS::SdfPath();
-        if (m_scene && !m_passUid.IsEmpty()) m_scene->removePass(m_passUid);
-        m_passUid = PXR_NS::SdfPath();
-    }
-
-    // Gives the frame pass's camera, which its render tasks have put in the render index, the
-    // lens setCameraLens() asks for. Nothing is added to the scene until there is one.
-    void applyLens() {
-        PXR_NS::HdRenderIndex* const index = m_scene->renderIndex();
-        if (!m_lensOverlay) {
-            if (!m_lens) return;
-            m_lensOverlay = std::make_unique<CameraLensOverlay>();
-            index->InsertSceneIndex(m_lensOverlay->sceneIndex(), PXR_NS::SdfPath::AbsoluteRootPath());
-        }
-        const PXR_NS::SdfPath& camera = m_framePass->params().renderParams.camera;
-        const PXR_NS::HdSceneIndexBaseRefPtr terminal = index->GetTerminalSceneIndex();
-        const PXR_NS::HdFloatDataSourceHandle focalLength =
-            terminal ? PXR_NS::HdCameraSchema::GetFromParent(terminal->GetPrim(camera).dataSource).GetFocalLength() : nullptr;
-        m_lensOverlay->set(camera, focalLength ? focalLength->GetTypedValue(0.0f) : 0.0, m_lens);
+        if (m_scene && !m_passPath.IsEmpty()) m_scene->removePass(m_passPath);
+        m_passPath = PXR_NS::SdfPath();
     }
 
     // A render index of its own, with the same renderer, in place of a shared one (null if the
@@ -906,9 +781,9 @@ private:
         if (delegate()->GetRenderSetting(key) != wanted) delegate()->SetRenderSetting(key, wanted);
     }
 
-    // The scene this frame draws from (phase 5): another viewport's that shows the stage with
-    // the same options, on Storm without Color By; else its own, made for the stage, or changed
-    // in place for new options; or, if other viewports draw from the one it has, a new one.
+    // The scene this frame draws from: another viewport's that shows the stage with the same
+    // options, on Storm without Color By; else its own, made for the stage, or changed in place
+    // for other options; or, if other viewports draw from the one it has, a new one.
     void useScene(const PXR_NS::UsdStageRefPtr& stage, const SceneOptions& options) {
         if (m_scene->shows(stage) && m_scene->options().sameScene(options)) return;
         if (m_scene->isStorm() && !options.colorBy) {
@@ -934,254 +809,42 @@ private:
         // Else the options change in place (preparePass()).
     }
 
-    // HVT's default tasks (ViewportEngine::CreateFramePass), and for Storm the engine's skydome
-    // task, which HVT can make but leaves out: it draws a dome light's texture behind the
-    // geometry. Before the first render task, as the engine's task controller orders it. A uid
-    // of its own in the render index, and the other passes' lights left out (SharedScene::addPass).
-    hvt::FramePassPtr createFramePass() {
-        hvt::FramePassDescriptor descriptor;
-        descriptor.renderIndex = m_scene->renderIndex();
-        descriptor.uid = m_scene->addPass(&descriptor.excludedLightPaths);
-        m_passUid = descriptor.uid;
-        auto pass = std::make_unique<hvt::FramePass>(descriptor.uid.GetText());
-        pass->Initialize(descriptor);
-        const auto [taskIds, renderTaskIds] = pass->CreatePresetTasks(hvt::FramePass::PresetTaskLists::Default);
-        if (m_scene->isStorm() && !renderTaskIds.empty()) {
-            hvt::FramePass* const passPtr = pass.get();
-            hvt::CreateSkyDomeTask(
-                pass->GetTaskManager(), pass->GetRenderBufferManager(),
-                [passPtr]() -> const hvt::BasicLayerParams* { return &passPtr->params(); }, renderTaskIds.front(),
-                hvt::TaskManager::InsertionOrder::insertBefore);
-        }
-        addEffectTasks(*pass);
-        if (m_scene->isStorm()) {
-            // After the view transform and FXAA, just before the present: the outline is in the
-            // selection color as shown, as SelectionOverlay draws it, and keeps its own edges.
-            const PXR_NS::SdfPath present =
-                pass->GetTaskManager()->GetTaskPath(PXR_NS::HdxPrimitiveTokens->presentTask);
-            m_outline = std::make_unique<hvt::Outline::OutlineManager>();
-            m_outline->Install(*pass, present, hvt::TaskManager::InsertionOrder::insertBefore);
-        }
-        return pass;
-    }
-
-    // The outline setOutline() asks for, with the selection's prims and instances as the
-    // render index has them, and the lead's and the hover's (phase 4). Cheap when nothing
-    // changed: the manager compares.
-    void applyOutline() {
-        if (!m_outline) return;
-        m_outline->SetStyle(outlineStyle(m_outlineWanted));
-        if (!m_outlineWanted.enabled || !showsColor()) {
-            m_outline->SetInputs({});  // its tasks then skip their work
-            return;
-        }
-        // The lead's and the hover's first: working them out goes through the selection scene
-        // index, and puts the selection back after.
-        hvt::Outline::OutlineInputs inputs;
-        inputs.leadTargets = targetsFor(m_outlineWanted.lead, m_leadTargets);
-        inputs.hoverTargets = targetsFor(m_outlineWanted.hover, m_hoverTargets);
-        inputs.isHoverSelected = m_outlineWanted.hoverSelected;
-        const hvt::Outline::OutlineInputs& selected = outlineInputs();
-        inputs.selectedPaths = selected.selectedPaths;
-        inputs.selectedTargets = selected.selectedTargets;
-        m_outline->SetInputs(std::move(inputs));
-    }
-
-    // UsdImaging's selection scene index puts a `selections` data source on the render index's
-    // prims for each selected path: on the prim itself, or, for a native instance or a prim in
-    // one, on the prototype's prims with the instancers and instances it selects. Read back as
-    // outline targets: a prim selected whole without instance levels; an instance restricted
-    // to the instances it selects, so one instance is outlined, not every instance of its
-    // prototype (docs/done/VIEWPORT_SELECTION.md §7). Its instance indices are the instancer-wide
-    // ones OutlineTarget asks for. The observer is made on first use: it walks the scene once to
-    // find what is selected.
-    hvt::Outline::OutlineTargets markedTargets() {
-        PXR_NS::HdSceneIndexBaseRefPtr terminal = m_scene->renderIndex()->GetTerminalSceneIndex();
-        if (!m_outlineSelection) {
-            m_outlineSelection = std::make_unique<PXR_NS::HdxSelectionSceneIndexObserver>();
-            m_outlineSelection->SetSceneIndex(terminal);
-        }
-        hvt::Outline::OutlineTargets targets;
-        const PXR_NS::HdSelectionSharedPtr selection = m_outlineSelection->GetSelection();
-        if (!selection) return targets;
-        for (const PXR_NS::SdfPath& path : selection->GetAllSelectedPrimPaths()) {
-            const PXR_NS::HdSelectionsSchema selections =
-                PXR_NS::HdSelectionsSchema::GetFromParent(terminal->GetPrim(path).dataSource);
-            for (size_t i = 0; i < selections.GetNumElements(); ++i) {
-                const PXR_NS::HdSelectionSchema entry = selections.GetElement(i);
-                const PXR_NS::HdBoolDataSourceHandle fully = entry.GetFullySelected();
-                if (!fully || !fully->GetTypedValue(0.0f)) continue;
-                hvt::Outline::OutlineTarget target{path, {}};
-                const PXR_NS::HdInstanceIndicesVectorSchema nested = entry.GetNestedInstanceIndices();
-                for (size_t level = 0; level < nested.GetNumElements(); ++level) {
-                    const PXR_NS::HdInstanceIndicesSchema indices = nested.GetElement(level);
-                    const PXR_NS::HdPathDataSourceHandle instancer = indices.GetInstancer();
-                    const PXR_NS::HdIntArrayDataSourceHandle kept = indices.GetInstanceIndices();
-                    if (!instancer || !kept) continue;
-                    target.instanceLevels.push_back({instancer->GetTypedValue(0.0f), kept->GetTypedValue(0.0f)});
-                }
-                targets.push_back(std::move(target));
-            }
-        }
-        return targets;
-    }
-
-    // The selection as outline inputs, worked out again only when the observer's version
-    // changes: a prim selected whole into `selectedPaths`, an instance into `selectedTargets`.
-    const hvt::Outline::OutlineInputs& outlineInputs() {
-        if (!m_outlineSelection) markedTargets();  // makes the observer
-        const int version = m_outlineSelection->GetVersion();
-        if (m_outlineInputs && m_outlineInputsVersion == version) return *m_outlineInputs;
-        m_outlineInputs = hvt::Outline::OutlineInputs{};
-        m_outlineInputsVersion = version;
-        for (hvt::Outline::OutlineTarget& target : markedTargets()) {
-            if (target.instanceLevels.empty()) {
-                m_outlineInputs->selectedPaths.push_back(target.path);
-            } else {
-                m_outlineInputs->selectedTargets.push_back(std::move(target));
-            }
-        }
-        return *m_outlineInputs;
-    }
-
-    // The lead's or the hover's targets: what the selection scene index marks for that path
-    // alone, as a click on it would select it. Worked out by selecting only it for a moment,
-    // then putting the selection back, so an instance is the same instances as when selected.
-    // Kept until the path changes or the selection does (setSelected()).
-    struct PathTargets {
-        PXR_NS::SdfPath path;
-        hvt::Outline::OutlineTargets targets;
-        bool known = false;
-    };
-    const hvt::Outline::OutlineTargets& targetsFor(const PXR_NS::SdfPath& path, PathTargets& cache) {
-        if (cache.known && cache.path == path) return cache.targets;
-        cache = PathTargets{path, {}, true};
-        if (path.IsEmpty() || !m_scene || !m_scene->hasScene()) return cache.targets;
-        m_scene->selectOnly(path);
-        cache.targets = markedTargets();
-        m_scene->restoreSelection();
-        return cache.targets;
-    }
-
-    // HVT's ambient occlusion before the color correction, on the frame's linear color, as
-    // its how-to 05 adds it, and FXAA just before the present, on the display's color, as
-    // how-to 06. Both disabled until setEffects() asks for them (applyEffects()).
-    void addEffectTasks(hvt::FramePass& pass) {
-        hvt::FramePass* const passPtr = &pass;
-        const hvt::TaskManagerPtr& manager = pass.GetTaskManager();
-        const PXR_NS::SdfPath present = manager->GetTaskPath(PXR_NS::HdxPrimitiveTokens->presentTask);
-        PXR_NS::SdfPath beforeAo = manager->GetTaskPath(kColorCorrectionTask);
-        if (beforeAo.IsEmpty()) beforeAo = present;
-        if (beforeAo.IsEmpty()) return;  // no present task: nothing to put them before
-
-        // Before both, on the renderer's own color.
-        auto commitMirrorLines = [this, passPtr](hvt::TaskManager::GetTaskValueFn const&,
-                                                 hvt::TaskManager::SetTaskValueFn const& setValue) {
-            const auto pathOf = [passPtr](const PXR_NS::TfToken& aov) {
-                const PXR_NS::HdRenderBuffer* buffer = passPtr->GetRenderBuffer(aov);
-                return buffer ? buffer->GetId() : PXR_NS::SdfPath();
-            };
-            MirrorLinesTaskParams params;
-            if (takesLinesNow()) params = {pathOf(PXR_NS::HdAovTokens->color), pathOf(reflectedLight()->aov), m_linesToTake};
-            setValue(PXR_NS::HdTokens->params, PXR_NS::VtValue(params));
-        };
-        m_mirrorTask = manager->AddTask<MirrorLinesTask>(kMirrorLinesTask, MirrorLinesTaskParams(), commitMirrorLines,
-                                                         beforeAo, hvt::TaskManager::InsertionOrder::insertBefore);
-        manager->EnableTask(m_mirrorTask, false);  // until applyAov()
-
-        auto commitAo = [passPtr](hvt::TaskManager::GetTaskValueFn const& getValue,
-                                  hvt::TaskManager::SetTaskValueFn const& setValue) {
-            hvt::SSAOTaskParams params = getValue(PXR_NS::HdTokens->params).Get<hvt::SSAOTaskParams>();
-            const PXR_NS::HdxRenderTaskParams& render = passPtr->params().renderParams;
-            params.view.cameraID = render.camera;
-            params.view.framing = render.framing;
-            params.view.overrideWindowPolicy = render.overrideWindowPolicy;
-            params.ao.isEnabled = true;
-            params.ao.amount = kAoAmount;
-            // A share of the frame's width, not scene units: the same look whatever the
-            // stage's scale and however far the camera is.
-            params.ao.isScreenSampleRadius = true;
-            params.ao.sampleRadius = kAoScreenRadius;
-            params.ao.sampleCount = kAoSamples;
-            setValue(PXR_NS::HdTokens->params, PXR_NS::VtValue(params));
-        };
-        m_aoTask = manager->AddTask<hvt::SSAOTask>(hvt::SSAOTask::GetToken(), hvt::SSAOTaskParams(), commitAo, beforeAo,
-                                                   hvt::TaskManager::InsertionOrder::insertBefore);
-
-        auto commitFxaa = [passPtr](hvt::TaskManager::GetTaskValueFn const& getValue,
-                                    hvt::TaskManager::SetTaskValueFn const& setValue) {
-            const PXR_NS::GfRect2i& window = passPtr->params().renderParams.framing.dataWindow;
-            hvt::FXAATaskParams params = getValue(PXR_NS::HdTokens->params).Get<hvt::FXAATaskParams>();
-            params.pixelToUV = PXR_NS::GfVec2f(1.0f / std::max(1, window.GetWidth()), 1.0f / std::max(1, window.GetHeight()));
-            setValue(PXR_NS::HdTokens->params, PXR_NS::VtValue(params));
-        };
-        if (!present.IsEmpty()) {
-            m_fxaaTask = manager->AddTask<hvt::FXAATask>(hvt::FXAATask::GetToken(), hvt::FXAATaskParams(), commitFxaa,
-                                                         present, hvt::TaskManager::InsertionOrder::insertBefore);
-        }
-        if (!present.IsEmpty()) {
-            auto commitAov = [this, passPtr](hvt::TaskManager::GetTaskValueFn const&,
-                                             hvt::TaskManager::SetTaskValueFn const& setValue) {
-                const auto pathOf = [passPtr](const PXR_NS::TfToken& aov) {
-                    const PXR_NS::HdRenderBuffer* buffer = passPtr->GetRenderBuffer(aov);
-                    return buffer ? buffer->GetId() : PXR_NS::SdfPath();
-                };
-                AovPictureTaskParams params{m_aov, pathOf(m_aov), {}};
-                // Embree writes an id for a miss but no depth or normal: those keep what its
-                // coarse preview, or the last camera, left there.
-                if (rendererId() == "HdEmbreeRendererPlugin") params.primIds = pathOf(PXR_NS::HdAovTokens->primId);
-                setValue(PXR_NS::HdTokens->params, PXR_NS::VtValue(params));
-            };
-            m_aovTask = manager->AddTask<AovPictureTask>(kAovPictureTask, AovPictureTaskParams(), commitAov, present,
-                                                         hvt::TaskManager::InsertionOrder::insertBefore);
-            manager->EnableTask(m_aovTask, !showsColor());
-        }
-        const Effects effects = shownEffects();
-        if (!m_aoTask.IsEmpty()) manager->EnableTask(m_aoTask, effects.ambientOcclusion);
-        if (!m_fxaaTask.IsEmpty()) manager->EnableTask(m_fxaaTask, effects.fxaa);
-        m_aoEnabled = effects.ambientOcclusion;
-        m_fxaaEnabled = effects.fxaa;
+    // A path of its own in the render index, and the other passes' lights left out
+    // (SharedScene::addPass()).
+    std::unique_ptr<ViewportFramePass> createFramePass() {
+        PXR_NS::SdfPathVector otherLights;
+        m_passPath = m_scene->addPass(&otherLights);
+        return std::make_unique<ViewportFramePass>(m_scene->renderIndex(), m_passPath, std::move(otherLights));
     }
 
     // The AOV shown is rendered beside the color and the depth, and AovPictureTask puts its
-    // picture in the color's place before the present. HVT's own way (`visualizeAOV`) isn't
+    // picture in the color's place before the present. Hydra's own way (HdxVisualizeAovTask) isn't
     // used: it presents no depth, so the grid would show through the scene, leaves a renderer
     // other than Storm without the ids a click is looked up in, and gets the pictures of some
     // formats wrong (docs/done/VIEWPORT_DISPLAY.md §8).
-    void applyAov(hvt::FramePassParams& pass) {
-        pass.renderOutputs.clear();  // HVT's defaults
+    void applyAov(ViewportFramePass::Frame& frame) const {
         // One sample a pixel: an average of two ids, depths or normals is neither, and Metal
         // leaves garbage for ids.
-        pass.enableMultisampling = showsColor();
-        if (!m_aovTask.IsEmpty()) m_framePass->GetTaskManager()->EnableTask(m_aovTask, !showsColor());
-        if (!m_mirrorTask.IsEmpty()) m_framePass->GetTaskManager()->EnableTask(m_mirrorTask, takesLinesNow());
-        PXR_NS::TfTokenVector more;
-        if (!showsColor()) more.push_back(m_aov);
-        if (takesLinesNow()) more.push_back(reflectedLight()->aov);
-        if (drawsMirrorsApart()) more.insert(more.end(), {kReflectedLines, kDirectLines});
-        PXR_NS::TfTokenVector outputs = m_framePass->GetDefaultAOVs();
-        std::erase_if(more, [&](const PXR_NS::TfToken& aov) {
-            return std::find(outputs.begin(), outputs.end(), aov) != outputs.end();
-        });
-        if (more.empty()) return;
-        outputs.insert(outputs.end(), more.begin(), more.end());
-        pass.renderOutputs = std::move(outputs);
-    }
-
-    // The lines that aren't in mirrors in the color's place: they go through the view transform and
-    // into the framebuffer as it does. After GetRenderTasks(), which sets the task's params each
-    // frame.
-    void showDirectLines() {
-        PXR_NS::HdRenderBuffer* const direct = m_framePass->GetRenderBuffer(kDirectLines);
-        const hvt::TaskManagerPtr& manager = m_framePass->GetTaskManager();
-        const PXR_NS::SdfPath task = manager->GetTaskPath(kAovInputTask);
-        if (!direct || task.IsEmpty()) return;
-        const PXR_NS::VtValue value = manager->GetTaskValue(task, PXR_NS::HdTokens->params);
-        if (!value.IsHolding<hvt::AovInputTaskParams>()) return;
-        hvt::AovInputTaskParams params = value.UncheckedGet<hvt::AovInputTaskParams>();
-        params.aovBuffer = direct;
-        params.aovBufferPath = direct->GetId();
-        manager->SetTaskValue(task, PXR_NS::HdTokens->params, PXR_NS::VtValue(params));
+        frame.multisampled = showsColor();
+        if (!showsColor()) {
+            frame.moreAovs.push_back(m_aov);
+            frame.picture = AovPictureTaskParams{m_aov, m_framePass->bufferPath(m_aov), {}};
+            // Embree writes an id for a miss but no depth or normal: those keep what its coarse
+            // preview, or the last camera, left there.
+            if (rendererId() == "HdEmbreeRendererPlugin") {
+                frame.picture->primIds = m_framePass->bufferPath(PXR_NS::HdAovTokens->primId);
+            }
+        }
+        if (takesLinesNow()) {
+            const PXR_NS::TfToken& reflected = reflectedLight()->aov;
+            frame.moreAovs.push_back(reflected);
+            frame.mirrorLines = MirrorLinesTaskParams{m_framePass->bufferPath(PXR_NS::HdAovTokens->color),
+                                                      m_framePass->bufferPath(reflected), m_linesToTake};
+        }
+        if (drawsMirrorsApart()) {
+            frame.moreAovs.insert(frame.moreAovs.end(), {kReflectedLines, kDirectLines});
+            frame.colorFrom = kDirectLines;
+        }
     }
 
     void readMirrorLines() {
@@ -1189,7 +852,7 @@ private:
         // needn't work out their light.
         const PXR_NS::VtDictionary stats = renderStats();
         const auto mirrors = stats.find("mirrors");
-        PXR_NS::HdRenderBuffer* const buffer = m_framePass->GetRenderBuffer(kReflectedLines);
+        PXR_NS::HdRenderBuffer* const buffer = m_framePass->buffer(kReflectedLines);
         if (!buffer || (mirrors != stats.end() && mirrors->second == PXR_NS::VtValue(0))) {
             m_mirrorLines.reset();
             return;
@@ -1198,41 +861,6 @@ private:
         MirrorLines lines = mirrorLinesOf(buffer->GetFormat(), buffer->Map(), buffer->GetWidth(), buffer->GetHeight());
         buffer->Unmap();
         if (!m_mirrorLines || *m_mirrorLines != lines) m_mirrorLines = std::make_shared<const MirrorLines>(std::move(lines));
-    }
-
-    // HVT uploads the `Neye` buffer, when it's rendered, for the ambient occlusion, which is off
-    // here. Metal has no texture format for a three component one, and says so as an error.
-    // After GetRenderTasks(), which sets the task's params each frame.
-    void dropNeyeInput() {
-        const hvt::TaskManagerPtr& manager = m_framePass->GetTaskManager();
-        const PXR_NS::SdfPath task = manager->GetTaskPath(kAovInputTask);
-        if (task.IsEmpty()) return;
-        const PXR_NS::VtValue value = manager->GetTaskValue(task, PXR_NS::HdTokens->params);
-        if (!value.IsHolding<hvt::AovInputTaskParams>()) return;
-        hvt::AovInputTaskParams params = value.UncheckedGet<hvt::AovInputTaskParams>();
-        if (!params.neyeBuffer) return;
-        params.neyeBufferPath = PXR_NS::SdfPath();
-        params.neyeBuffer = nullptr;
-        manager->SetTaskValue(task, PXR_NS::HdTokens->params, PXR_NS::VtValue(params));
-    }
-
-    // What setEffects() asks for while the color shows: the effects work on a picture, and
-    // would change another AOV's data.
-    Effects shownEffects() const { return showsColor() ? m_effects : Effects{}; }
-
-    // shownEffects() on the tasks, when they changed.
-    void applyEffects() {
-        if (!m_framePass) return;
-        const hvt::TaskManagerPtr& manager = m_framePass->GetTaskManager();
-        const Effects effects = shownEffects();
-        if (!m_aoTask.IsEmpty() && m_aoEnabled != effects.ambientOcclusion) {
-            manager->EnableTask(m_aoTask, effects.ambientOcclusion);
-            m_aoEnabled = effects.ambientOcclusion;
-        }
-        if (!m_fxaaTask.IsEmpty() && m_fxaaEnabled != effects.fxaa) {
-            manager->EnableTask(m_fxaaTask, effects.fxaa);
-            m_fxaaEnabled = effects.fxaa;
-        }
     }
 
     // The faces of the selected GeomSubsets (prim_selection::subsetFaces()) as the frame pass's
@@ -1248,7 +876,7 @@ private:
         if (faces == m_subsetFaces) return;
         m_subsetFaces = std::move(faces);
         const PXR_NS::HdSelectionSharedPtr selection = subsetSelection();
-        m_framePass->SetSelection(selection);
+        m_framePass->setSelection(selection);
         if (m_shownSelection) m_shownSelection->SetSelection(selection);
     }
 
@@ -1273,129 +901,65 @@ private:
         if (!m_framePass) m_framePass = createFramePass();
         m_scene->applyOptions(options);
         applyDomeVisibility();
-        applyEffects();
-        applyOutline();
         m_scene->setTime(params.frame);
         applySubsetSelection(root.GetStage(), params.frame);
 
-        hvt::FramePassParams& pass = m_framePass->params();
-        applyAov(pass);
-        const int width = std::max(1, m_bufferSize[0]);
-        const int height = std::max(1, m_bufferSize[1]);
-        pass.renderBufferSize = PXR_NS::GfVec2i(width, height);
+        ViewportFramePass::Frame frame;
+        applyAov(frame);
+        frame.size = PXR_NS::GfVec2i(std::max(1, m_bufferSize[0]), std::max(1, m_bufferSize[1]));
         const bool viewportSet = m_viewport[2] > 0.0 && m_viewport[3] > 0.0;
-        pass.viewInfo.framing = viewportSet ? hvt::ViewParams::GetDefaultFraming(
-                                                  static_cast<int>(m_viewport[0]), static_cast<int>(m_viewport[1]),
-                                                  static_cast<int>(m_viewport[2]), static_cast<int>(m_viewport[3]))
-                                            : hvt::ViewParams::GetDefaultFraming(width, height);
-        pass.viewInfo.viewMatrix = m_view;
-        pass.viewInfo.projectionMatrix = m_projection;
-        pass.viewInfo.cameraPosition = m_view.GetInverse().ExtractTranslation();
-        // For a renderer other than Storm, HVT makes the built-in lights distant lights that
-        // move with the camera: their transform is the camera's times theirs. The camera light
-        // has none of its own, so it shines where the camera looks, as a camera light should.
-        // (Taking the camera's out first, as UsdImagingGL's lights are, left it pointing down
-        // the world's -Z whatever the camera did.)
-        pass.viewInfo.lights = m_lights;
-        pass.viewInfo.material = m_material;
-        pass.viewInfo.ambient = m_ambient;
-        // HVT takes the material and the ambient over only along with lights. Without any, Storm
-        // would shade a stage's own lights with those of the last frame that had some.
-        if (const auto lighting = m_framePass->GetLightingAccessor().lock()) {
-            const PXR_NS::GlfSimpleLightingContextRefPtr& context = lighting->GetLightingContext();
-            context->SetMaterial(m_material);
-            context->SetSceneAmbient(m_ambient);
-        }
+        frame.viewport = viewportSet
+                             ? PXR_NS::GfRect2i(PXR_NS::GfVec2i(static_cast<int>(m_viewport[0]), static_cast<int>(m_viewport[1])),
+                                                static_cast<int>(m_viewport[2]), static_cast<int>(m_viewport[3]))
+                             : PXR_NS::GfRect2i(PXR_NS::GfVec2i(0, 0), frame.size[0], frame.size[1]);
+        frame.view = m_view;
+        frame.projection = m_projection;
+        frame.lens = m_lens;
+        frame.lights = m_lights;
+        frame.material = m_material;
+        frame.ambient = m_ambient;
 
-        // What and how it draws, as the engine would make it of the same params. Those have no
-        // camera and no framing: the frame pass puts its own in when it draws, and they stay
-        // for a pick, which doesn't draw. A renderer other than Storm is picked in the ids of
-        // its last frame (HdxPickFromRenderBufferTask), found through that camera: without it
-        // nothing is hit.
-        const PXR_NS::SdfPath drawnCamera = pass.renderParams.camera;
-        const PXR_NS::CameraUtilFraming drawnFraming = pass.renderParams.framing;
-        pass.renderParams = EngineParams::_MakeHydraUsdImagingGLRenderParams(params);
-        pass.renderParams.camera = drawnCamera;
-        pass.renderParams.framing = drawnFraming;
-        PXR_NS::HdRprimCollection collection = pass.collection;
-        EngineParams::_UpdateHydraCollection(&collection, {root.GetPath()}, params);
-        pass.collection = collection;
-        pass.renderTags.clear();
-        EngineParams::_ComputeRenderTags(params, &pass.renderTags);
+        // What and how it draws, as the engine would make it of the same params.
+        frame.params = EngineParams::_MakeHydraUsdImagingGLRenderParams(params);
+        EngineParams::_UpdateHydraCollection(&m_collection, {root.GetPath()}, params);
+        frame.collection = m_collection;
+        EngineParams::_ComputeRenderTags(params, &frame.renderTags);
+        // Composited over what the framebuffer holds.
+        frame.clearColor = params.clearColor;
+        frame.highlight = params.highlight;
+        frame.selectionColor = m_selectionColor;
 
-        // Cleared as the engine clears its AOVs, then composited over what the framebuffer
-        // holds. The depth too: a ray tracer writes it only where a ray hits.
-        pass.clearBackgroundColor = true;
-        pass.backgroundColor = params.clearColor;
-        pass.clearBackgroundDepth = true;
-        pass.backgroundDepth = 1.0f;
-
-        pass.enableSelection = params.highlight;
-        pass.selectionColor = m_selectionColor;
-        applyColorCorrection(params);
-        return true;
-    }
-
-    // The mode in the pass's params; OCIO's display, view and color space in the task's,
-    // which HVT leaves empty (OCIO's defaults) and keeps as they are set.
-    void applyColorCorrection(const PXR_NS::UsdImagingGLRenderParams& params) {
-        m_framePass->params().colorspace =
+        frame.colorCorrection.colorCorrectionMode =
             showsColor() ? params.colorCorrectionMode : PXR_NS::HdxColorCorrectionTokens->disabled;
-        if (!showsColor()) return;
-        const hvt::TaskManagerPtr& manager = m_framePass->GetTaskManager();
-        const PXR_NS::SdfPath& task = manager->GetTaskPath(kColorCorrectionTask);
-        if (task.IsEmpty()) return;
-        const PXR_NS::VtValue value = manager->GetTaskValue(task, PXR_NS::HdTokens->params);
-        if (!value.IsHolding<PXR_NS::HdxColorCorrectionTaskParams>()) return;
-        PXR_NS::HdxColorCorrectionTaskParams taskParams = value.UncheckedGet<PXR_NS::HdxColorCorrectionTaskParams>();
-        if (taskParams.displayOCIO == params.ocioDisplay.GetString() && taskParams.viewOCIO == params.ocioView.GetString() &&
-            taskParams.colorspaceOCIO == params.ocioColorSpace.GetString() &&
-            taskParams.looksOCIO == params.ocioLook.GetString() && taskParams.lut3dSizeOCIO == params.lut3dSizeOCIO) {
-            return;
-        }
-        taskParams.displayOCIO = params.ocioDisplay.GetString();
-        taskParams.viewOCIO = params.ocioView.GetString();
-        taskParams.colorspaceOCIO = params.ocioColorSpace.GetString();
-        taskParams.looksOCIO = params.ocioLook.GetString();
-        taskParams.lut3dSizeOCIO = params.lut3dSizeOCIO;
-        manager->SetTaskValue(task, PXR_NS::HdTokens->params, PXR_NS::VtValue(taskParams));
+        frame.colorCorrection.displayOCIO = params.ocioDisplay.GetString();
+        frame.colorCorrection.viewOCIO = params.ocioView.GetString();
+        frame.colorCorrection.colorspaceOCIO = params.ocioColorSpace.GetString();
+        frame.colorCorrection.looksOCIO = params.ocioLook.GetString();
+        frame.colorCorrection.lut3dSizeOCIO = params.lut3dSizeOCIO;
+        m_framePass->setFrame(frame);
+        return true;
     }
 
     std::string m_holder;  // makeViewportHydra()'s
     std::shared_ptr<Gpu> m_gpu;
     std::shared_ptr<GlArena> m_arena;      // the viewport's context's, on GL
     std::shared_ptr<SharedScene> m_scene;  // null if no delegate could be made
-    PXR_NS::SdfPath m_passUid;             // m_framePass's in it
-    hvt::FramePassPtr m_framePass;
+    PXR_NS::SdfPath m_passPath;            // m_framePass's in it
+    std::unique_ptr<ViewportFramePass> m_framePass;
+    PXR_NS::HdRprimCollection m_collection;  // what the frame draws
     std::shared_ptr<const PrimvarColorSceneIndex::State> m_colorBy;
     PXR_NS::SdfPath m_renderPass;
     std::map<PXR_NS::TfToken, PXR_NS::VtValue> m_settings;  // set on the delegate, not at their defaults
-    Effects m_effects;
     PXR_NS::TfToken m_aov = PXR_NS::HdAovTokens->color;  // the one shown
-    PXR_NS::SdfPath m_aoTask;    // in m_framePass; empty without one
-    PXR_NS::SdfPath m_fxaaTask;
-    PXR_NS::SdfPath m_aovTask;
-    PXR_NS::SdfPath m_mirrorTask;
     bool m_mirrorsApart = false;                         // setMirrorLinesApart()
     std::shared_ptr<const MirrorLines> m_mirrorLines;    // of the last frame
     std::vector<MirrorLinesLayer> m_linesToTake;         // setMirrorLines()
-    bool m_aoEnabled = false;    // what the tasks are set to
-    bool m_fxaaEnabled = false;
-    // HVT's outline (phase 3): in m_framePass on Storm; destroyed before it.
-    std::unique_ptr<hvt::Outline::OutlineManager> m_outline;
-    Outline m_outlineWanted;
-    std::unique_ptr<PXR_NS::HdxSelectionSceneIndexObserver> m_outlineSelection;  // once the outline is on
-    std::optional<hvt::Outline::OutlineInputs> m_outlineInputs;  // and the observer's version they are for
-    int m_outlineInputsVersion = 0;
-    PathTargets m_leadTargets;   // phase 4
-    PathTargets m_hoverTargets;
 
     PXR_NS::GfVec2i m_bufferSize{0, 0};
     PXR_NS::GfVec4d m_viewport{0.0, 0.0, 0.0, 0.0};
     PXR_NS::GfMatrix4d m_view{1.0};
     PXR_NS::GfMatrix4d m_projection{1.0};
     std::optional<CameraLens> m_lens;
-    std::unique_ptr<CameraLensOverlay> m_lensOverlay;  // in m_scene's render index, once there's a lens
     PXR_NS::GlfSimpleLightVector m_lights;
     PXR_NS::GlfSimpleMaterial m_material;
     PXR_NS::GfVec4f m_ambient{0.0f, 0.0f, 0.0f, 1.0f};
@@ -1404,7 +968,7 @@ private:
     // applySubsetSelection()'s faces, and the selection, time and frame pass they are for.
     std::map<PXR_NS::SdfPath, PXR_NS::VtIntArray> m_subsetFaces;
     bool m_subsetFacesWanted = true;
-    const hvt::FramePass* m_subsetFacesPass = nullptr;
+    const ViewportFramePass* m_subsetFacesPass = nullptr;
     PXR_NS::UsdTimeCode m_subsetFacesTime;
     // selectedPixels(): Hydra's selection in the render index the ids are of, and the pixels
     // with the selection's version and the frame they are for.
@@ -1418,7 +982,7 @@ private:
 }  // namespace
 
 std::unique_ptr<ViewportHydra> makeViewportHydra(const PXR_NS::TfToken& pluginId, const std::string& holder) {
-    return std::make_unique<HvtHydra>(pluginId, holder);
+    return std::make_unique<FramePassHydra>(pluginId, holder);
 }
 
 RendererHalt haltRenderer(ViewportHydra& hydra) {
@@ -1444,8 +1008,6 @@ void renderHiddenLineSurfaces(ViewportHydra& hydra, const PXR_NS::UsdPrim& root,
     PXR_NS::GfMatrix4d pushedBack = projection;
     for (int row = 0; row < 4; ++row) pushedBack[row][2] += kHiddenLineDepthBias * pushedBack[row][3];
     hydra.setCameraState(view, pushedBack);
-    hydra.setEffects({});  // their color is cleared away
-    hydra.setOutline({});
     hydra.render(root, surfaces);
     hydra.setCameraState(view, projection);
 }

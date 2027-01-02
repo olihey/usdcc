@@ -299,11 +299,7 @@ and whether Wireframe's lines flicker while orbiting.
    affected ([RTX_RENDER.md](RTX_RENDER.md)).
 5. **Color and width are options**, globally and per viewport, like the style. The color is
    opaque, and the width is one value for both line styles.
-6. **No hover highlight**, in any style, by default. *Reopened for HVT's outline
-   (2026-12-05, [HYDRA_VIEWPORT_TOOLBOX.md](../in-progress/HYDRA_VIEWPORT_TOOLBOX.md) §6 "Phase 4"):*
-   with `Viewport/hvtOutline`, `Viewport/hoverHighlight` (off by default) outlines the prim
-   under the resting cursor, and the last of two or more selected prims, the lead, is drawn
-   in `Viewport/leadColor`. SelectionOverlay has neither.
+6. **No hover highlight**, in any style.
 7. **No selection in the Material Editor's preview**, in any style.
 8. **The overlay is drawn after the grid**, before the gizmo, so grid lines don't cross the
    outline and the gizmo stays on top.
@@ -314,10 +310,7 @@ and whether Wireframe's lines flicker while orbiting.
   Either can be added on top of §4 later.
 - A selected prim in front of a non-selected one that the overlay also draws (another
   instance of the same prototype, under `/UsdNiPropagatedPrototypes`) can have its mask, and
-  so its outline, cut where that one covers it. HVT's outline, behind the setting
-  `Viewport/hvtOutline` (Storm, Outline style), outlines it whole; it differs from the
-  overlay's in other ways ([HYDRA_VIEWPORT_TOOLBOX.md](../in-progress/HYDRA_VIEWPORT_TOOLBOX.md) §6
-  "Phase 3").
+  so its outline, cut where that one covers it.
 
 ## 8. Tests
 

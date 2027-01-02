@@ -83,8 +83,8 @@ blank `UsdImagingGLRenderParams`, and Fit to View's bounds hard-coded default + 
      its stage's lights).
    - The 0.15 ambient goes with the default lights: with the camera light or the dome on it fills
      the shadows; with both off it is usdview's 0.01, so the stage's lights are seen as they are.
-     HVT passes an ambient on only along with lights, so `viewport_hydra.cpp` hands it over itself:
-     without that Storm kept 0.15 after the lights were switched off, and a new viewport had 0.01.
+     The ambient goes to Hydra with no lights too (`ViewportFramePass::Frame`), or Storm would keep
+     0.15 after the lights are switched off.
      `tests/viewport_lights_off_check.py` compares the two on screen.
    - **Light Gizmos** is not a light of the frame: it draws the stage's lights as wireframes
      built from their attributes, which a click can select ([VIEWPORT_LIGHTS.md](VIEWPORT_LIGHTS.md)).
@@ -127,11 +127,6 @@ blank `UsdImagingGLRenderParams`, and Fit to View's bounds hard-coded default + 
    ([VIEWPORT_CAMERA.md](VIEWPORT_CAMERA.md) §11). Off, Selected Only or On, the default.
 7. **Dome Light Textures.** The display options' `domeLightTextures`;
    `setDomeLightVisible()` sets it, for the Material Editor's preview.
-8. **Ambient Occlusion and Anti-aliasing (FXAA)**, both off by default. Added with
-   [HYDRA_VIEWPORT_TOOLBOX.md](../in-progress/HYDRA_VIEWPORT_TOOLBOX.md) §6 "Phase 2": HVT's screen-space
-   tasks in the viewport's frame pass. Ambient occlusion darkens contacts and creases, in the
-   shaded modes only; FXAA smooths the stage's edges in every mode. Neither reaches the grid,
-   the gizmos or the selection outline, which are drawn after Hydra.
 
 ### 3.2 Not doing
 
@@ -139,6 +134,8 @@ blank `UsdImagingGLRenderParams`, and Fit to View's bounds hard-coded default + 
   Never highlight, no highlight color presets. Solid, Outline and Wireframe with a color stay
   what the viewport offers.
 - **No keys for Complexity.**
+- **Ambient occlusion and FXAA.** They were there from 2026-12-04 to 2027-01-02, with Autodesk's
+  Hydra Viewport Toolbox ([VIEWPORT_HYDRA.md](VIEWPORT_HYDRA.md) §4).
 - **Show Rollover Prim Info.** A pick per mouse move and a tooltip: a feature of its own, and
   [VIEWPORT_SELECTION.md](VIEWPORT_SELECTION.md) chose no hover highlight.
 - **Default Material Settings.** Rarely touched.
@@ -150,15 +147,13 @@ blank `UsdImagingGLRenderParams`, and Fit to View's bounds hard-coded default + 
 
 - **`HydraViewportWindow::DisplayOptions`** has `shading` (`ShadingMode`), `complexity`
   (`Complexity`), `showGuides` / `showProxy` / `showRender`, `sceneMaterials`,
-  `cullBackfaces`, `domeLightTextures`, `ambientOcclusion`, `fxaa`, `sceneLights`,
-  `cameraLight`, `domeLight`, and
-  `lightGizmos` and `cameraGizmos` (`GizmoDisplay`: Off, Selected Only, On).
+  `cullBackfaces`, `domeLightTextures`, `sceneLights`, `cameraLight`,
+  `domeLight`, and `lightGizmos` and `cameraGizmos` (`GizmoDisplay`: Off, Selected Only, On).
 - **`viewport_render_params.h`**: `viewportRenderParams()` builds the
   `UsdImagingGLRenderParams` for the frame, picking and the overlay; `effectiveShading()`,
   `drawModeFor()`, `complexityValue()` and `viewportPurposes()` go with it.
 - **`ViewportDisplayOverrides`** has an optional for each. Settings > Viewport has defaults for
-  complexity, the purposes, culling, ambient occlusion, FXAA and the lights (groups Display
-  and Lights); shading, scene
+  complexity, the purposes, culling and the lights (groups Display and Lights); shading, scene
   materials and dome textures have none, so without an override a viewport shows the built-in
   value, and the dialog's Reset button says "Reset to the built-in value" for them.
 - **Sessions** save them under the viewport's `"display"` key, only what's set:
@@ -183,8 +178,6 @@ blank `UsdImagingGLRenderParams`, and Fit to View's bounds hard-coded default + 
   Lights                ▸  ☑ Scene Lights  ☑ Camera Light  ☐ Dome Light  ─  Light Gizmos ▸ Off / Selected Only / On
   ☑ Scene Materials
   ☐ Cull Backfaces
-  ☐ Ambient Occlusion
-  ☐ Anti-aliasing (FXAA)
   ☐ Show Colliders
   Camera Gizmos         ▸  Off / Selected Only / On
   ☑ Dome Light Textures
@@ -357,12 +350,11 @@ opens the same menu.
 - **Cost:** the buffer is read back and converted on the CPU, for each frame drawn. Picking an AOV, or
   color again, starts a progressive renderer over: the buffers are made anew, with one sample a
   pixel for an AOV, as an average of two ids or depths is neither.
-- **Not HVT's `visualizeAOV`:** it presents no depth, so the grid and the gizmos would show through
+- **Not Hydra's own `HdxVisualizeAovTask`:** it presents no depth, so the grid and the gizmos would show through
   the scene; leaves a renderer other than Storm without the ids a click is looked up in; and got
   four pictures wrong on macOS (Storm's ids were garbage, Embree's three component normals were
   skewed, its prim 1 had the background's color, and its depth, 0 where nothing was hit, was flat white).
-- **It's data, so the picture's options leave it alone:** no view transform, ambient occlusion
-  or FXAA. The Solid selection style fills the color AOV only, so it doesn't show; Outline and
+- **It's data, so the picture's options leave it alone:** no view transform. The Solid selection style fills the color AOV only, so it doesn't show; Outline and
   Wireframe do, drawn by `SelectionOverlay`.
 - **The line modes** draw it Smooth Shaded: an AOV is of surfaces.
 - **Tests:** `aov_picture_test` (the pictures), `viewport_aov_option` (the menu, the fallback, the HUD,

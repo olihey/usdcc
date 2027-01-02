@@ -75,7 +75,7 @@ What the save dialog has a check box for:
 |---|---|---|
 | **Renderer** | `renderer`, its entry of `rendererSettings`; of `display`: `aov`, `renderScale` | Yes |
 | **Layers** | `layers`, with their settings once they have them (§2) | Yes |
-| **Picture** | Of `display`: shading, complexity, purposes, materials, culling, lights, dome light textures, ambient occlusion, FXAA, view transform | Yes |
+| **Picture** | Of `display`: shading, complexity, purposes, materials, culling, lights, dome light textures, view transform | Yes |
 | **Guides and HUD** | Of `display`: grid, background, selection, highlight, gizmos, colliders, HUD; and `hiddenOverlays` | Yes |
 | **Framing** | Of `display`: resolution and its cap, gate mask, whether the scene around the gate is rendered, safe frames, camera navigation | Yes |
 | **Primvars** | `colorBy`, `visualize` | If something is shown |

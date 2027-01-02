@@ -399,15 +399,6 @@ public:
         SelectionStyle selectionStyle = SelectionStyle::Outline;
         QColor selectionColor = QColor(0xff, 0xa6, 0x00);
         int selectionWidth = 2;
-        // Outline drawn by HVT's OutlineManager inside the frame, not by SelectionOverlay
-        // (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 3): Storm only, the Outline style
-        // only.
-        bool hvtOutline = false;
-        // With HVT's outline only (phase 4): the lead, the last of two or more selected prims,
-        // in a color of its own (opaque; by default the selection color halfway to white),
-        // and the prim under the resting cursor outlined (hover, off by default).
-        QColor leadColor = QColor(0xff, 0xd3, 0x80);
-        bool hoverHighlight = false;
         // How Hydra draws the stage (docs/done/VIEWPORT_DISPLAY.md): shading, refinement, which
         // purposes show, the stage's materials, culling, and the dome light's map behind.
         ShadingMode shading = ShadingMode::SmoothShaded;
@@ -421,10 +412,6 @@ public:
         bool sceneMaterials = true;
         bool cullBackfaces = false;
         bool domeLightTextures = true;
-        // Effects on Hydra's frame (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 2):
-        // ambient occlusion darkens where surfaces meet, in the shaded modes; FXAA smooths edges.
-        bool ambientOcclusion = false;
-        bool fxaa = false;
         // The OCIO view the stage is shown with (docs/done/COLOR_MANAGEMENT.md §3.3): "" for
         // Settings > Color Management's, else one of the display's views, or "Raw".
         std::string colorView;
@@ -898,15 +885,9 @@ private:
     void recordFrame(double milliseconds);
     void updateHover(const QPointF& position);
     void showRollover();
-    // The hover outline: on while asked for and HVT draws the outline; picked once the cursor
-    // rests, dropped when it leaves or a button goes down.
-    bool hoverOutlineActive() const;
-    void pickHover();
-    void clearHover();
 
     QOpenGLContext* m_context = nullptr;
-    // Hydra, through the Hydra Viewport Toolbox (viewport_hydra.h). Named for the
-    // UsdImagingGLEngine it replaced.
+    // Hydra (viewport_hydra.h).
     std::unique_ptr<ViewportHydra> m_engine;
     // Draws m_layers over the engine's picture; made and freed with the engine.
     std::unique_ptr<ViewportLayers> m_layerRenderers;
@@ -931,8 +912,6 @@ private:
     std::unique_ptr<ViewportOverlayRenderer> m_overlayRenderer;
     // While a line style is in use (drawSelectionOverlay()); freed with the engine.
     std::unique_ptr<SelectionOverlay> m_selectionOverlay;
-    // This frame's outline is HVT's, drawn by the engine (DisplayOptions::hvtOutline): no overlay.
-    bool m_outlineInFrame = false;
     std::unique_ptr<PhysicsOverlay> m_physicsOverlay;  // made when Show Colliders is first on
     std::unique_ptr<LightGizmos> m_lightGizmos;  // made when the lights are first drawn
     std::unique_ptr<CameraGizmos> m_cameraGizmos;  // and when the cameras are
@@ -1028,10 +1007,6 @@ private:
     QElapsedTimer m_dropPlaceAge;
     DropHint m_dropHint;
     bool m_dropShown = false;
-    // The prim HVT's outline shows under the resting cursor (DisplayOptions::hoverHighlight),
-    // what a click there would select; empty while the cursor moves on or is elsewhere.
-    PXR_NS::SdfPath m_hoverPrim;
-    QTimer* m_hoverTimer = nullptr;  // the cursor has rested, briefly
     QTimer* m_idleTimer = nullptr;      // no frame for a while: the frame time goes
     QElapsedTimer m_clock;
     // A frame of the last second: when it was drawn, and how long the swap of the one before it

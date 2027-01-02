@@ -45,8 +45,6 @@ inline constexpr const char* waitForPicture = "usdcc:viewport:waitForPicture";
 inline constexpr const char* renderScale = "usdcc:viewport:renderScale";
 inline constexpr const char* resolution = "usdcc:viewport:resolution";  // token
 inline constexpr const char* aov = "usdcc:viewport:aov";                // token
-inline constexpr const char* ambientOcclusion = "usdcc:viewport:ambientOcclusion";
-inline constexpr const char* fxaa = "usdcc:viewport:fxaa";
 }  // namespace viewportattr
 
 // The version of the attributes this code reads and writes. Raised when an older usdcc would
@@ -97,10 +95,8 @@ struct USDCC_RENDER_API ViewportSetup {
     PXR_NS::SdfPath camera;  // the stage camera looked through; empty: the free camera
     // As the Viewport/resolution setting has it: "fill", "renderSettings" or "1920x1080".
     std::string resolution = "fill";
-    // The AOV shown and Storm's effects; none: not set.
+    // The AOV shown; none: not set.
     std::optional<std::string> aov;
-    std::optional<bool> ambientOcclusion;
-    std::optional<bool> fxaa;
     // From the bottom up. The first is the base: one read always has it, with no renderer named
     // when its prim is gone.
     std::vector<ViewportSetupRenderer> renderers;

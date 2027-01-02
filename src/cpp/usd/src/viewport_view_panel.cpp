@@ -194,11 +194,6 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
     selectionColor->setObjectName(QStringLiteral("displaySelectionColor"));
     selectionColor->setIconSize(QSize(28, 14));
     selectionColor->setAutoDefault(false);
-    // The lead's color: with HVT's outline only (Settings > Viewport > Selection).
-    auto* leadColor = new QPushButton(dialog);
-    leadColor->setObjectName(QStringLiteral("displayLeadColor"));
-    leadColor->setIconSize(QSize(28, 14));
-    leadColor->setAutoDefault(false);
     auto* selectionWidth = new QSpinBox(dialog);
     selectionWidth->setObjectName(QStringLiteral("displaySelectionWidth"));
     selectionWidth->setRange(kMinSelectionWidth, kMaxSelectionWidth);
@@ -220,7 +215,6 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
     QToolButton* resetSelectionStyle = addRow(4, QObject::tr("Selection"), selectionStyle, "resetSelectionStyle");
     QToolButton* resetSelectionColor = addRow(5, QObject::tr("Selection color"), selectionColor, "resetSelectionColor");
     QToolButton* resetSelectionWidth = addRow(6, QObject::tr("Line width"), selectionWidth, "resetSelectionWidth");
-    QToolButton* resetLeadColor = addRow(7, QObject::tr("Lead color"), leadColor, "resetLeadColor");
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
     buttons->button(QDialogButtonBox::Close)->setAutoDefault(false);
@@ -242,9 +236,6 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
         selectionColor->setIcon(colorSwatch(shown.selectionColor));
         selectionColor->setText(shown.selectionColor.name());
         selectionWidth->setValue(shown.selectionWidth);
-        leadColor->setIcon(colorSwatch(shown.leadColor));
-        leadColor->setText(shown.leadColor.name());
-        leadColor->setEnabled(shown.hvtOutline && shown.selectionStyle == SelectionStyle::Outline);  // HVT's alone draws it
         selectionWidth->setEnabled(shown.selectionStyle != SelectionStyle::Solid);  // Solid draws no lines
         resetShow->setEnabled(overrides.showGrid.has_value());
         resetSize->setEnabled(overrides.gridSize.has_value());
@@ -253,7 +244,6 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
         resetSelectionStyle->setEnabled(overrides.selectionStyle.has_value());
         resetSelectionColor->setEnabled(overrides.selectionColor.has_value());
         resetSelectionWidth->setEnabled(overrides.selectionWidth.has_value());
-        resetLeadColor->setEnabled(overrides.leadColor.has_value());
     };
     refresh();
     QObject::connect(panel, &ViewportViewPanel::displayChanged, dialog, refresh);
@@ -295,10 +285,6 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
         pickColor(QObject::tr("Selection Color"), &HydraViewportWindow::DisplayOptions::selectionColor,
                   &ViewportDisplayOverrides::selectionColor);
     });
-    QObject::connect(leadColor, &QPushButton::clicked, dialog, [pickColor]() {
-        pickColor(QObject::tr("Lead Selection Color"), &HydraViewportWindow::DisplayOptions::leadColor,
-                  &ViewportDisplayOverrides::leadColor);
-    });
     QObject::connect(selectionStyle, &QComboBox::currentIndexChanged, dialog, [edit, selectionStyle](int) {
         const auto style = static_cast<SelectionStyle>(selectionStyle->currentData().toInt());
         edit([style](ViewportDisplayOverrides& o) { o.selectionStyle = style; });
@@ -319,13 +305,11 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
                      [edit]() { edit([](ViewportDisplayOverrides& o) { o.selectionColor.reset(); }); });
     QObject::connect(resetSelectionWidth, &QToolButton::clicked, dialog,
                      [edit]() { edit([](ViewportDisplayOverrides& o) { o.selectionWidth.reset(); }); });
-    QObject::connect(resetLeadColor, &QToolButton::clicked, dialog,
-                     [edit]() { edit([](ViewportDisplayOverrides& o) { o.leadColor.reset(); }); });
 
     // How Hydra draws the stage (docs/done/VIEWPORT_DISPLAY.md): a row each, below the selection's.
     // Each keeps itself up to date as refresh() does for the rows above.
     auto updates = std::make_shared<std::vector<std::function<void()>>>();
-    int row = 8;
+    int row = 7;
     const QString builtInTip = QObject::tr("Reset to the built-in value");
     // A choice: a combo of `values`, labelled by `labelOf`.
     auto addChoice = [&](const QString& label, const char* editorName, const char* resetName, const auto& values, auto labelOf,
@@ -430,9 +414,6 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
               &Overrides::sceneMaterials, false);
     addSwitch(QObject::tr("Cull backfaces"), "displayCullBackfaces", "resetCullBackfaces", &Options::cullBackfaces,
               &Overrides::cullBackfaces, true);
-    addSwitch(QObject::tr("Ambient occlusion"), "displayAmbientOcclusion", "resetAmbientOcclusion",
-              &Options::ambientOcclusion, &Overrides::ambientOcclusion, true);
-    addSwitch(QObject::tr("Anti-aliasing (FXAA)"), "displayFxaa", "resetFxaa", &Options::fxaa, &Overrides::fxaa, true);
     addSwitch(QObject::tr("Show colliders"), "displayShowColliders", "resetShowColliders", &Options::showColliders,
               &Overrides::showColliders, true);
     addSwitch(QObject::tr("Dome light textures"), "displayDomeLightTextures", "resetDomeLightTextures",
@@ -2823,10 +2804,6 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
     addGizmoMenu(lights, tr("Light Gizmos"), QStringLiteral("lightGizmos"), &Options::lightGizmos, &Overrides::lightGizmos);
     addSwitch(menu, tr("Scene Materials"), "sceneMaterialsAction", &Options::sceneMaterials, &Overrides::sceneMaterials);
     addSwitch(menu, tr("Cull Backfaces"), "cullBackfacesAction", &Options::cullBackfaces, &Overrides::cullBackfaces);
-    QAction* ambientOcclusion = addSwitch(menu, tr("Ambient Occlusion"), "ambientOcclusionAction",
-                                          &Options::ambientOcclusion, &Overrides::ambientOcclusion);
-    ambientOcclusion->setToolTip(tr("In the shaded modes"));
-    addSwitch(menu, tr("Anti-aliasing (FXAA)"), "fxaaAction", &Options::fxaa, &Overrides::fxaa);
     addSwitch(menu, tr("Show Colliders"), "showCollidersAction", &Options::showColliders, &Overrides::showColliders);
     // The stage's cameras drawn as wireframes (docs/done/VIEWPORT_CAMERA.md §11), as Lights > Light
     // Gizmos is.

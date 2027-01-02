@@ -324,8 +324,6 @@ void writeBaseOnly(PrimWriter& writer, const ViewportSetup* setup) {
                size ? VtValue(GfVec2i(size->width, size->height)) : VtValue(), SdfVariabilityUniform, /*custom=*/false);
     writer.setTarget(UsdRenderTokens->camera, setup ? setup->camera : SdfPath(), /*custom=*/false);
     writer.set(viewportattr::aov, SdfValueTypeNames->Token, setup && setup->aov ? VtValue(TfToken(*setup->aov)) : VtValue());
-    writer.set(viewportattr::ambientOcclusion, SdfValueTypeNames->Bool, setup ? valueOf(setup->ambientOcclusion) : VtValue());
-    writer.set(viewportattr::fxaa, SdfValueTypeNames->Bool, setup ? valueOf(setup->fxaa) : VtValue());
 }
 
 void writeRenderer(PrimWriter& writer, const UsdPrim& prim, const ViewportSetupRenderer& renderer, const ViewportSetup* baseOf) {
@@ -505,8 +503,6 @@ std::optional<ViewportSetup> readViewportSetup(const UsdStagePtr& stage, const S
         setup.camera = authoredTarget(UsdRenderSettings(renderer).GetCameraRel());
         setup.resolution = readResolution(renderer);
         if (const auto v = authored<TfToken>(renderer, viewportattr::aov); v && !v->IsEmpty()) setup.aov = v->GetString();
-        setup.ambientOcclusion = authored<bool>(renderer, viewportattr::ambientOcclusion);
-        setup.fxaa = authored<bool>(renderer, viewportattr::fxaa);
     }
     if (setup.renderers.empty()) setup.renderers.emplace_back();
     return setup;

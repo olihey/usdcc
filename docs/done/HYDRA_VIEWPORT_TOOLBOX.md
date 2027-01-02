@@ -1,5 +1,12 @@
 # Hydra Viewport Toolbox
 
+**Removed on 2027-01-02.** usdcc used HVT from 2026-12-04 until then. The viewport draws through
+OpenUSD's own tasks ([VIEWPORT_HYDRA.md](VIEWPORT_HYDRA.md), whose §4 says why), and ambient
+occlusion, FXAA, HVT's outline, the lead colour and the hover outline are gone. The sharing of a
+render index (§6 "Phase 5") stays, without HVT. What follows is the record of how it came in, as it was
+written then: the folders `cmake/hvt`, `tools/hvt_spike` and `external/hydra-viewport-toolbox` are
+gone too, and `tools/hvt_frames` is `tools/viewport_frames`.
+
 Status: **decided on 2026-12-03: route B is the goal** (§9). **Phase 0 runs on macOS,
 Windows and Linux** (2026-12-03, §6 "Phase 0 results"). Its two failures on Windows and
 Linux are a bug in OpenUSD's Embree, not HVT's, tracked apart in
@@ -113,7 +120,7 @@ Not legal advice: the reading is ours, from the texts.
   list.
 - **The selection's Outline and Wireframe styles** are `SelectionOverlay`: a second,
   Storm-only engine draws the selection into a mask, and two OpenGL shader passes turn the
-  mask into lines ([VIEWPORT_SELECTION.md](../done/VIEWPORT_SELECTION.md) §3). About 500 lines. It
+  mask into lines ([VIEWPORT_SELECTION.md](VIEWPORT_SELECTION.md) §3). About 500 lines. It
   populates the stage a second time, and an outline can be cut where another instance of
   the same prototype covers it (§7 there).
 - **Hidden Line** is two engine renders.
@@ -133,12 +140,12 @@ Not legal advice: the reading is ours, from the texts.
 | **MSAA** switches (`enableMultisampling`, `msaaSampleCount`) | Not reachable through the engine | New, but only once HVT drives the main pass (§6 route B) |
 | **Weighted blended transparency** (`WbOitRenderTask`) | Storm's linked-list OIT | An optional faster mode. No volumes, no MSAA |
 | **Shadows** (`SetEnableShadows`, `SetShadowParams`) | Nothing | New with route B. A subclass of our engine can reach the same switch without HVT (§8 item 6) |
-| **Layered frame passes**, from different render delegates | Only the selection overlay, by hand | With route B: Storm's guides, wireframe and outline over Cycles, Arnold or MoonRay. Planned in [VIEWPORT_LAYERS.md](VIEWPORT_LAYERS.md), blended by usdcc instead |
+| **Layered frame passes**, from different render delegates | Only the selection overlay, by hand | With route B: Storm's guides, wireframe and outline over Cycles, Arnold or MoonRay. Planned in [VIEWPORT_LAYERS.md](../in-progress/VIEWPORT_LAYERS.md), blended by usdcc instead |
 | **Several views on one render index** (`PickViewParams`) | Each viewport window populates the stage again | With route B: one population for all viewports of a stage. Matters on the 100k-prim stages the Outliner work targeted |
 | **Scene index filters**: bounding box, wireframe, display style override | Shading modes through `drawMode` | Heavy prims as boxes; wireframe for the selection only. Scene indices need no frame pass, but our engine has no hook to append one |
 | **Tiled rendering** (`TileIterator`) with margins for screen effects | Nothing | Storm images larger than a render buffer, for playblasts |
 | **Matcap** shader and image | Nothing | A possible shading mode. Only the resources were seen; how it is switched on was not checked |
-| **AOV visualisation** (`VisualizeAovTask`) | The options menu's AOV ([VIEWPORT_DISPLAY.md](../done/VIEWPORT_DISPLAY.md) §8) | Depth, normals and IDs in the viewport. Not used: our own `AovPictureTask` draws them, §8 there says why |
+| **AOV visualisation** (`VisualizeAovTask`) | The options menu's AOV ([VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §8) | Depth, normals and IDs in the viewport. Not used: our own `AovPictureTask` draws them, §8 there says why |
 | **Pageable buffers** | Nothing | Paging geometry to disk. Not needed now |
 | **Gizmo and grid helpers** (`CreateGrid`, `CreateAxisTripod`, manipulator files) | Our own | Not needed: ours are further along |
 | **Flash picking and outline tags** | — | For Autodesk's own delegate. Not for us |
@@ -413,7 +420,7 @@ Done on Windows, on Linux (WSL) and on macOS on 2026-12-04.
     - two single-sided planes, one facing away;
     - guide, proxy and render prims;
     - a distant light.
-  - The stage and the script are in [`tools/hvt_frames`](../../tools/hvt_frames/README.md);
+  - The stage and the script are in [`tools/hvt_frames`](../../tools/viewport_frames/README.md);
     `run.py` runs both paths and compares them.
   - The script set each option through the viewport's own options menu. It arms a timer
     before clicking the menu button; the timer triggers the entry by its objectName, then
@@ -597,7 +604,7 @@ Done on 2026-12-04.
 
 Built and checked on 2026-12-04 on Windows, Linux (WSL) and macOS.
 
-- **Two display options**, as [VIEWPORT_DISPLAY.md](../done/VIEWPORT_DISPLAY.md) §4 adds them:
+- **Two display options**, as [VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §4 adds them:
   - `ambientOcclusion` and `fxaa` in `DisplayOptions` and `ViewportDisplayOverrides`;
   - Settings > Viewport > Display defaults, `Viewport/ambientOcclusion` and `Viewport/fxaa`, both off;
   - in the options menu, Ambient Occlusion and Anti-aliasing (FXAA), below Cull Backfaces;
@@ -869,8 +876,8 @@ In usdcc's build since 2026-12-03 (phase 1, step 1). The viewport could use it f
 |---|---|---|
 | **0. Spike** | Aimed at route B (2026-12-03): `tools/hvt_spike`, a program that draws a stage through HVT frame passes into a framebuffer made as the viewport's is, and checks colour, depth, picking, Embree with Storm layered over it, SSAO, FXAA and the outline | The spike passes on all three platforms. **Done (2026-12-03):** macOS 30 of 30, Windows and Linux 28 of 30, the two failures Embree's (#223) |
 | **1. The engine replaced** | Route B in the viewport: HVT in the build, a class of ours over it, then drawing, colour, picking and renderers, in the order of "Route B: the engine's calls in HVT" above | The viewport's tests pass with HVT and frames match the engine's; then the engine goes from the viewport. **Done (2026-12-04)** on Windows, Linux and macOS |
-| **2. Ambient occlusion and FXAA** | Two display options, with defaults in Settings > Viewport, per-viewport overrides and session keys, as [VIEWPORT_DISPLAY.md](../done/VIEWPORT_DISPLAY.md) §4 adds options. Before the outline: they add, where it replaces (§9) | A frame with and without each, compared in a test. **Built and checked on Windows, Linux and macOS (2026-12-04)** (§6 "Phase 2") |
-| **3. Outline** | `OutlineManager` in place of `SelectionOverlay`, behind a setting until it matches | [VIEWPORT_SELECTION.md](../done/VIEWPORT_SELECTION.md) §8's tests pass with it; an instance's outline is whole. **Built and checked on Windows (2026-12-04), Linux and macOS (2026-12-05)**, behind `Viewport/hvtOutline` (§6 "Phase 3"; macOS with a fix to HVT in `cmake/hvt`); the setting stays off until the look matches |
+| **2. Ambient occlusion and FXAA** | Two display options, with defaults in Settings > Viewport, per-viewport overrides and session keys, as [VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §4 adds options. Before the outline: they add, where it replaces (§9) | A frame with and without each, compared in a test. **Built and checked on Windows, Linux and macOS (2026-12-04)** (§6 "Phase 2") |
+| **3. Outline** | `OutlineManager` in place of `SelectionOverlay`, behind a setting until it matches | [VIEWPORT_SELECTION.md](VIEWPORT_SELECTION.md) §8's tests pass with it; an instance's outline is whole. **Built and checked on Windows (2026-12-04), Linux and macOS (2026-12-05)**, behind `Viewport/hvtOutline` (§6 "Phase 3"; macOS with a fix to HVT in `cmake/hvt`); the setting stays off until the look matches |
 | **4. Lead and hover** | A lead colour for the last selected prim; hover reopens decision 6 of VIEWPORT_SELECTION.md | Decided first. **Decided and built (2026-12-05)**, checked on macOS: a lead colour setting and a hover outline (off), with HVT's outline only (§6 "Phase 4") |
 | **5. Viewports share a population** | Viewports of one stage on the same renderer draw from one render index, each through its own frame pass (§6 "Phase 5") | Opening a second viewport loads nothing again; each viewport still has its own camera, display options and picks; a viewport on another renderer has its own index. **Built and checked on macOS (2026-12-05)**: on Storm, for viewports with the same scene options; Windows and Linux (OpenGL) not checked yet |
 
@@ -1248,13 +1255,13 @@ And without a menu entry: several viewports of one stage sharing one population 
    `_taskControllerSceneIndex->SetEnableShadows()`. If that is all that's wanted from
    route B's list, it is far cheaper. Untested.
 7. **API churn.** Pre-1.0, driven by Autodesk's products. Each OpenUSD bump of ours needs a
-   matching HVT commit, and the canary run of [USD_PLUGINS.md](USD_PLUGINS.md) §9 should
+   matching HVT commit, and the canary run of [USD_PLUGINS.md](../in-progress/USD_PLUGINS.md) §9 should
    build it too.
 8. **What `ENABLE_ADSK_OPENUSD_PENDING` takes away** when off, in the SSAO task above all.
    Answered by reading (§2): nothing for SSAO; for route B, presenting to a window and
    the depth compare between layers.
 9. **The outline under the grid.** Decision 8 of
-   [VIEWPORT_SELECTION.md](../done/VIEWPORT_SELECTION.md) draws the overlay after the grid, so grid
+   [VIEWPORT_SELECTION.md](VIEWPORT_SELECTION.md) draws the overlay after the grid, so grid
    lines don't cross the outline. HVT's outline is drawn inside the pass, before
    everything of ours, in both routes: grid lines would cross it just outside the
    silhouette. Accept it, or find a way to draw the outline later.

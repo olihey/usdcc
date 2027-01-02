@@ -56,7 +56,6 @@ struct PictureOf {
     bool mirrorLinesApart = false;  // setMirrorLinesApart()'s, a layer's only
     // The viewport's own renderer only.
     std::vector<MirrorLinesLayer> mirrorLines;
-    ViewportHydra::Effects effects;
     PXR_NS::SdfPathVector highlighted;
     QColor background;
     bool operator==(const PictureOf&) const = default;
