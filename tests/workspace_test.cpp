@@ -931,11 +931,12 @@ USDCC_TEST(workspace_docking_area_setting) {
         const usdcc::core::SettingDefinition* definition =
             settings.definition(ViewPanelRegistry::dockingAreaSettingKey(QString::fromLatin1(type)));
         CHECK(definition && definition->category == "Appearance" && definition->group == "New Panels Open At" &&
-                  definition->type == usdcc::core::SettingType::Choice && definition->choices.size() == 5 &&
-                  ViewPanelRegistry::dockingArea(QString::fromLatin1(type)) == Qt::NoDockWidgetArea,
+                  definition->type == usdcc::core::SettingType::Choice && definition->choices.size() == 6 &&
+                  ViewPanelRegistry::dockingArea(QString::fromLatin1(type)) == ViewPanelRegistry::DockingArea::Automatic,
               "a list per registered type, Automatic: %s", type);
     }
-    CHECK(ViewPanelRegistry::dockingArea(QStringLiteral("nope")) == Qt::NoDockWidgetArea, "no type, no edge");
+    CHECK(ViewPanelRegistry::dockingArea(QStringLiteral("nope")) == ViewPanelRegistry::DockingArea::Automatic,
+          "no type, no place");
     ads::CDockAreaWidget* centre = docks->openedDockAreas().front();
     ViewPanel* automatic = open("outliner");
     CHECK(automatic && automatic->dockAreaWidget() == centre, "Automatic: beside the Outliner that is open");
@@ -981,6 +982,50 @@ USDCC_TEST(workspace_docking_area_setting) {
     ViewPanel* behind = app.registry.create(QStringLiteral("attributes"), stage, docks, &app.window);
     ViewPanelRegistry::dock(behind, docks, /*toFront=*/false);
     CHECK(above && behind->dockAreaWidget() == above->dockAreaWidget() && above->isCurrentTab(), "one put behind stays there");
+}
+
+USDCC_TEST(workspace_docking_area_center) {
+    App app;
+    auto& settings = usdcc::core::Settings::instance();
+    ads::CDockManager* docks = app.window.dockManager();
+    const StageRefPtr stage = app.stages.createStage();
+    const auto open = [&](const char* type, const char* area) {
+        settings.setValue(ViewPanelRegistry::dockingAreaSettingKey(QString::fromLatin1(type)), std::string(area));
+        ViewPanel* panel = app.registry.open(QString::fromLatin1(type), stage, docks, &app.window);
+        settle();
+        return panel;
+    };
+    ads::CDockAreaWidget* centre = docks->openedDockAreas().front();
+    ViewPanel* left = open("outliner", "Left");
+    ViewPanel* below = open("attributes", "Bottom");
+    // The Outliner that starts beside the viewport is closed: the only one is at the left.
+    docks->findDockWidget(QStringLiteral("Outliner"))->toggleView(false);
+    CHECK(left && below && left->dockAreaWidget() != centre && below->dockAreaWidget() != centre, "two at edges");
+    ViewPanel* outliner = open("outliner", "Center");
+    CHECK(outliner && outliner->dockAreaWidget() == centre && outliner->isCurrentTab(),
+          "a tab with the viewport, in front, though the other Outliner is at the left");
+    ViewPanel* viewport = open("viewport", "Center");
+    CHECK(viewport && viewport->dockAreaWidget() == centre, "a viewport too");
+    ViewPanel* behind = app.registry.create(QStringLiteral("outliner"), stage, docks, &app.window);
+    ViewPanelRegistry::dock(behind, docks, /*toFront=*/false);
+    CHECK(behind->dockAreaWidget() == centre && viewport && viewport->isCurrentTab(), "one put behind stays there");
+
+    for (ViewPanel* panel : openPanels(docks)) {
+        if (typeOf(panel) == QStringLiteral("viewport")) panel->setFollowsCurrentStage(true);
+    }
+    ViewPanel* following = open("attributes", "Center");
+    CHECK(following && following->dockAreaWidget() == centre, "viewports that follow the current stage are the centre as well");
+
+    for (ViewPanel* panel : openPanels(docks)) {
+        if (typeOf(panel) == QStringLiteral("viewport")) panel->toggleView(false);
+    }
+    settle();
+    ViewPanel* largest = open("attributes", "Center");
+    CHECK(largest && largest->dockAreaWidget() == centre, "without viewports it's the largest area");
+    for (ViewPanel* panel : openPanels(docks)) panel->toggleView(false);
+    settle();
+    ViewPanel* alone = open("attributes", "Center");
+    CHECK(alone && alone->isVisible(), "and with nothing open it opens all the same");
 }
 
 USDCC_TEST(workspace_docking_area_beside_side_panels) {

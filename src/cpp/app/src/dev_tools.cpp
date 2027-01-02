@@ -192,9 +192,10 @@ void connectDevTools(AppContext& ctx) {
                     if (!schema->isClosed() && schema->dockAreaWidget()) area = schema->dockAreaWidget();
                 }
                 usdcc::ui::ViewPanel* made = nullptr;
-                // Beside the Schemas panel, unless Settings names an edge for new ones.
+                // Beside the Schemas panel, unless Settings names a place for new ones.
                 const bool automatic =
-                    usdcc::ui::ViewPanelRegistry::dockingArea(QStringLiteral("usda")) == Qt::NoDockWidgetArea;
+                    usdcc::ui::ViewPanelRegistry::dockingArea(QStringLiteral("usda")) ==
+                    usdcc::ui::ViewPanelRegistry::DockingArea::Automatic;
                 if (area && automatic) {
                     made = panelTypes.create(QStringLiteral("usda"), stageManager.currentStage(), docks, &window);
                     if (made) docks->addDockWidgetTabToArea(made, area);

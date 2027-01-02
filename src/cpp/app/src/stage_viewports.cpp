@@ -179,10 +179,10 @@ void showStagesAsTheyOpen(AppContext& ctx) {
             }
 
             // A new viewport, as a tab of the workspace's viewport area (§7.3); without
-            // one, beside any viewport. The edge Settings names for new ones goes before both.
+            // one, beside any viewport. The place Settings names for new ones goes before both.
             ads::CDockManager* docks = window.dockManager();
             const QString type = QStringLiteral("viewport");
-            ads::CDockAreaWidget* area = ui::ViewPanelRegistry::dockingArea(type) == Qt::NoDockWidgetArea
+            ads::CDockAreaWidget* area = ui::ViewPanelRegistry::dockingArea(type) == ui::ViewPanelRegistry::DockingArea::Automatic
                                              ? ui::workspace::viewportArea(docks)
                                              : nullptr;
             ui::ViewPanel* made = panelTypes.create(type, stage, docks, &window);

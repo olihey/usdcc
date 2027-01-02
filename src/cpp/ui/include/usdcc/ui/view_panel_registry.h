@@ -3,7 +3,6 @@
 #include "usdcc/usd/stage.h"
 
 #include <QString>
-#include <Qt>
 
 #include <functional>
 #include <string>
@@ -61,11 +60,20 @@ public:
     // That setting's value: false for a type never registered.
     static bool followsCurrentStageByDefault(const QString& id);
 
-    // "Appearance/dockingArea.<id>": the edge a new panel of type `id` opens at, "Left",
-    // "Right", "Top" or "Bottom", or "Automatic", beside the others of its class.
+    // Where a new panel opens: beside the others of its class, with the viewports, or at an
+    // edge of the window.
+    enum class DockingArea {
+        Automatic,
+        Center,
+        Left,
+        Right,
+        Top,
+        Bottom
+    };
+    // "Appearance/dockingArea.<id>": where a new panel of type `id` opens, by the names above.
     static std::string dockingAreaSettingKey(const QString& id);
-    // That setting's value: NoDockWidgetArea for Automatic, and for a type never registered.
-    static Qt::DockWidgetArea dockingArea(const QString& id);
+    // That setting's value: Automatic for a type never registered.
+    static DockingArea dockingArea(const QString& id);
 
     // In registration order.
     const std::vector<Entry>& entries() const { return m_entries; }
@@ -80,10 +88,11 @@ public:
     // brings it to the front. Null for an unknown id, or without a stage.
     ViewPanel* open(const QString& id, const usdcc::usd::StageRefPtr& stage, ads::CDockManager* dockManager,
                     QWidget* parent) const;
-    // Docks a panel create() made: at the edge its type's setting names (dockingArea()), as a
-    // tab of what is there or along the whole edge. With Automatic, as a tab next to a panel
-    // of the same class that is on screen, otherwise in the centre area. With `toFront` off,
-    // the tab in front of the area it joins stays there.
+    // Docks a panel create() made where its type's setting says (dockingArea()). At an edge,
+    // as a tab of what is there or along the whole edge. In the centre, as a tab of the
+    // viewports' area. With Automatic, as a tab next to a panel of the same class that is on
+    // screen, otherwise in the centre area. With `toFront` off, the tab in front of the area
+    // it joins stays there.
     static void dock(ViewPanel* panel, ads::CDockManager* dockManager, bool toFront = true);
 
     // Across a restart. The dock layout (MainWindow::restoreLayout()) can

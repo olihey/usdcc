@@ -23,11 +23,10 @@ namespace usdcc::ui {
 namespace {
 constexpr auto kOpenedPanelsKey = "ViewPanels/opened";
 
-constexpr std::pair<const char*, Qt::DockWidgetArea> kDockingAreas[] = {{"Automatic", Qt::NoDockWidgetArea},
-                                                                        {"Left", Qt::LeftDockWidgetArea},
-                                                                        {"Right", Qt::RightDockWidgetArea},
-                                                                        {"Top", Qt::TopDockWidgetArea},
-                                                                        {"Bottom", Qt::BottomDockWidgetArea}};
+using DockingArea = ViewPanelRegistry::DockingArea;
+
+constexpr std::pair<const char*, DockingArea> kDockingAreas[] = {
+    {"Automatic", DockingArea::Automatic}, {"Center", DockingArea::Center}, {"Left", DockingArea::Left}, {"Right", DockingArea::Right}, {"Top", DockingArea::Top}, {"Bottom", DockingArea::Bottom}};
 
 std::vector<std::string> dockingAreaNames() {
     std::vector<std::string> names;
@@ -48,12 +47,12 @@ std::string ViewPanelRegistry::dockingAreaSettingKey(const QString& id) {
     return "Appearance/dockingArea." + id.toStdString();
 }
 
-Qt::DockWidgetArea ViewPanelRegistry::dockingArea(const QString& id) {
+ViewPanelRegistry::DockingArea ViewPanelRegistry::dockingArea(const QString& id) {
     const std::string value = core::Settings::instance().get<std::string>(dockingAreaSettingKey(id));
     for (const auto& [name, area] : kDockingAreas) {
         if (value == name) return area;
     }
-    return Qt::NoDockWidgetArea;
+    return DockingArea::Automatic;
 }
 
 void ViewPanelRegistry::add(const QString& id, const QString& displayName, Factory create, bool listedInMenu) {
@@ -126,10 +125,19 @@ ViewPanel* ViewPanelRegistry::open(const QString& id, const usdcc::usd::StageRef
 }
 
 void ViewPanelRegistry::dock(ViewPanel* panel, ads::CDockManager* dockManager, bool toFront) {
-    const Qt::DockWidgetArea edge = dockingArea(panel->property(kTypeProperty).toString());
-    if (edge != Qt::NoDockWidgetArea) {
-        dock_edges::dockAt(panel, dockManager, edge, toFront);
-        return;
+    switch (dockingArea(panel->property(kTypeProperty).toString())) {
+        case DockingArea::Automatic:
+            break;
+        case DockingArea::Center:
+            return dock_edges::dockInCentre(panel, dockManager, toFront);
+        case DockingArea::Left:
+            return dock_edges::dockAt(panel, dockManager, Qt::LeftDockWidgetArea, toFront);
+        case DockingArea::Right:
+            return dock_edges::dockAt(panel, dockManager, Qt::RightDockWidgetArea, toFront);
+        case DockingArea::Top:
+            return dock_edges::dockAt(panel, dockManager, Qt::TopDockWidgetArea, toFront);
+        case DockingArea::Bottom:
+            return dock_edges::dockAt(panel, dockManager, Qt::BottomDockWidgetArea, toFront);
     }
     ads::CDockAreaWidget* nextTo = nullptr;
     for (ads::CDockWidget* existing : dockManager->dockWidgetsMap()) {
