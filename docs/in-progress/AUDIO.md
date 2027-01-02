@@ -302,7 +302,8 @@ there is none: the frames wouldn't fit it.
 ### 7.2 One video file (phase 5)
 
 Built, as a page of its own: [VIDEO.md](../done/VIDEO.md). A playblast to an `.mp4` has the picture and the sound in
-one file, written by the system on macOS and Windows and by the user's own `ffmpeg` on Linux.
+one file, written by the system on macOS and Windows and by the user's own `ffmpeg` on Linux. With `ffmpeg` there are
+other codecs too.
 
 ## 8. Building it
 

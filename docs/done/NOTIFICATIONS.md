@@ -15,7 +15,7 @@ be resolved".
 | **Title** | Bold, wraps if long |
 | **Body** | Any number of lines, word-wrapped. The text decides the toast's size: as wide as its longest line within 260–420 px (at 100% UI scale), as tall as the wrapped text. A body taller than 40% of the window scrolls |
 | **Duration** | Timed: a thin bar along the bottom counts down, and the toast fades out at the end. Hovering the toast pauses it. Sticky: it stays until its × is clicked |
-| **Actions** | Buttons that run something and dismiss the toast, such as **Show Log** on log toasts and **Open in Finder** (Explorer, File Manager) on a finished render's. C++ only for now |
+| **Actions** | Buttons that run something and dismiss the toast, such as **Show Log** on log toasts and **Open in Finder** (Explorer, File Manager) on a finished render's and a playblast's. C++ only for now |
 | **×N** | Shown when the same toast (kind, title, body) is shown again while it is up. It is counted and its time restarts, instead of being stacked twice |
 
 ## 2. Where they appear

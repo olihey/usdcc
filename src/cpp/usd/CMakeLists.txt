@@ -418,6 +418,8 @@ add_library(usdcc_usd_ui SHARED
     src/dope_sheet_view_panel.cpp
     include/usdcc/usd/playblast.h
     src/playblast.cpp
+    include/usdcc/usd/playblast_dialog.h
+    src/playblast_dialog.cpp
     include/usdcc/usd/curve_editor_view_panel.h
     src/curve_editor_view_panel.cpp
     include/usdcc/usd/validation_view_panel.h

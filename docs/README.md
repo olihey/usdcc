@@ -105,7 +105,7 @@ Step by step, in [guides](guides/README.md):
 
 | Page | What it covers |
 |---|---|
-| [VIDEO.md](done/VIDEO.md) | A playblast as one video with sound |
+| [VIDEO.md](done/VIDEO.md) | A playblast as one video with sound: H.264, and with `ffmpeg` HEVC, AV1, ProRes, DNxHR and FFV1 |
 | [FINAL_RENDER.md](done/FINAL_RENDER.md) | Rendering frames to files with any renderer |
 | [RENDER_PASSES.md](in-progress/RENDER_PASSES.md) | Render passes: choosing which objects each render has, in the Render Settings panel, final renders and the viewport |
 | [RENDER_NODE.md](in-progress/RENDER_NODE.md) | `usdcc_node`: rendering and validating without a window, and its queue |

@@ -616,7 +616,7 @@ class Viewport:
     def camera(self, path: Sdf.Path | str | None) -> None:
         _app().set_viewport_camera(self._id, "" if path is None else str(path))
 
-    def playblast(self, pattern: str | os.PathLike[str], start: float | None = None, end: float | None = None, step: float = 1.0, *, sound: bool = False) -> list[str]:
+    def playblast(self, pattern: str | os.PathLike[str], start: float | None = None, end: float | None = None, step: float = 1.0, *, sound: bool = False, codec: str | None = None, quality: str = "medium", bitrate: float | None = None, ffmpeg_options: str = "") -> list[str]:
         """Writes the viewport's picture at each frame from `start` to `end` (the
         stage's playback range by default), `step` apart, to `pattern`: "####" (or
         "<frame>", "$F4") is the frame number, else it goes before the extension;
@@ -629,16 +629,21 @@ class Viewport:
         "shot.####.png". There is none for a stage without sound or a `step` other
         than 1.
 
-        A `pattern` with .mp4 is written as one video, in the stage's frame rate and with
-        the sound in it, at any `step`: "shot.mp4". On Linux that takes an installed
-        ffmpeg. Returns the files written, the sound's last; raises RuntimeError when
-        it stops."""
+        A `pattern` with .mp4, .mov or .mkv is written as one video, in the stage's frame rate
+        and with the sound in it, at any `step`: "shot.mp4". `codec` is "h264", "x264", "hevc" or
+        "av1" in an .mp4, "prores422", "prores4444" or "dnxhr" in a .mov and "ffv1" in an .mkv, the
+        first of them by default. "x264", "hevc" and "av1" have a `quality`, "low", "medium" or
+        "high", or in its place a `bitrate` in Mbit/s, which they keep to by encoding in two passes.
+        `ffmpeg_options` replaces the options ffmpeg is given for the picture, such as "-c:v libx264
+        -pix_fmt yuv420p -preset slow -crf 18"; "h264" takes none. All but "h264" take an installed
+        ffmpeg that has the encoder, and on Linux that one does too.
+        Returns the files written, the sound's last; raises RuntimeError when it stops."""
         if start is None or end is None:
             from usdcc import usd
             first, last = usd.playback_range(self.stage())
             start = first if start is None else start
             end = last if end is None else end
-        return list(_app().viewport_playblast(self._id, str(pattern), float(start), float(end), float(step), sound))
+        return list(_app().viewport_playblast(self._id, str(pattern), float(start), float(end), float(step), sound, codec or "", quality, float(bitrate or 0.0), ffmpeg_options))
 
     def grab(self, path: str | os.PathLike[str]) -> bool:
         """Writes the last frame it drew, without its overlays (the grid, gizmos, the HUD), to

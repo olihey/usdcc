@@ -24,8 +24,8 @@ public:
     bool add(const Picture& picture, std::span<const std::int16_t> sound) override {
         return m_writer->add(picture, sound) || fail(m_writer->problem());
     }
-    bool finish() override {
-        if (!m_writer->finish()) return fail(m_writer->problem());
+    bool finish(const Progress& progress) override {
+        if (!m_writer->finish(progress)) return fail(m_writer->problem());
         m_writer.reset();
         std::error_code error;
         std::filesystem::rename(m_partial, m_file, error);
@@ -38,7 +38,25 @@ private:
     std::unique_ptr<Writer> m_writer;
 };
 
+// 4096 x 2304 is the most every one of the systems' H.264 writers takes.
+constexpr CodecInfo kCodecs[] = {
+    {Codec::H264, "h264", "H.264", ".mp4", false, 4096, 2304},
+    {Codec::X264, "x264", "H.264, x264", ".mp4", true, 7680, 4320},
+    {Codec::Hevc, "hevc", "H.265/HEVC", ".mp4", true, 7680, 4320},
+    {Codec::Av1, "av1", "AV1", ".mp4", true, 7680, 4320},
+    {Codec::ProRes422, "prores422", "ProRes 422 HQ", ".mov", false, 7680, 4320},
+    {Codec::ProRes4444, "prores4444", "ProRes 4444", ".mov", false, 7680, 4320},
+    {Codec::Dnxhr, "dnxhr", "DNxHR HQ", ".mov", false, 7680, 4320},
+    {Codec::Ffv1, "ffv1", "FFV1, lossless", ".mkv", false, 7680, 4320},
+};
+
 }  // namespace
+
+std::span<const CodecInfo> codecs() { return kCodecs; }
+
+const CodecInfo& infoOf(Codec codec) {
+    return *std::ranges::find(kCodecs, codec, &CodecInfo::codec);
+}
 
 Rate rateOf(double perSecond) {
     if (!(perSecond > 0.0) || !std::isfinite(perSecond)) return {};
@@ -61,20 +79,22 @@ int bitsPerSecond(const Format& format) {
     return static_cast<int>(std::clamp(bits, 2e6, 100e6));
 }
 
-std::unique_ptr<Writer> makeWriter(const std::filesystem::path& file, const Format& format, std::string& problem) {
+std::unique_ptr<Writer> makeWriter(const std::filesystem::path& file, const Format& format, std::string& problem,
+                                   const std::filesystem::path& ffmpegFolder) {
     problem.clear();
     std::filesystem::path partial = file;
     partial.replace_filename(".");
     partial += file.stem();
-    partial += ".partial.mp4";
+    partial += std::string(".partial") + infoOf(format.codec).extension;
     std::error_code error;
     std::filesystem::remove(partial, error);
     if (error) {
         problem = error.message();
         return nullptr;
     }
-    std::unique_ptr<Writer> writer = makeSystemWriter(partial, format, problem);
-    if (!writer && problem.empty()) writer = makeFfmpegWriter(partial, format, problem);
+    std::unique_ptr<Writer> writer;
+    if (format.codec == Codec::H264) writer = makeSystemWriter(partial, format, problem);
+    if (!writer && problem.empty()) writer = makeFfmpegWriter(partial, format, problem, ffmpegFolder);
     if (!writer) return nullptr;
     return std::make_unique<WholeFile>(file, std::move(partial), std::move(writer));
 }
