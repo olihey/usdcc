@@ -251,8 +251,9 @@ USDCC_TEST(viewport_hud_layout) {
     input.selectionType = QStringLiteral("Mesh");
     input.selectionCounts = SceneCounts{1, 1, 4812, 2410};
     input.showPerformance = true;
-    input.frameMs = 16.24;
-    input.fps = 61.4;
+    input.frameMs = 6.24;
+    input.gpuWaitMs = 271.36;
+    input.fps = 3.6;
     input.converging = true;
     input.percentDone = 43.0;
     input.paused = true;
@@ -271,8 +272,18 @@ USDCC_TEST(viewport_hud_layout) {
     CHECK(selection && selection->text == QStringLiteral("Selection: Mesh · 4,812 faces · 2,410 points") &&
               selection->rect.bottom() <= stage->rect.top() + 1,
           "one mesh selected: its type, faces and points, above the stage's: %s", selection ? qPrintable(selection->text) : "none");
-    const HudText* perf = findText(layout, "16.2 ms");
-    CHECK(perf && perf->text.contains("61 fps") && perf->rect.right() > 1580, "frame time and fps, bottom right");
+    const HudText* perf = findText(layout, "CPU ");
+    CHECK(perf && perf->text == QStringLiteral("CPU 6.2 ms · GPU wait 271.4 ms · 4 fps") && perf->rect.right() > 1580,
+          "the CPU's time, the wait for the GPU and fps, bottom right: %s", perf ? qPrintable(perf->text) : "none");
+    {
+        HudInput first = input;
+        first.gpuWaitMs.reset();
+        first.fps.reset();
+        const HudLayout alone = buildViewportHud(first, font);
+        const HudText* cpu = findText(alone, "CPU ");
+        CHECK(cpu && cpu->text == QStringLiteral("CPU 6.2 ms"), "the first frame after a rest: the CPU's time alone: %s",
+              cpu ? qPrintable(cpu->text) : "none");
+    }
     CHECK(findText(layout, "Converging 43%") != nullptr, "convergence");
     {
         HudInput layered = input;

@@ -439,7 +439,7 @@ public:
         bool hudCamera = true;       // top left: camera, renderer, shading
         bool hudAxes = true;         // top right: the axis triad
         bool hudStats = false;       // bottom left: stage and selection counts
-        bool hudPerformance = true;  // bottom right: frame time, convergence
+        bool hudPerformance = true;  // bottom right: CPU time, GPU wait, fps, convergence
         bool hudToolReadout = true;  // what a gizmo drag is doing
         bool hudRollover = false;    // the prim under the cursor
         // Wireframes of the stage's physics colliders and joint frames (docs/done/PHYSICS.md §5.1).
@@ -724,8 +724,9 @@ private:
     // Draws the colors of `from` over `area` of the framebuffer `target`, scaled smoothly, also to
     // less than half the size.
     void blitColor(const QOpenGLFramebufferObject& from, unsigned int target, const QRect& area);
-    // Shows m_framebuffer in the window, with the HUD over it.
-    void present();
+    // Shows m_framebuffer in the window, with the HUD over it. Returns how long the swap took, in
+    // milliseconds: a GPU that is behind holds it until it has caught up.
+    double present();
     // Draws a frame at once: only where one must exist before returning (grabFrame(), an
     // expose). Everything else asks with scheduleFrame().
     void renderNow();
@@ -893,7 +894,7 @@ private:
     // pass runs for them even with the HUD off.
     bool gateOverlaysActive() const;
     void drawHud(int width, int height);
-    // After a frame: its time, for the performance line.
+    // After a frame, before it's presented: the CPU's time on it, for the performance line.
     void recordFrame(double milliseconds);
     void updateHover(const QPointF& position);
     void showRollover();
@@ -1033,8 +1034,16 @@ private:
     QTimer* m_hoverTimer = nullptr;  // the cursor has rested, briefly
     QTimer* m_idleTimer = nullptr;      // no frame for a while: the frame time goes
     QElapsedTimer m_clock;
-    std::deque<qint64> m_frameTimes;  // when the last second's frames were drawn
+    // A frame of the last second: when it was drawn, and how long the swap of the one before it
+    // took. Nothing for the first frame after a rest.
+    struct DrawnFrame {
+        qint64 at = 0;
+        std::optional<double> gpuWaitMs;
+    };
+    std::deque<DrawnFrame> m_drawnFrames;
+    std::optional<double> m_gpuWaitMs;  // the last frame's, known once it's presented
     std::optional<double> m_shownFrameMs;
+    std::optional<double> m_shownGpuWaitMs;
     std::optional<double> m_shownFps;
     qint64 m_shownAt = 0;
     bool m_converging = false;  // the engine or a layer

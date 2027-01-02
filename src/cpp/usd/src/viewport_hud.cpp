@@ -363,7 +363,10 @@ HudLayout buildViewportHud(const HudInput& input, const QFont& font) {
     if (input.frame) rightLines << formatHudFrame(*input.frame);
     if (input.showPerformance) {
         if (input.frameMs) {
-            QString line = QStringLiteral("%1 ms").arg(QString::number(*input.frameMs, 'f', 1));
+            QString line = QStringLiteral("CPU %1 ms").arg(QString::number(*input.frameMs, 'f', 1));
+            if (input.gpuWaitMs) {
+                line += kDot + QStringLiteral("GPU wait %1 ms").arg(QString::number(*input.gpuWaitMs, 'f', 1));
+            }
             if (input.fps) line += kDot + QStringLiteral("%1 fps").arg(QString::number(*input.fps, 'f', 0));
             rightLines << line;
         }

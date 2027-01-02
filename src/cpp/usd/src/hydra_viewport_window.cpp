@@ -323,9 +323,11 @@ HydraViewportWindow::HydraViewportWindow(QWindow* parent)
     m_idleTimer->setSingleShot(true);
     m_idleTimer->setInterval(1500);
     connect(m_idleTimer, &QTimer::timeout, this, [this]() {
-        m_frameTimes.clear();
+        m_drawnFrames.clear();
+        m_gpuWaitMs.reset();
         if (m_shownFrameMs || m_shownFps) {
             m_shownFrameMs.reset();
+            m_shownGpuWaitMs.reset();
             m_shownFps.reset();
             refreshHud();
         }
@@ -647,7 +649,7 @@ void HydraViewportWindow::blitColor(const QOpenGLFramebufferObject& from, unsign
     if (mipmap) gl->glDeleteFramebuffers(1, &mipmap);
 }
 
-void HydraViewportWindow::present() {
+double HydraViewportWindow::present() {
     const QSize window = pixelSize();
     const QRect whole(QPoint(0, 0), window);
     if (rendersPicture()) {
@@ -666,7 +668,10 @@ void HydraViewportWindow::present() {
     }
     QOpenGLFramebufferObject::bindDefault();
     drawHud(window.width(), window.height());
+    QElapsedTimer swapTimer;
+    swapTimer.start();
     m_context->swapBuffers(this);
+    return static_cast<double>(swapTimer.nsecsElapsed()) / 1e6;
 }
 
 void HydraViewportWindow::startGlDebugLog() {
@@ -1137,6 +1142,7 @@ HudInput HydraViewportWindow::hudInput() const {
 
     input.showPerformance = m_display.hudPerformance;
     input.frameMs = m_shownFrameMs;
+    input.gpuWaitMs = m_shownGpuWaitMs;
     input.fps = m_shownFps;
     input.converging = m_engineConverging;
     input.layerProgress = m_layerProgress;
@@ -1251,14 +1257,23 @@ void HydraViewportWindow::refreshHud() {
 void HydraViewportWindow::recordFrame(double milliseconds) {
     if (!m_display.hudPerformance || !hudActive()) return;
     const qint64 now = m_clock.elapsed();
-    m_frameTimes.push_back(now);
-    while (!m_frameTimes.empty() && now - m_frameTimes.front() > 1000) m_frameTimes.pop_front();
+    m_drawnFrames.push_back({now, m_gpuWaitMs});
+    while (now - m_drawnFrames.front().at > 1000) m_drawnFrames.pop_front();
     // A few times a second, or the numbers can't be read.
     if (!m_shownFrameMs || now - m_shownAt >= 250) {
         m_shownFrameMs = milliseconds;
-        if (m_frameTimes.size() >= 3 && m_frameTimes.back() > m_frameTimes.front()) {
-            m_shownFps = 1000.0 * static_cast<double>(m_frameTimes.size() - 1) /
-                         static_cast<double>(m_frameTimes.back() - m_frameTimes.front());
+        // The mean: one frame's wait jumps about with the display's refresh.
+        double waited = 0.0;
+        int waits = 0;
+        for (const DrawnFrame& frame : m_drawnFrames) {
+            if (!frame.gpuWaitMs) continue;
+            waited += *frame.gpuWaitMs;
+            ++waits;
+        }
+        m_shownGpuWaitMs = waits > 0 ? std::optional<double>(waited / waits) : std::nullopt;
+        const qint64 span = m_drawnFrames.back().at - m_drawnFrames.front().at;
+        if (m_drawnFrames.size() >= 3 && span > 0) {
+            m_shownFps = 1000.0 * static_cast<double>(m_drawnFrames.size() - 1) / static_cast<double>(span);
         } else {
             m_shownFps.reset();
         }
@@ -2596,7 +2611,7 @@ void HydraViewportWindow::renderNow() {
     std::optional<PictureScope> picture(std::in_place, *this);
     const int w = pixelSize().width();
     const int h = pixelSize().height();
-    QElapsedTimer frameTimer;  // for the HUD's frame time
+    QElapsedTimer frameTimer;  // for the HUD's CPU time
     frameTimer.start();
 
     // Storm draws into our own framebuffer, not the window's default one: some
@@ -2905,7 +2920,7 @@ void HydraViewportWindow::renderNow() {
     if (m_stage) recordFrame(frameMs);
 
     picture.reset();
-    present();
+    m_gpuWaitMs = present();
 
     if (m_stage && !m_firstFrameRendered) {
         m_firstFrameRendered = true;
