@@ -2,7 +2,61 @@
   "repository": "https://github.com/olihey/usdcc-npr-render",
   "commit": "5b756e37e5d4e6695a7e79c02d1a5b0de301d398",
   "version": "26.12.2",
-  "cmake": ["-DUSDCC_NPR_PXR_ROOT={usd}", "-DBUILD_TESTING=OFF"],
+  "hook": "usdcc-npr-render.py",
+  "downloads": {
+    "cuda_nvcc": {
+      "macos-arm64": null,
+      "win64": {
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvcc/windows-x86_64/cuda_nvcc-windows-x86_64-12.8.93-archive.zip",
+        "sha256": "9fdc70b4271ed9aad4d64cd7076a7d96ec36512d074b9995fe638de669197391"
+      },
+      "win-arm64": null,
+      "linux-x64": {
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvcc/linux-x86_64/cuda_nvcc-linux-x86_64-12.8.93-archive.tar.xz",
+        "sha256": "9961b3484b6b71314063709a4f9529654f96782ad39e72bf1e00f070db8210d3"
+      },
+      "linux-arm64": null
+    },
+    "cuda_cudart": {
+      "macos-arm64": null,
+      "win64": {
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-12.8.90-archive.zip",
+        "sha256": "4a39058fd8519444a81cfc7ae055d136f48d1a31ffa41ae255b35b2edd61e13b"
+      },
+      "win-arm64": null,
+      "linux-x64": {
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cudart/linux-x86_64/cuda_cudart-linux-x86_64-12.8.90-archive.tar.xz",
+        "sha256": "8d566b5fe745c46842dc16945cf36686227536decd2302c372be86da37faca68"
+      },
+      "linux-arm64": null
+    },
+    "cuda_nvrtc": {
+      "macos-arm64": null,
+      "win64": {
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvrtc/windows-x86_64/cuda_nvrtc-windows-x86_64-12.8.93-archive.zip",
+        "sha256": "a63302a077f0248a743a1a7caa7dbd80d0fac56c6cfa9c41fa05fac9b7e5eda5"
+      },
+      "win-arm64": null,
+      "linux-x64": {
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvrtc/linux-x86_64/cuda_nvrtc-linux-x86_64-12.8.93-archive.tar.xz",
+        "sha256": "992f5e4d95cb499f41e442245efa877dbd60c711451afe680a26700d61eb3843"
+      },
+      "linux-arm64": null
+    },
+    "cuda_cccl": {
+      "macos-arm64": null,
+      "win64": {
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cccl/windows-x86_64/cuda_cccl-windows-x86_64-12.8.90-archive.zip",
+        "sha256": "bd8548fa1ae82f92910bebc3079e14bd58c5a92aa64596d46bd610a478cb39d7"
+      },
+      "win-arm64": null,
+      "linux-x64": {
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cccl/linux-x86_64/cuda_cccl-linux-x86_64-12.8.90-archive.tar.xz",
+        "sha256": "0740e9e01e4f15e17c5ab8d68bba4f8ec0eb6b84edccba4ac45112d2d2174e4b"
+      },
+      "linux-arm64": null
+    }
+  },
   "platforms": ["macos-arm64", "win64", "win-arm64", "linux-x64", "linux-arm64"],
   "license": "BSD-3-Clause",
   "set": "optional",
