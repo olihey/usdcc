@@ -130,7 +130,7 @@ public:
         }
     }
 
-    bool finish() override {
+    bool finish(const Progress& /*progress*/) override {
         @autoreleasepool {
             m_finishing = true;
             if (!drain(0)) return false;

@@ -6,10 +6,14 @@
 
 #include "usdcc/audio/sound.h"
 #include "usdcc/core/log.h"
+#include "usdcc/core/settings.h"
+#include "usdcc/ui/scale_controller.h"
 #include "usdcc/usd/audio_playback.h"
 #include "usdcc/usd/playblast.h"
+#include "usdcc/usd/playblast_dialog.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/stage_sound.h"
+#include "usdcc/usd/viewport_display.h"
 
 #include <pxr/base/gf/matrix4d.h>
 #include <pxr/usd/usd/stage.h>
@@ -18,11 +22,21 @@
 #include <pxr/usd/usdMedia/spatialAudio.h>
 #include <pxr/usd/usdMedia/tokens.h>
 
+#include <QApplication>
 #include <QByteArray>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QDataStream>
+#include <QDialogButtonBox>
 #include <QDir>
+#include <QDoubleSpinBox>
+#include <QEventLoop>
 #include <QFile>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
 #include <QTemporaryDir>
+#include <QTimer>
 
 #include <algorithm>
 #include <cmath>
@@ -135,6 +149,8 @@ USDCC_TEST(playblast_sound_file) {
     CHECK(soundFits("a.mp4", 2.0) && soundFits("a.mp4", 0.5), "a video has it at any step");
     CHECK(isPlayblastVideo("a.####.MP4") && !isPlayblastVideo("mp4.####.png"), "a video by its extension");
     CHECK(playblastVideoFile("/x/shot.####.mp4") == "/x/shot.mp4" && playblastVideoFile("shot.mp4") == "shot.mp4", "one file for all frames");
+    CHECK(isPlayblastVideo("a.mov") && isPlayblastVideo("a.MKV") && playblastVideoFile("shot.####.mov") == "shot.mov" && playblastVideoFile("shot.MKV") == "shot.mkv",
+          "the other videos keep their extension");
 }
 
 // What is written is what the timeline plays, to the sample.
@@ -300,4 +316,101 @@ USDCC_TEST(playblast_sound_in_pieces) {
     for (std::size_t i = 0; i < std::min(joined.size(), whole->samples.size()); ++i) most = std::max(most, std::abs(joined[i] - whole->samples[i]));
     CHECK(joined.size() == whole->samples.size() && most <= 1, "the same but for rounding (%d)", most);
     CHECK(std::any_of(joined.begin(), joined.end(), [](std::int16_t level) { return level > 1000; }), "and not silence");
+}
+
+// The dialog's format, file and quality. Its ffmpeg is one that has HEVC and ProRes alone, but for
+// Windows, where the one installed decides and those checks are left out.
+USDCC_TEST(playblast_dialog_formats) {
+    const TestSettings settings;
+    defineViewportDisplaySettings();
+    const QTemporaryDir folder;
+    const usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()), folder.filePath(QStringLiteral("ui.ini")));
+    QFile program(folder.filePath(QStringLiteral("ffmpeg")));
+    CHECK(program.open(QIODevice::WriteOnly) && program.write("#!/bin/sh\ncase \"$*\" in *-encoders*) echo ' V....D libx265 a'; echo ' VF...D prores_ks b';; esac\n") > 0 &&
+              program.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner),
+          "the test's ffmpeg");
+    program.close();
+    usdcc::core::Settings::instance().setValue(kFfmpegFolderKey, folder.path().toStdString());
+    StageManager stages;
+    const StageRefPtr stage = stages.createStage();
+
+    {
+        PlayblastDialog dialog(*stage, std::nullopt, {641, 480});
+        auto* video = dialog.findChild<QCheckBox*>(QStringLiteral("playblastVideo"));
+        auto* format = dialog.findChild<QComboBox*>(QStringLiteral("playblastFormat"));
+        auto* quality = dialog.findChild<QComboBox*>(QStringLiteral("playblastQuality"));
+        auto* bitrate = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("playblastBitrate"));
+        auto* options = dialog.findChild<QLineEdit*>(QStringLiteral("playblastOptions"));
+        auto* reset = dialog.findChild<QPushButton*>(QStringLiteral("playblastReset"));
+        auto* file = dialog.findChild<QLineEdit*>(QStringLiteral("playblastFile"));
+        const auto* problem = dialog.findChild<QLabel*>(QStringLiteral("playblastProblem"));
+        const QPushButton* start = dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+        CHECK(video && format && quality && bitrate && options && reset && file && problem && start, "its parts");
+        if (!video || !format || !quality || !bitrate || !options || !reset || !file || !problem || !start) return;
+        CHECK(!video->isChecked() && !format->isEnabled() && !quality->isEnabled() && !bitrate->isEnabled() && !options->isEnabled() && !reset->isEnabled(),
+              "images at first, with what is a video's switched off");
+        CHECK(dialog.options().codec.isEmpty() && dialog.options().ffmpegOptions.isEmpty() && start->isEnabled(), "and no codec asked for");
+
+        const auto choose = [](QComboBox* box, const char* name) { box->setCurrentIndex(box->findData(QString::fromLatin1(name))); };
+        file->setText(QStringLiteral("/x/shot.####.jpg"));
+        video->setChecked(true);
+        CHECK(file->text() == "/x/shot.mp4" && format->isEnabled() && dialog.options().codec == "h264", "one file: %s", qPrintable(file->text()));
+        CHECK(!quality->isEnabled() && !options->isEnabled(), "H.264 is as the system writes it");
+        choose(format, "prores4444");
+        CHECK(file->text() == "/x/shot.mov" && !quality->isEnabled() && options->isEnabled() && options->text().contains(QStringLiteral("prores_ks")), "another extension, and its options: %s",
+              qPrintable(options->text()));
+        video->setChecked(false);
+        CHECK(file->text() == "/x/shot.####.jpg" && !options->isEnabled(), "images again, with their number: %s", qPrintable(file->text()));
+
+        file->setText(QStringLiteral("/x/shot.mov"));
+        CHECK(video->isChecked() && dialog.options().codec == "prores4444", "the codec chosen before, when it fits the extension");
+        file->setText(QStringLiteral("/x/shot.mkv"));
+        CHECK(dialog.options().codec == "ffv1", "else the extension's own");
+        file->setText(QStringLiteral("/x/shot.mp4"));
+        CHECK(dialog.options().codec == "h264", "H.264 for .mp4");
+
+        QEventLoop loop;
+        QObject::connect(&dialog, &PlayblastDialog::codecsKnown, &loop, &QEventLoop::quit);
+        QTimer::singleShot(60'000, &loop, &QEventLoop::quit);
+        loop.exec();
+#ifndef _WIN32
+        choose(format, "av1");
+        CHECK(!start->isEnabled() && !problem->isHidden() && problem->text().contains(QStringLiteral("libsvtav1")), "one it can't write, and why: %s", qPrintable(problem->text()));
+#endif
+        choose(format, "hevc");
+        choose(quality, "high");
+#ifndef _WIN32
+        CHECK(start->isEnabled() && problem->isHidden(), "and one it can");
+#endif
+        const QString high = options->text();
+        CHECK(high.contains(QStringLiteral("-crf 18")) && !reset->isEnabled() && dialog.options().ffmpegOptions.isEmpty() && dialog.options().quality == "high",
+              "usdcc's options: %s", qPrintable(high));
+
+        // As the user types: a changed text is sent, the same one isn't.
+        const auto type = [options](const QString& text) {
+            options->setText(text);
+            Q_EMIT options->textEdited(text);
+        };
+        type(high + QStringLiteral(" -preset slow"));
+        CHECK(reset->isEnabled() && dialog.options().ffmpegOptions.endsWith(QStringLiteral("-preset slow")), "edited");
+        choose(quality, "low");
+        CHECK(options->text().contains(QStringLiteral("-crf 28")) && dialog.options().ffmpegOptions.isEmpty(), "for that quality alone");
+        choose(quality, "high");
+        CHECK(options->text().endsWith(QStringLiteral("-preset slow")), "where it stays");
+        reset->click();
+        CHECK(options->text() == high && !reset->isEnabled() && dialog.options().ffmpegOptions.isEmpty(), "until it is reset");
+
+        choose(quality, "bitrate");
+        bitrate->setValue(12.0);
+        CHECK(bitrate->isEnabled() && dialog.options().bitrate == 12.0 && options->text().contains(QStringLiteral("-b:v 12000k")), "two passes: %s", qPrintable(options->text()));
+        type(options->text() + QStringLiteral(" -preset slow"));
+        bitrate->setValue(8.0);
+        CHECK(options->text().contains(QStringLiteral("-b:v 8000k")) && options->text().endsWith(QStringLiteral("-preset slow")), "edited options follow the bitrate: %s",
+              qPrintable(options->text()));
+        dialog.accept();
+    }
+    const PlayblastDialog again(*stage, Resolution{.width = 1920, .height = 1080}, {641, 480});
+    const PlayblastOptions options = again.options();
+    CHECK(options.codec == "hevc" && options.bitrate == 8.0 && options.ffmpegOptions.endsWith(QStringLiteral("-preset slow")) && options.pattern == "/x/shot.mp4",
+          "the next one begins with what was accepted");
 }

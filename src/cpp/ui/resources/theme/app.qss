@@ -181,8 +181,11 @@ QAbstractSpinBox::down-arrow {
     height: 10px;
 }
 
-/* e.g. a panel's Stage dropdown while no stage is open */
-QComboBox:disabled {
+/* e.g. a panel's Stage dropdown while no stage is open, or the Playblast dialog's video
+   fields without a video */
+QComboBox:disabled,
+QLineEdit:disabled,
+QAbstractSpinBox:disabled {
     color: rgba(@ink-rgb, 30%);
     background: transparent;
 }

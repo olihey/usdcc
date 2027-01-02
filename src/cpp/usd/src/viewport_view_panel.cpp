@@ -8,6 +8,7 @@
 #include "usdcc/ui/settings.h"
 #include "usdcc/usd/render/render_pass.h"
 #include "usdcc/usd/playblast.h"
+#include "usdcc/usd/playblast_dialog.h"
 #include "usdcc/usd/stage_sound.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/ui/app_settings.h"
@@ -51,6 +52,7 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QActionGroup>
+#include <QCoreApplication>
 #include <QCursor>
 #include <QInputDialog>
 #include <QRegularExpression>
@@ -2896,79 +2898,9 @@ void ViewportViewPanel::setCameraNavigation(const std::string& mode) {
 void ViewportViewPanel::playblastInteractively() {
     const StageRefPtr stage = currentStage();
     if (!stage || !m_viewport) return;
-    QSettings settings = usdcc::ui::appSettings();
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Playblast"));
-    auto* form = new QFormLayout(&dialog);
-    const TimeRange playing = stage->playbackRange();
-    auto* start = new QDoubleSpinBox(&dialog);
-    auto* end = new QDoubleSpinBox(&dialog);
-    for (QDoubleSpinBox* spin : {start, end}) {
-        spin->setRange(-1e6, 1e6);
-        spin->setDecimals(0);
-    }
-    start->setValue(playing.start);
-    end->setValue(playing.end);
-    auto* step = new QDoubleSpinBox(&dialog);
-    step->setRange(0.1, 1000.0);
-    step->setDecimals(1);
-    step->setValue(1.0);
-    auto* file = new QLineEdit(&dialog);
-    file->setText(settings.value(QStringLiteral("Viewport/playblastPattern"),
-                                 QDir(QDir::homePath()).filePath(QStringLiteral("playblast/frame.####.png")))
-                      .toString());
-    file->setToolTip(tr("#### (or <frame>, $F4) is the frame number; PNG, JPEG or TIFF by the extension. Or .mp4, for one video"));
-    auto* browse = new QPushButton(tr("Browse..."), &dialog);
-    connect(browse, &QPushButton::clicked, &dialog, [&dialog, file]() {
-        const QString chosen = QFileDialog::getSaveFileName(&dialog, tr("Playblast"), file->text(),
-                                                            tr("Images (*.png *.jpg *.tif);;Video (*.mp4)"));
-        if (!chosen.isEmpty()) file->setText(chosen);
-    });
-    auto* fileRow = new QHBoxLayout();
-    fileRow->addWidget(file, 1);
-    fileRow->addWidget(browse);
-    form->addRow(tr("First frame:"), start);
-    form->addRow(tr("Last frame:"), end);
-    form->addRow(tr("Step:"), step);
-    const std::optional<Resolution> resolution = m_viewport->gateResolution();
-    auto* size = new QLabel(resolution ? QStringLiteral("%1 %2 %3").arg(resolution->width).arg(QChar(0x00D7)).arg(resolution->height)
-                                       : tr("As the viewport"),
-                            &dialog);
-    size->setToolTip(tr("The viewport's resolution, in its options menu"));
-    form->addRow(tr("Size:"), size);
-    form->addRow(tr("File:"), fileRow);
-    auto* sound = new QCheckBox(&dialog);
-    bool wantsSound = true;
-    const auto showSound = [&wantsSound, sound, step, file, has = hasSound(*stage)]() {
-        const QString pattern = file->text().trimmed();
-        const bool fits = soundFits(pattern, step->value());
-        sound->setEnabled(has && fits);
-        sound->setChecked(has && fits && wantsSound);
-        const bool isVideo = isPlayblastVideo(pattern);
-        const QString name = QFileInfo(isVideo ? playblastVideoFile(pattern) : playblastSoundFile(pattern)).fileName();
-        sound->setText(has ? tr("Write the stage's sound to %1").arg(name) : tr("The stage has no sound"));
-        sound->setToolTip(has && !fits ? tr("Only with a step of 1: the images wouldn't fit the sound") : isVideo ? tr("In the video")
-                                                                                                                  : tr("Beside the images, and exactly as long"));
-    };
-    connect(sound, &QCheckBox::clicked, &dialog, [&wantsSound](bool checked) { wantsSound = checked; });
-    connect(step, &QDoubleSpinBox::valueChanged, &dialog, showSound);
-    connect(file, &QLineEdit::textChanged, &dialog, showSound);
-    showSound();
-    form->addRow(tr("Sound:"), sound);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    buttons->button(QDialogButtonBox::Ok)->setText(tr("Playblast"));
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    form->addRow(buttons);
-    dialog.resize(usdcc::ui::scaled::size(520, 10));
-    if (dialog.exec() != QDialog::Accepted || file->text().trimmed().isEmpty()) return;
-    settings.setValue(QStringLiteral("Viewport/playblastPattern"), file->text().trimmed());
-
-    PlayblastOptions options;
-    options.frames = {start->value(), end->value()};
-    options.step = step->value();
-    options.pattern = file->text().trimmed();
-    options.sound = sound->isChecked();
+    PlayblastDialog dialog(*stage, m_viewport->gateResolution(), m_viewport->size() * m_viewport->devicePixelRatio(), this);
+    if (dialog.exec() != QDialog::Accepted) return;
+    const PlayblastOptions options = dialog.options();
     // The dialog closes at its last step, which is the end of the sound or the video.
     const int more = options.sound || isPlayblastVideo(options.pattern) ? 1 : 0;
     const int total = int(playblastFrames(options).size()) + more;
@@ -2978,19 +2910,46 @@ void ViewportViewPanel::playblastInteractively() {
     progress.setMinimumDuration(0);
     QString error;
     int frames = 0;
-    const QStringList files = playblast(*m_viewport, *stage, options, [&progress, more, &frames](int done, int all) {
-                                            frames = done;
-                                            progress.setMaximum(all + more);
-                                            progress.setValue(done);
-                                            return !progress.wasCanceled(); }, &error);
+    const auto drawn = [&progress, more, &frames](int done, int all) {
+        frames = done;
+        progress.setMaximum(all + more);
+        progress.setValue(done);
+        return !progress.wasCanceled();
+    };
+    // Cancelled while drawing, a video has the frames so far, and is still encoded: the dialog
+    // begins again, and another Cancel gives the video up.
+    bool isEncoding = false;
+    const auto encoding = [&progress, &isEncoding](int pass, int done, int all) {
+        if (!isEncoding) {
+            isEncoding = true;
+            progress.reset();
+            progress.setAutoReset(false);
+            progress.setAutoClose(false);
+            progress.show();
+        }
+        // One bar for both passes.
+        const int before = pass == 2 ? all : 0;
+        const int whole = pass == 3 ? 0 : pass == 0 ? all
+                                                    : 2 * all;
+        if (progress.maximum() != whole) progress.setRange(0, whole);
+        progress.setLabelText(pass == 3   ? tr("Adding the sound...")
+                              : pass == 0 ? tr("Encoding: frame %1 of %2").arg(done).arg(all)
+                                          : tr("Encoding, pass %1 of 2: frame %2 of %3").arg(pass).arg(done).arg(all));
+        progress.setValue(std::min(before + done, whole));
+        QCoreApplication::processEvents();
+        return !progress.wasCanceled();
+    };
+    const QStringList files = playblast(*m_viewport, *stage, options, drawn, &error, encoding);
     progress.close();
     if (!error.isEmpty()) {
         QMessageBox::warning(this, tr("Playblast"), tr("The playblast stopped: %1").arg(error));
         return;
     }
     if (!files.isEmpty()) {
-        USDCC_LOG_TOAST(usdcc::core::LogLevel::Info, "usdcc.playblast", "Playblast: {} frames written to {}",
-                        frames, QDir::toNativeSeparators(QFileInfo(files.front()).absolutePath()).toStdString());
+        const QString folder = QFileInfo(files.front()).absolutePath();
+        USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Info, "usdcc.playblast",
+                           (usdcc::core::ToastRequest{.kind = usdcc::core::ToastKind::Success, .title = "Playblast", .folder = folder.toStdString()}),
+                           "{} frames written to {}", frames, QDir::toNativeSeparators(folder).toStdString());
     }
 }
 

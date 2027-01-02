@@ -1,6 +1,8 @@
 #include "usdcc/usd/playblast.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
+#include "usdcc/core/settings.h"
 #include "usdcc/usd/audio_playback.h"
 #include "usdcc/usd/hydra_viewport_window.h"
 #include "usdcc/usd/playback.h"
@@ -67,6 +69,47 @@ QString withoutFrame(const QString& pattern, const QString& extension) {
     return folder + (name.isEmpty() ? QStringLiteral("playblast") : name) + extension;
 }
 
+// The codec a video named `pattern` has when none is asked for. Null: it is no video's name.
+const video::CodecInfo* defaultCodec(const QString& pattern) {
+    for (const video::CodecInfo& codec : video::codecs()) {
+        if (pattern.endsWith(QLatin1String(codec.extension), Qt::CaseInsensitive)) return &codec;
+    }
+    return nullptr;
+}
+
+// The codec and the quality of a video. Returns what is wrong with the options, if anything is.
+QString readCodec(const PlayblastOptions& options, video::Format& format) {
+    const video::CodecInfo* codec = defaultCodec(options.pattern);
+    if (!options.codec.isEmpty()) {
+        const auto named = std::ranges::find_if(video::codecs(), [&options](const video::CodecInfo& c) { return options.codec == QLatin1String(c.name); });
+        if (named == video::codecs().end()) return QObject::tr("there is no codec \"%1\"").arg(options.codec);
+        if (!options.pattern.endsWith(QLatin1String(named->extension), Qt::CaseInsensitive)) {
+            return QObject::tr("%1 is written to a file that ends in %2").arg(QLatin1String(named->label), QLatin1String(named->extension));
+        }
+        codec = &*named;
+    }
+    if (codec) format.codec = codec->codec;
+    if (options.quality == QLatin1String("low")) {
+        format.quality = video::Quality::Low;
+    } else if (options.quality == QLatin1String("medium")) {
+        format.quality = video::Quality::Medium;
+    } else if (options.quality == QLatin1String("high")) {
+        format.quality = video::Quality::High;
+    } else {
+        return QObject::tr("the quality is low, medium or high, not \"%1\"").arg(options.quality);
+    }
+    if (!codec) return {};
+    if (options.bitrate < 0.0 || (options.bitrate > 0.0 && !codec->hasQuality)) {
+        return QObject::tr("%1 has no bitrate of %2 Mbit/s").arg(QLatin1String(codec->label)).arg(options.bitrate);
+    }
+    if (!options.ffmpegOptions.trimmed().isEmpty() && codec->codec == video::Codec::H264) {
+        return QObject::tr("the codec \"h264\" takes no options of ffmpeg's; \"x264\" does");
+    }
+    format.megabits = options.bitrate;
+    format.options = options.ffmpegOptions.trimmed().toStdString();
+    return {};
+}
+
 // Pumps events until `done`, or `timeoutMs`.
 bool waitFor(const std::function<bool()>& done, int timeoutMs) {
     QElapsedTimer timer;
@@ -94,9 +137,17 @@ QString playblastFile(const QString& pattern, double frame) {
     return path;
 }
 
-bool isPlayblastVideo(const QString& pattern) { return pattern.endsWith(QLatin1String(".mp4"), Qt::CaseInsensitive); }
+bool isPlayblastVideo(const QString& pattern) { return defaultCodec(pattern) != nullptr; }
 
-QString playblastVideoFile(const QString& pattern) { return withoutFrame(pattern, QStringLiteral(".mp4")); }
+QString playblastVideoFile(const QString& pattern) {
+    const video::CodecInfo* codec = defaultCodec(pattern);
+    return withoutFrame(pattern, QLatin1String(codec ? codec->extension : ".mp4"));
+}
+
+std::filesystem::path ffmpegFolder() {
+    const auto& settings = core::Settings::instance();
+    return settings.contains(kFfmpegFolderKey) ? core::toPath(QString::fromStdString(settings.get<std::string>(kFfmpegFolderKey))) : std::filesystem::path();
+}
 
 QString playblastSoundFile(const QString& pattern) { return withoutFrame(pattern, QStringLiteral(".wav")); }
 
@@ -128,9 +179,9 @@ QImage fitted(const QImage& image, QSize size) {
     return picture;
 }
 
-// The size of a video of pictures of `size`: even, and not too large for an encoder.
-QSize videoSize(QSize size) {
-    const QSize most(video::kMostWidth, video::kMostHeight);
+// The size of a video of pictures of `size`: even, and not too large for the codec.
+QSize videoSize(QSize size, video::Codec codec) {
+    const QSize most(video::infoOf(codec).mostWidth, video::infoOf(codec).mostHeight);
     if (size.width() > most.width() || size.height() > most.height()) size.scale(most, Qt::KeepAspectRatio);
     return {std::max(2, size.width() / 2 * 2), std::max(2, size.height() / 2 * 2)};
 }
@@ -139,8 +190,8 @@ QSize videoSize(QSize size) {
 // place to that one's.
 class PlayblastVideo {
 public:
-    PlayblastVideo(const Stage& stage, const PlayblastOptions& options, const std::vector<double>& frames, bool sounds)
-        : m_file(playblastVideoFile(options.pattern)), m_step(options.step > 0.0 ? options.step : 1.0) {
+    PlayblastVideo(const Stage& stage, const PlayblastOptions& options, const video::Format& format, const std::vector<double>& frames, bool sounds)
+        : m_file(playblastVideoFile(options.pattern)), m_step(options.step > 0.0 ? options.step : 1.0), m_format(format) {
         m_format.rate = video::rateOf(timeCodesPerSecond(stage.usdStage()) / m_step);
         m_format.sound = sounds;
         if (sounds) m_sound = std::make_unique<StageSound>(stage, TimeRange{frames.front(), frames.back() + m_step - 1.0});
@@ -157,9 +208,9 @@ public:
         m_listener = listener;
         return true;
     }
-    bool finish() {
+    bool finish(const video::Progress& progress) {
         if (!m_waiting.isNull() && !write(m_frame + m_step, m_listener)) return false;
-        return m_writer->finish() || fail(m_writer->problem());
+        return m_writer->finish(progress) || fail(m_writer->problem());
     }
 
 private:
@@ -168,11 +219,11 @@ private:
         return false;
     }
     bool open(QSize image) {
-        const QSize size = videoSize(image);
+        const QSize size = videoSize(image, m_format.codec);
         m_format.width = size.width();
         m_format.height = size.height();
         QDir().mkpath(QFileInfo(m_file).absolutePath());
-        m_writer = video::makeWriter(std::filesystem::path(m_file.toStdU16String()), m_format, m_problem);
+        m_writer = video::makeWriter(std::filesystem::path(m_file.toStdU16String()), m_format, m_problem, ffmpegFolder());
         return m_writer != nullptr;
     }
     bool write(double end, const StageSound::Listener& atEnd) {
@@ -197,7 +248,8 @@ private:
 }  // namespace
 
 QStringList playblast(HydraViewportWindow& window, Stage& stage, const PlayblastOptions& options,
-                      const std::function<bool(int, int)>& progress, QString* error) {
+                      const std::function<bool(int, int)>& progress, QString* error,
+                      const std::function<bool(int, int, int)>& encoding) {
     QStringList written;
     const auto fail = [&](const QString& why) {
         if (error) *error = why;
@@ -205,6 +257,8 @@ QStringList playblast(HydraViewportWindow& window, Stage& stage, const Playblast
         return written;
     };
     if (options.pattern.isEmpty()) return fail(QObject::tr("no file name"));
+    video::Format format;
+    if (const QString wrong = readCodec(options, format); !wrong.isEmpty()) return fail(wrong);
     const bool sounds = options.sound && soundFits(options.pattern, options.step) && hasSound(stage);
     const bool isVideo = isPlayblastVideo(options.pattern);
     const QString soundFile = playblastSoundFile(options.pattern);
@@ -223,7 +277,7 @@ QStringList playblast(HydraViewportWindow& window, Stage& stage, const Playblast
     std::vector<std::optional<PXR_NS::GfMatrix4d>> listeners;
     const std::vector<double> frames = playblastFrames(options);
     std::unique_ptr<PlayblastVideo> film;
-    if (isVideo) film = std::make_unique<PlayblastVideo>(stage, options, frames, sounds);
+    if (isVideo) film = std::make_unique<PlayblastVideo>(stage, options, format, frames, sounds);
     const double before = stage.time();
     const int total = int(frames.size());
     int done = 0;
@@ -258,7 +312,13 @@ QStringList playblast(HydraViewportWindow& window, Stage& stage, const Playblast
     }
     stage.setTime(before);
     if (isVideo && done > 0) {
-        if (!film->finish()) {
+        bool givenUp = false;
+        const auto told = [&](int pass, std::int64_t pictures) {
+            givenUp = !encoding(pass, static_cast<int>(pictures), done);
+            return !givenUp;
+        };
+        if (!film->finish(encoding ? video::Progress(told) : video::Progress())) {
+            if (givenUp) return written;
             return fail(QObject::tr("couldn't write %1").arg(QDir::toNativeSeparators(film->file())) + QStringLiteral(": ") +
                         QString::fromStdString(film->problem()));
         }

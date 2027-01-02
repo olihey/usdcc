@@ -1120,7 +1120,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
     // A playblast (docs/done/ANIMATION.md phase 5): the files written.
     m.def(
         "viewport_playblast",
-        [](int id, const std::string& pattern, double start, double end, double step, bool sound) {
+        [](int id, const std::string& pattern, double start, double end, double step, bool sound, const std::string& codec, const std::string& quality, double bitrate, const std::string& ffmpegOptions) {
             ViewportViewPanel& viewport = viewportWithId(id);
             if (!viewport.currentStage() || !viewport.hydraWindow()) throw py::value_error("the viewport has no stage");
             usdcc::usd::PlayblastOptions options;
@@ -1128,6 +1128,10 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             options.step = step;
             options.pattern = QString::fromStdString(pattern);
             options.sound = sound;
+            options.codec = QString::fromStdString(codec);
+            options.quality = QString::fromStdString(quality);
+            options.bitrate = bitrate;
+            options.ffmpegOptions = QString::fromStdString(ffmpegOptions);
             QString error;
             const QStringList files = usdcc::usd::playblast(*viewport.hydraWindow(), *viewport.currentStage(), options, {}, &error);
             if (!error.isEmpty()) throw std::runtime_error("the playblast stopped: " + error.toStdString());
@@ -1135,7 +1139,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             for (const QString& file : files) result.push_back(file.toStdString());
             return result;
         },
-        py::arg("id"), py::arg("pattern"), py::arg("start"), py::arg("end"), py::arg("step"), py::arg("sound"));
+        py::arg("id"), py::arg("pattern"), py::arg("start"), py::arg("end"), py::arg("step"), py::arg("sound"), py::arg("codec"), py::arg("quality"), py::arg("bitrate"), py::arg("ffmpeg_options"));
     // Its last frame, as drawn, into a file: what a check of a renderer looks at.
     m.def(
         "viewport_grab",

@@ -94,7 +94,7 @@ public:
         return true;
     }
 
-    bool finish() override { return check(m_writer->Finalize(), "finish"); }
+    bool finish(const Progress& /*progress*/) override { return check(m_writer->Finalize(), "finish"); }
 
 private:
     bool check(HRESULT result, const char* doing) {

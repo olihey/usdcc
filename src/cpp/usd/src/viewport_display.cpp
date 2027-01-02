@@ -1,6 +1,7 @@
 #include "usdcc/usd/viewport_display.h"
 
 #include "usdcc/core/settings.h"
+#include "usdcc/usd/playblast.h"
 #include "usdcc/usd/camera_framing.h"
 #include "usdcc/ui/app_settings.h"
 
@@ -746,6 +747,16 @@ void defineViewportDisplaySettings() {
         .defaultValue = builtIn.safeAspect,
         .minimum = 0.0,
         .maximum = 10.0,
+    });
+    settings.define({
+        .key = kFfmpegFolderKey,
+        .category = "Viewport",
+        .group = "Playblast",
+        .label = "FFmpeg folder",
+        .description = "The folder that holds ffmpeg, which writes a playblast's HEVC, AV1, ProRes, DNxHR and FFV1 videos. "
+                       "Empty, or without one in it: the ffmpeg on the PATH, or where package managers put it.",
+        .type = SettingType::Folder,
+        .defaultValue = std::string(),
     });
     for (const auto& hudSwitch : hudSwitches) {
         settings.define({

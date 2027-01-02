@@ -11,9 +11,10 @@
 
 namespace usdcc::video {
 
-// The system's own. Nothing without a `problem` where it has none.
+// The system's own, for H.264. Nothing without a `problem` where it has none.
 std::unique_ptr<Writer> makeSystemWriter(const std::filesystem::path& file, const Format& format, std::string& problem);
-std::unique_ptr<Writer> makeFfmpegWriter(const std::filesystem::path& file, const Format& format, std::string& problem);
+std::unique_ptr<Writer> makeFfmpegWriter(const std::filesystem::path& file, const Format& format, std::string& problem,
+                                         const std::filesystem::path& ffmpegFolder);
 
 // When frame `frame` begins, in parts of a second.
 inline std::int64_t frameTime(const Rate& rate, std::int64_t frame, std::int64_t parts) {
