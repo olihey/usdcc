@@ -97,7 +97,12 @@ bool closeStagesInteractively(StageManager* stageManager, const std::vector<Stag
         for (usdcc::ui::ViewPanel* panel : panels) {
             if (dialog.closePanels()) {
                 panel->deleteDockWidget();  // removes it from the dock manager, then deleteLater()
-            } else if (dialog.followCurrentStage()) {
+                continue;
+            }
+            // A viewport's settings go with its stage, also when it is given another: as for one
+            // that follows the current stage.
+            if (qobject_cast<ViewportViewPanel*>(panel)) panel->setStage(nullptr);
+            if (dialog.followCurrentStage()) {
                 panel->setFollowsCurrentStage(true);
             } else {
                 panel->setStage(replacement);
