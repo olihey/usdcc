@@ -144,7 +144,8 @@ struct HudInput {
     // Bottom right.
     std::optional<double> frame;  // the time code shown; nothing: not said
     bool showPerformance = false;
-    std::optional<double> frameMs;
+    std::optional<double> frameMs;    // the CPU's work on a frame
+    std::optional<double> gpuWaitMs;  // what the CPU then waited for the GPU to take it
     std::optional<double> fps;
     bool converging = false;
     std::optional<double> percentDone;  // 0-100, from the renderer when it says

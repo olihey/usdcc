@@ -106,12 +106,16 @@ Y up · 0.01 m/unit                        Edit target: shot_anim.usda
 ### 2.4 Bottom right: how fast — *candidate*
 
 ```
-16.2 ms · 61 fps
+CPU 6.2 ms · GPU wait 271.4 ms · 4 fps
 Converging 43%
 ```
 
-- **Frame time**: `QElapsedTimer` around the work in `renderNow()`. It only means something
-  while the view is moving: shown while frames keep coming, faded out after a second idle.
+- **CPU**: `QElapsedTimer` around the work in `renderNow()`, up to handing the frame over. It only
+  means something while the view is moving: shown while frames keep coming, faded out after a second
+  idle.
+- **GPU wait**: how long `swapBuffers()` then held the main thread, the mean of the last second's frames,
+  as fps is. Hydra only queues the GPU's work, so without it a stage that is slow on the GPU shows a few
+  ms beside a few fps. It is a wait, not the GPU's own time: a few ms of it are the display's refresh.
 - **Convergence** for progressive renderers (Embree, path tracers): `IsConverged()`, and the
   delegate's own progress text where it gives one (`GetRenderStats()`, `progressText`, a string
   shown as it is: `Converging 95/256` for usdcc Render's samples), else a percentage where it
@@ -188,7 +192,7 @@ moves without mouse tracking. A click emits `hudMenuRequested(item, globalPos)`;
 `ViewportViewPanel` builds the menu from the same code as its options menu and pops it up
 (a top-level popup, so the native window isn't in its way).
 
-**Cost.** Text changes a few times a second at most; the frame time line is the only one
+**Cost.** Text changes a few times a second at most; the performance line is the only one
 that changes per frame and is throttled to 4 updates a second. One quad per frame otherwise.
 
 ## 5. Settings, overrides, sessions
@@ -250,7 +254,7 @@ previews; clickable labels.
 | Piece | Where |
 |---|---|
 | Layout, hit testing, painting | `buildViewportHud()`, `hudItemAt()`, `paintViewportHud()` in `usdcc/usd/viewport_hud.h` (Qt Gui, no GL) |
-| Drawing over the frame, hover, clicks, rollover, frame time | `HydraViewportWindow::drawHud()`, `refreshHud()`, `snapToAxis()`, `hudInput()` |
+| Drawing over the frame, hover, clicks, rollover, performance line | `HydraViewportWindow::drawHud()`, `refreshHud()`, `snapToAxis()`, `hudInput()` |
 | Counting | `SceneCountJob`, `countScene()`, `countRoots()` in `usdcc/usd/scene_counts.h` (Qt-free) |
 | Driving the counts, the labels' menus, the HUD submenu and dialog rows | `ViewportViewPanel` (`populateHudMenu()`, `recountStage()`, `recountSelection()`, `runCounts()`) |
 | Snap angles | `orbitAnglesLookingFrom()` in `usdcc/usd/orbit_camera.h` |

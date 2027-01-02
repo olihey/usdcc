@@ -610,8 +610,8 @@ void defineViewportDisplaySettings() {
          "Counting a big stage takes a moment.",
          builtIn.hudStats},
         {kViewportHudPerformanceKey, "Performance",
-         "Bottom right: how long a frame takes while the view moves, and how far a progressive renderer has "
-         "converged.",
+         "Bottom right: how long the CPU works on a frame and then waits for the GPU while the view moves, the "
+         "frames per second, and how far a progressive renderer has converged.",
          builtIn.hudPerformance},
         {kViewportHudToolReadoutKey, "Tool readout",
          "Beside the cursor while dragging a Move, Rotate or Scale gizmo: how far it has moved, turned or scaled.",
