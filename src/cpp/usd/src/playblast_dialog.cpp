@@ -44,7 +44,7 @@ constexpr auto kQualityKey = "Viewport/playblastQuality";
 constexpr auto kBitrateKey = "Viewport/playblastBitrate";
 constexpr auto kOptionsGroup = "PlayblastOptions";  // ffmpeg's, by PlayblastDialog::choice()
 
-const video::CodecInfo& codecNamed(const QString& name) {
+video::CodecInfo codecNamed(const QString& name) {
     for (const video::CodecInfo& codec : video::codecs()) {
         if (name == QLatin1String(codec.name)) return codec;
     }
@@ -277,7 +277,7 @@ bool PlayblastDialog::hasBitrate() const {
 }
 
 QString PlayblastDialog::choice() const {
-    const video::CodecInfo& codec = codecNamed(m_format->currentData().toString());
+    const video::CodecInfo codec = codecNamed(m_format->currentData().toString());
     const QString name = QLatin1String(codec.name);
     return codec.hasQuality ? name + QLatin1Char('.') + m_quality->currentData().toString() : name;
 }
@@ -309,7 +309,7 @@ void PlayblastDialog::showState() {
                         : isVideo           ? tr("In the video")
                                             : tr("Beside the images, and exactly as long"));
 
-    const video::CodecInfo& codec = codecNamed(m_format->currentData().toString());
+    const video::CodecInfo codec = codecNamed(m_format->currentData().toString());
     const bool takesOptions = codec.codec != video::Codec::H264;
     const bool isEdited = takesOptions && m_edited.contains(choice());
     m_format->setEnabled(isVideo);
