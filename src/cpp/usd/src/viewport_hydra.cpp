@@ -3,6 +3,7 @@
 #include "aov_picture_task.h"
 #include "camera_lens_overlay.h"
 #include "fixed_data_sources.h"
+#include "material_primvars_filter.h"
 #include "mirror_lines_task.h"
 
 #include "usdcc/core/log.h"
@@ -352,8 +353,9 @@ public:
     // boxes: UsdImaging's chain with scene lights prunable after the stage, then the display
     // style (complexity, culling), then what the engine adds as app scene indices: the dome
     // light's camera visibility, the scene materials' pruning and the scene globals, which name
-    // the render pass (a delegate's own scene indices apply it, Storm's say); last Color By's
-    // filter, before a delegate's own scene indices, which may turn implicit surfaces into
+    // the render pass (a delegate's own scene indices apply it, Storm's say), and on Storm, after
+    // the pruning, what it misses of changed materials (material_primvars_filter.h); last Color
+    // By's filter, before a delegate's own scene indices, which may turn implicit surfaces into
     // meshes and must see its colors. Left out: the engine's prefix-path pruning (no excluded
     // paths), root overrides (no root transform) and legacy render settings (no render settings
     // prim, the camera is the window's).
@@ -380,7 +382,9 @@ public:
         m_domeVisibility = PXR_NS::HdsiDomeLightCameraVisibilitySceneIndex::New(m_displayStyle);
         m_domeCameraVisible = true;
         m_materialPruning = PXR_NS::HdsiSceneMaterialPruningSceneIndex::New(m_domeVisibility);
-        m_sceneGlobals = PXR_NS::HdsiSceneGlobalsSceneIndex::New(m_materialPruning);
+        PXR_NS::HdSceneIndexBaseRefPtr materials = m_materialPruning;
+        if (m_isStorm) materials = MaterialPrimvarsSceneIndex::New(materials);
+        m_sceneGlobals = PXR_NS::HdsiSceneGlobalsSceneIndex::New(materials);
         m_colorByFilter = PrimvarColorSceneIndex::New(m_sceneGlobals);
         m_sceneIndex = m_colorByFilter;
         m_stage = stage;

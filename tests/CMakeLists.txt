@@ -66,6 +66,7 @@ add_executable(usdcc_tests
     prim_copy_test.cpp
     variant_flatten_test.cpp
     primvar_colors_test.cpp
+    material_primvars_filter_test.cpp
     primvar_edit_test.cpp
     outline_hulls_test.cpp
     element_picking_test.cpp
